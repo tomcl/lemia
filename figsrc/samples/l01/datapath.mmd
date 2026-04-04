@@ -1,0 +1,20 @@
+%%{init: {
+  "theme": "base",
+  "fontFamily": "Segoe UI, Arial, sans-serif",
+  "fontSize": 20
+}}%%
+flowchart LR
+
+    RF1[Register File<br/>Read Ports]
+    RF2[Register File<br/>Write Port]
+
+    MUX[MUX<br/>Operand Select]
+
+    ALU[ALU<br/>ADD / SUB]
+
+    IMM[Immediate<br/>Value]
+
+    RF1 --> MUX
+    IMM --> MUX
+    MUX --> ALU
+    ALU --> RF2
