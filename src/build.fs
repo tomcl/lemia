@@ -6,6 +6,7 @@ open Fake.Core.TargetOperators
 open Fake.IO.Globbing.Operators
 open Preprocess
 
+
 /// make FAKE targets work in a standalone script without needing to be run via `fake run`
 let initializeContext () =
     let execContext =
@@ -28,7 +29,7 @@ let npmPath =
     Environment.GetFolderPath Environment.SpecialFolder.ApplicationData
     |> fun p -> Path.Combine(p, "npm")
 
-let repoRoot = __SOURCE_DIRECTORY__
+let repoRoot = Path.Combine(__SOURCE_DIRECTORY__, "..")
 
 let lecturesDir = Path.Combine(repoRoot, "lectures")
 let samplesDir = Path.Combine(lecturesDir, "samples")
@@ -39,6 +40,9 @@ let pptFigSrcDir = Path.Combine(repoRoot, "pptsrc")
 let pptAssetsDir = Path.Combine(repoRoot, "assets", "ppt")
 let outDir = Path.Combine(repoRoot, "out")
 let tempDir = Path.Combine(repoRoot, ".tmp", "pptfigs")
+
+let picturesDir = @"C:\Users\admin\OneDrive - Imperial College London\Pictures\pics-autumn23"
+
 
 /// The reference PPTX template should be located at "template/reference.pptx" relative to the repo root. 
 /// This is used as the basis for all generated presentations, ensuring consistent styling and formatting.
@@ -75,6 +79,7 @@ let pdfcropCmd =
 
 let ensureDir (p: string) =
     Directory.CreateDirectory(p) |> ignore
+
 let checkBinariesExist() =
     if not <| File.Exists mmdcCmd then
         printfn $"Mermaid-Cli mmdc not found at: {mmdcCmd}"
@@ -135,6 +140,10 @@ let quote (s: string) = "\"" + s + "\""
 // 32 = PDF
 let ppSaveAsPDF = 32
 
+/// Used to update a set of png assets from a pptx file.
+/// This is used to generate figures in the markdown lectures.
+/// When mermaid is not good enough for the diagrams we want to create, 
+/// we can create them in PowerPoint and export them as pngs to be included in the markdown.
 let exportPptxToPdf (pptxPath: string) (pdfPath: string) =
     let pptType = Type.GetTypeFromProgID("PowerPoint.Application")
     if isNull pptType then
@@ -241,8 +250,9 @@ let pptxFigureBuild() =
 
     printfn "PowerPoint figure build complete."
 
-
-// --- STEP 1: Mermaid -> SVG ---
+/// --- Generate Mermaid diagrams as PNGs ---
+/// For each Mermaid .mmd file in the figsrc directory, we run the Mermaid CLI 
+/// to generate a corresponding PNG file in the assets directory.
 let generateMermaidSVGs () =
     // NB - Mermaid crop not yet implemented."
     let mmdFiles =
@@ -268,7 +278,10 @@ let generateMermaidSVGs () =
         run mmdcCmd args
 
 
-// --- STEP 2: Markdown -> PPTX ---
+/// --- Markdown -> PPTX ---
+/// For each markdown file in the lectures directory, we preprocess it to handle Mermaid diagrams and extract metadata, 
+/// then run Pandoc to convert it to PPTX using a reference template. 
+/// Finally, we post-process the generated PPTX to add slide background images based on the extracted metadata.
 let createPresentationFiles () =
     let mdFiles = Directory.GetFiles(lecturesDir, "*.md", SearchOption.AllDirectories)
 
@@ -302,13 +315,22 @@ let createPresentationFiles () =
             [ "."; assetPath; generatedPngResourcePath ]
             |> String.concat ";"
 
-        preprocessMarkdownWithMermaid run mmdcCmd generatedPngPath md tempMd
-
+        // ------------Preprocess markdown to handle Mermaid and extract metadata-----------------
+        let parseOutput = preprocessMarkdownWithMermaid run mmdcCmd generatedPngPath md
+        printfn $"Preprocessed markdown for: {relMd} is %1000A{parseOutput.SlideMetadata}"
+        // run panDoc to convert preprocessed markdown to pptx, 
+        // using reference template and with resource path set to include the 
+        //generated PNGs and lecture-specific assets
+        ensureDir (Path.GetDirectoryName tempMd)
+        Preprocess.writeUtf8NoBom tempMd parseOutput.Markdown
         let args =
             $""" "{tempMd}" -o "{outPptx}" --reference-doc="{template}" --resource-path="{allAssetPaths}" """ 
         printfn "Pandoc: %s" relMd
-
         run pandocExe args
+
+        //----------------Post-processing of pptx file to add slide background images----------------
+        AddImage.addSlideImagesInPlace picturesDir outPptx parseOutput
+
 
     printfn "presentation build complete."
 
@@ -339,6 +361,8 @@ Target.create "BuildPresentations" (fun _ ->
     generateMermaidSVGs()
     createPresentationFiles()
 )
+
+
 
 Target.create "Default" ignore
 

@@ -22,9 +22,23 @@ This is a normal title-and-content slide.
 
 ## Text then image
 
+<!-- Tree -->
+
 This slide should help test the layout Pandoc chooses when text is followed by a figure.
 
 ![](datapath.png)
+
+## Mermaid default font size with padding
+
+This Mermaid block has no attributes, so your preprocessor should apply the default Mermaid text size.
+
+```mermaid{padding=100}
+flowchart LR
+    RF[Register File] --> MUX1[MUX1]
+    IMM[Immediate] --> MUX1
+    MUX1 --> ALU[ALU]
+    ALU --> RD[Writeback]
+```
 
 ## Mermaid default font size
 
@@ -81,7 +95,7 @@ flowchart LR
 ::: column
 Some text first.
 
-![](datapath.png){width=100%}
+![](datapath.png)
 :::
 
 ::: column
@@ -96,7 +110,7 @@ Some text first.
 ::: column
 Some text first.
 
-![](datapath.png){width=50%}
+![](datapath.png)
 :::
 
 ::: column
