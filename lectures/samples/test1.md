@@ -22,7 +22,6 @@ This is a normal title-and-content slide.
 
 ## Text then image
 
-<!-- Tree -->
 
 This slide should help test the layout Pandoc chooses when text is followed by a figure.
 
@@ -74,6 +73,22 @@ flowchart LR
 ## Image size test 8cm
 
 ![](datapath.png){width=8cm}
+
+## Two content test with tree layout
+
+<!-- Tree -->
+
+::: columns
+::: column
+- Left 1
+- Left 2
+:::
+
+::: column
+- Right 1
+- Right 2
+:::
+:::
 
 ## Two content test
 

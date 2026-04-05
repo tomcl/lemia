@@ -313,37 +313,32 @@ let parseMarkdown (src: string) : ParseOutput list =
     loop [] lines
 
 let private slideMetadataFromParsed (parsed: ParseOutput list) : (int * SlideMetadata) list =
-    let folder (currentSlideOpt, accRev: (int * SlideMetadata) list) item =
+    let folder (currentSlide, accRev: (int * SlideMetadata) list) item =
         match item with
         | MDHeader _ ->
-            let nextSlide =
-                match currentSlideOpt with
-                | None -> 1
-                | Some n -> n + 1
+            let nextSlide = currentSlide + 1
             let meta = SlideMetadata.empty
-            Some nextSlide, (nextSlide, meta) :: accRev
+            nextSlide, (nextSlide, meta) :: accRev
 
         | TreeMeta tree ->
-            match currentSlideOpt, accRev with
-            | None, _ ->
-                failwith "Tree metadata must appear after the first # or ## slide header."
-            | Some slideNo, [] ->
-                failwithf "Internal error while applying tree metadata to slide %d." slideNo
-            | Some slideNo, (n, meta) :: tail when n = slideNo ->
+            match accRev with
+            | [] ->
+                failwithf "Internal error while applying tree metadata to slide %d." currentSlide
+            | (n, meta) :: tail when n = currentSlide ->
                 match meta.Tree with
-                | Some _ -> failwithf "More than one tree metadata comment found on slide %d." slideNo
+                | Some _ -> failwithf "More than one tree metadata comment found on slide %d." currentSlide
                 | None ->
                     let updated = (n, { meta with Tree = Some tree })
-                    Some slideNo, updated :: tail
-            | Some slideNo, _ ->
-                failwithf "Internal error while applying tree metadata to slide %d." slideNo
+                    currentSlide, updated :: tail
+            | _ ->
+                failwithf "Internal error while applying tree metadata to slide %d." currentSlide
 
         | MDLine _
         | MermaidBlock _ ->
-            currentSlideOpt, accRev
+            currentSlide, accRev
 
     parsed
-    |> List.fold folder (None, [])
+    |> List.fold folder (1, [])
     |> snd
     |> List.rev
 

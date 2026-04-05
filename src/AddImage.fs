@@ -16,11 +16,195 @@ let private relNs = XNamespace.Get "http://schemas.openxmlformats.org/package/20
 
 let private xname (ns: XNamespace) local = XName.Get(local, ns.NamespaceName)
 
+let private leftTreePanelPct = 33L
+
+let private slideLayoutRelationshipType =
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout"
+
+let private slideMasterRelationshipType =
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster"
+
+type private PlaceholderInfo =
+    { Type: string option
+      Index: string option }
+
 let private ensureDeleted (path: string) =
     if File.Exists path then File.Delete path
 
 let private ensureDeletedDir (path: string) =
     if Directory.Exists path then Directory.Delete(path, true)
+
+let private tryGetInt64Attr (name: string) (el: XElement) =
+    let attr = el.Attribute(XName.Get name)
+    if isNull attr then None
+    else
+        match Int64.TryParse attr.Value with
+        | true, value -> Some value
+        | _ -> None
+
+let private tryGetPlaceholder (shape: XElement) =
+    let tryGetPh nonVisualName =
+        let nv = shape.Element(xname pNs nonVisualName)
+        if isNull nv then None
+        else
+            let nvPr = nv.Element(xname pNs "nvPr")
+            if isNull nvPr then None
+            else
+                let ph = nvPr.Element(xname pNs "ph")
+                if isNull ph then None else Some ph
+
+    match shape.Name.LocalName with
+    | "sp" -> tryGetPh "nvSpPr"
+    | "pic" -> tryGetPh "nvPicPr"
+    | "graphicFrame" -> tryGetPh "nvGraphicFramePr"
+    | _ -> None
+
+let private tryGetPlaceholderInfo (shape: XElement) =
+    let tryGetAttr (name: string) (el: XElement) =
+        let attr = el.Attribute(XName.Get name)
+        if isNull attr then None else Some attr.Value
+
+    match tryGetPlaceholder shape with
+    | None -> None
+    | Some ph ->
+        Some
+            { Type = tryGetAttr "type" ph
+              Index = tryGetAttr "idx" ph }
+
+let private shouldAdjustPlaceholder placeholderInfo =
+    match placeholderInfo with
+    | Some { Type = Some "ftr" }
+    | Some { Type = Some "sldNum" }
+    | Some { Type = Some "dt" } -> false
+    | Some _ -> true
+    | None -> false
+
+let private tryGetTransform (shape: XElement) =
+    let xfrm =
+        match shape.Name.LocalName with
+        | "sp"
+        | "pic" ->
+            let spPr = shape.Element(xname pNs "spPr")
+            if isNull spPr then null
+            else spPr.Element(xname aNs "xfrm")
+        | "graphicFrame" -> shape.Element(xname pNs "xfrm")
+        | _ -> null
+
+    if isNull xfrm then None
+    else
+        let off = xfrm.Element(xname aNs "off")
+        let ext = xfrm.Element(xname aNs "ext")
+        if isNull off || isNull ext then None
+        else Some(off, ext)
+
+let private tryGetOrCreateShapeTransform (shape: XElement) =
+    match tryGetTransform shape with
+    | Some transform -> Some transform
+    | None ->
+        match shape.Name.LocalName with
+        | "sp"
+        | "pic" ->
+            let spPr = shape.Element(xname pNs "spPr")
+            if isNull spPr then None
+            else
+                let xfrm = XElement(xname aNs "xfrm")
+                let off = XElement(xname aNs "off")
+                let ext = XElement(xname aNs "ext")
+                xfrm.Add(off)
+                xfrm.Add(ext)
+                spPr.AddFirst(xfrm)
+                Some(off, ext)
+        | _ -> None
+
+let private placeholderInfosMatch wanted candidate =
+    wanted.Type = candidate.Type && wanted.Index = candidate.Index
+
+let private getPartRelsPath (partPath: string) =
+    let partDir = Path.GetDirectoryName partPath
+    let partName = Path.GetFileName partPath
+    Path.Combine(partDir, "_rels", partName + ".rels")
+
+let private tryResolveRelatedPartPath (partPath: string) (relationshipType: string) =
+    let relsPath = getPartRelsPath partPath
+    if not (File.Exists relsPath) then None
+    else
+        let relsDoc = XDocument.Load relsPath
+        relsDoc.Root.Elements(xname relNs "Relationship")
+        |> Seq.tryPick (fun rel ->
+            let typeAttr = rel.Attribute(XName.Get "Type")
+            let targetAttr = rel.Attribute(XName.Get "Target")
+            if isNull typeAttr || isNull targetAttr || typeAttr.Value <> relationshipType then None
+            else
+                let relativeTarget = targetAttr.Value.Replace('/', Path.DirectorySeparatorChar)
+                Some(Path.GetFullPath(Path.Combine(Path.GetDirectoryName partPath, relativeTarget))))
+
+let private getPlaceholderTransformSources (slidePath: string) : XDocument list =
+    let layoutPathOpt = tryResolveRelatedPartPath slidePath slideLayoutRelationshipType
+    let masterPathOpt = layoutPathOpt |> Option.bind (fun layoutPath -> tryResolveRelatedPartPath layoutPath slideMasterRelationshipType)
+
+    [
+        match layoutPathOpt with
+        | Some path when File.Exists path -> XDocument.Load path
+        | _ -> ()
+
+        match masterPathOpt with
+        | Some path when File.Exists path -> XDocument.Load path
+        | _ -> ()
+    ]
+
+let private tryFindInheritedTransform (sourceDocs: XDocument list) placeholderInfo =
+    sourceDocs
+    |> List.tryPick (fun doc ->
+        doc.Descendants()
+        |> Seq.tryPick (fun el ->
+            match tryGetPlaceholderInfo el with
+            | Some info when placeholderInfosMatch placeholderInfo info ->
+                match tryGetTransform el with
+                | Some _ -> Some el
+                | None -> None
+            | _ -> None)
+        |> Option.bind tryGetTransform)
+
+let private ensurePlaceholderTransformFromInheritance (sourceDocs: XDocument list) shape =
+    match tryGetPlaceholderInfo shape, tryGetTransform shape with
+    | Some placeholderInfo, None ->
+        match tryFindInheritedTransform sourceDocs placeholderInfo, tryGetOrCreateShapeTransform shape with
+        | Some((sourceOff, sourceExt)), Some(targetOff, targetExt) ->
+            for attrName in [ "x"; "y" ] do
+                match tryGetInt64Attr attrName sourceOff with
+                | Some value -> targetOff.SetAttributeValue(XName.Get attrName, value)
+                | None -> ()
+
+            for attrName in [ "cx"; "cy" ] do
+                match tryGetInt64Attr attrName sourceExt with
+                | Some value -> targetExt.SetAttributeValue(XName.Get attrName, value)
+                | None -> ()
+
+            true
+        | _ -> false
+    | _ -> false
+
+let private adjustPlaceholderIntoRightRegion (slideWidthEmu: int64) (shape: XElement) =
+    if not (shouldAdjustPlaceholder (tryGetPlaceholderInfo shape)) then
+        false
+    else
+        match tryGetTransform shape with
+        | None -> false
+        | Some(off, ext) ->
+            match tryGetInt64Attr "x" off, tryGetInt64Attr "cx" ext with
+            | Some x, Some cx ->
+                let reservedLeftWidth = slideWidthEmu * leftTreePanelPct / 100L
+                let remainingWidth = slideWidthEmu - reservedLeftWidth
+                let newLeft = reservedLeftWidth + (x * remainingWidth / slideWidthEmu)
+                let newWidth = max 1L (cx * remainingWidth / slideWidthEmu)
+
+                if newLeft = x && newWidth = cx then
+                    false
+                else
+                    off.SetAttributeValue(XName.Get "x", newLeft)
+                    ext.SetAttributeValue(XName.Get "cx", newWidth)
+                    true
+            | _ -> false
 
 let private getImageContentType (ext: string) =
     match ext.Trim().ToLowerInvariant() with
@@ -270,11 +454,30 @@ let private insertPictureIntoSlide (slidePath: string) (relationshipId: string) 
 
     slideDoc.Save slidePath
 
+let private adjustSlidePlaceholdersForLeftTree (rootDir: string) (slidePath: string) =
+    let slideDoc = XDocument.Load slidePath
+    let slideWidthEmu, _ = getSlideSizeEmu rootDir
+    let inheritedTransformSources = getPlaceholderTransformSources slidePath
+    let slideShapes =
+        slideDoc.Descendants(xname pNs "spTree")
+        |> Seq.collect (fun spTree -> spTree.Elements())
+        |> Seq.toList
 
+    let changedCount =
+        slideShapes
+        |> Seq.filter (fun el -> shouldAdjustPlaceholder (tryGetPlaceholderInfo el))
+        |> Seq.sumBy (fun el ->
+            let inherited = ensurePlaceholderTransformFromInheritance inheritedTransformSources el
+            if adjustPlaceholderIntoRightRegion slideWidthEmu el then 1
+            elif inherited then 0
+            else 0)
 
-/// Unzips a PPTX, adds an image to a given slide, rezips, and replaces the original PPTX.
-/// The image is inserted as a full-slide picture behind existing content.
-let addImageToSlideInPlace (pptxPath: string) (imagePath: string) (slideNumber: int) : unit =
+    if changedCount > 0 then
+        slideDoc.Save slidePath
+
+    changedCount
+
+let private updateSlideInPlace (pptxPath: string) (slideNumber: int) (update: string -> string -> string -> unit) =
     if not (File.Exists pptxPath) then
         failwithf "PPTX file not found: %s" pptxPath
 
@@ -298,12 +501,7 @@ let addImageToSlideInPlace (pptxPath: string) (imagePath: string) (slideNumber: 
             failwithf "Slide %d not found: %s" slideNumber slidePath
 
         let relsPath = getSlideRelsPath workDir slideNumber
-
-        let mediaFileName, _, ext = copyImageIntoMedia workDir imagePath
-        ensureContentTypeDefault workDir ext
-
-        let rId = addImageRelationship relsPath mediaFileName
-        insertPictureIntoSlide slidePath rId mediaFileName
+        update workDir slidePath relsPath
 
         ensureDeleted tempPptx
         ZipFile.CreateFromDirectory(workDir, tempPptx)
@@ -314,6 +512,24 @@ let addImageToSlideInPlace (pptxPath: string) (imagePath: string) (slideNumber: 
     finally
         ensureDeleted tempPptx
         ensureDeletedDir workDir
+
+
+
+/// Unzips a PPTX, adds an image to a given slide, rezips, and replaces the original PPTX.
+/// The image is inserted as a full-slide picture behind existing content.
+let addImageToSlideInPlace (pptxPath: string) (imagePath: string) (slideNumber: int) : unit =
+    updateSlideInPlace pptxPath slideNumber (fun workDir slidePath relsPath ->
+        let mediaFileName, _, ext = copyImageIntoMedia workDir imagePath
+        ensureContentTypeDefault workDir ext
+
+        let rId = addImageRelationship relsPath mediaFileName
+        insertPictureIntoSlide slidePath rId mediaFileName
+    )
+
+let shrinkSlidePlaceholdersForLeftTreeInPlace (pptxPath: string) (slideNumber: int) : unit =
+    updateSlideInPlace pptxPath slideNumber (fun rootDir slidePath _ ->
+        adjustSlidePlaceholdersForLeftTree rootDir slidePath |> ignore
+    )
 
 let getFilesInDir (dir: string) : string[] =
     Directory.GetFiles(dir, "*.jpg")
@@ -330,6 +546,7 @@ let addSlideImagesInPlace (imageDir: string) (pptxPath: string)  (res: Preproces
     let files = getFilesInDir imageDir
     let addImage (index:int) (slideNumber:int) =
         let imagePath = files.[index % files.Length]
+        shrinkSlidePlaceholdersForLeftTreeInPlace pptxPath slideNumber
         SlideImage.makeLeftPanelSlidePng imagePath tmpPath
         printfn "Adding image %s to slide %d" imagePath slideNumber
         addImageToSlideInPlace pptxPath tmpPath slideNumber
