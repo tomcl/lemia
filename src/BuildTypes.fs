@@ -4,6 +4,7 @@ type TreeSpec =
     { Index: int option
       WidthPct: int option }
 
+
 type SlideMetadata =
     { Tree: TreeSpec option }
 
@@ -19,3 +20,10 @@ type ParseOutput =
     | MDHeader of string
     | MermaidBlock of mermaidText: string * hash: string * paddingOpt: int option
     | TreeMeta of TreeSpec
+
+//-------------------- Low level type-related functions and constants ---------------------//
+
+let defaultTreeWidthPct = 33
+
+/// Get the width percentage for a tree, defaulting to 33% if not specified.
+let getWidthPct (ts:TreeSpec) = ts.WidthPct |> Option.defaultValue defaultTreeWidthPct

@@ -14,6 +14,7 @@ let getPngSize (path: string) =
 let makeLeftPanelSlidePng
     (inputPath: string)
     (outputPath: string)
+    (leftTreePanelPct: int)
     : unit =
 
     if not (File.Exists inputPath) then
@@ -21,7 +22,7 @@ let makeLeftPanelSlidePng
 
     let slideHeight = 1600
     let slideWidth = int (Math.Round(float slideHeight * 16.0 / 9.0))   // 2844
-    let panelWidth = int (Math.Round(float slideWidth * 0.33))           // left 33%
+    let panelWidth = int (Math.Round(float slideWidth * float leftTreePanelPct / 100.0))
 
     use src = Image.Load<Rgba32>(inputPath)
     use canvas = new Image<Rgba32>(slideWidth, slideHeight, Color.Transparent)

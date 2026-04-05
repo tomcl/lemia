@@ -16,8 +16,6 @@ let private relNs = XNamespace.Get "http://schemas.openxmlformats.org/package/20
 
 let private xname (ns: XNamespace) local = XName.Get(local, ns.NamespaceName)
 
-let private leftTreePanelPct = 33L
-
 let private slideLayoutRelationshipType =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout"
 
@@ -184,7 +182,7 @@ let private ensurePlaceholderTransformFromInheritance (sourceDocs: XDocument lis
         | _ -> false
     | _ -> false
 
-let private adjustPlaceholderIntoRightRegion (slideWidthEmu: int64) (shape: XElement) =
+let private adjustPlaceholderIntoRightRegion (leftTreePanelPct: int) (slideWidthEmu: int64) (shape: XElement) =
     if not (shouldAdjustPlaceholder (tryGetPlaceholderInfo shape)) then
         false
     else
@@ -193,7 +191,7 @@ let private adjustPlaceholderIntoRightRegion (slideWidthEmu: int64) (shape: XEle
         | Some(off, ext) ->
             match tryGetInt64Attr "x" off, tryGetInt64Attr "cx" ext with
             | Some x, Some cx ->
-                let reservedLeftWidth = slideWidthEmu * leftTreePanelPct / 100L
+                let reservedLeftWidth = slideWidthEmu * int64 leftTreePanelPct / 100L
                 let remainingWidth = slideWidthEmu - reservedLeftWidth
                 let newLeft = reservedLeftWidth + (x * remainingWidth / slideWidthEmu)
                 let newWidth = max 1L (cx * remainingWidth / slideWidthEmu)
@@ -454,7 +452,7 @@ let private insertPictureIntoSlide (slidePath: string) (relationshipId: string) 
 
     slideDoc.Save slidePath
 
-let private adjustSlidePlaceholdersForLeftTree (rootDir: string) (slidePath: string) =
+let private adjustSlidePlaceholdersForLeftTree (leftTreePanelPct: int) (rootDir: string) (slidePath: string) =
     let slideDoc = XDocument.Load slidePath
     let slideWidthEmu, _ = getSlideSizeEmu rootDir
     let inheritedTransformSources = getPlaceholderTransformSources slidePath
@@ -468,7 +466,7 @@ let private adjustSlidePlaceholdersForLeftTree (rootDir: string) (slidePath: str
         |> Seq.filter (fun el -> shouldAdjustPlaceholder (tryGetPlaceholderInfo el))
         |> Seq.sumBy (fun el ->
             let inherited = ensurePlaceholderTransformFromInheritance inheritedTransformSources el
-            if adjustPlaceholderIntoRightRegion slideWidthEmu el then 1
+            if adjustPlaceholderIntoRightRegion leftTreePanelPct slideWidthEmu el then 1
             elif inherited then 0
             else 0)
 
@@ -526,14 +524,22 @@ let addImageToSlideInPlace (pptxPath: string) (imagePath: string) (slideNumber: 
         insertPictureIntoSlide slidePath rId mediaFileName
     )
 
-let shrinkSlidePlaceholdersForLeftTreeInPlace (pptxPath: string) (slideNumber: int) : unit =
+let shrinkSlidePlaceholdersForLeftTreeInPlace (pptxPath: string) (slideNumber: int) (leftTreePanelPct: int) : unit =
     updateSlideInPlace pptxPath slideNumber (fun rootDir slidePath _ ->
-        adjustSlidePlaceholdersForLeftTree rootDir slidePath |> ignore
+        adjustSlidePlaceholdersForLeftTree leftTreePanelPct rootDir slidePath |> ignore
     )
 
-let getFilesInDir (dir: string) : string[] =
+let getPortraitFilesInDir (dir: string) : string[] =
     Directory.GetFiles(dir, "*.jpg")
     |> Array.sort
+    |> Array.filter (fun path ->
+        try
+            use img = System.Drawing.Image.FromFile(path)
+            img.Height > img.Width
+        with
+        | ex ->
+            printfn "Warning: Failed to load image %s: %s" path ex.Message
+            false)
     |> fun files ->
         if files.Length = 0 then
             failwithf $"No JPG files found in directory: {dir}. \
@@ -543,22 +549,22 @@ let getFilesInDir (dir: string) : string[] =
 
 let addSlideImagesInPlace (imageDir: string) (pptxPath: string)  (res: PreprocessResult ): unit =
     let tmpPath = Path.Combine(Path.GetTempPath(), "slide_image.png")
-    let files = getFilesInDir imageDir
-    let addImage (index:int) (slideNumber:int) =
+    let files = getPortraitFilesInDir imageDir
+    let addImage (index:int) (slideNumber:int) (leftTreePanelPct: int) =
         let imagePath = files.[index % files.Length]
-        shrinkSlidePlaceholdersForLeftTreeInPlace pptxPath slideNumber
-        SlideImage.makeLeftPanelSlidePng imagePath tmpPath
+        shrinkSlidePlaceholdersForLeftTreeInPlace pptxPath slideNumber leftTreePanelPct
+        SlideImage.makeLeftPanelSlidePng imagePath tmpPath leftTreePanelPct
         printfn "Adding image %s to slide %d" imagePath slideNumber
         addImageToSlideInPlace pptxPath tmpPath slideNumber
     (0, res.SlideMetadata)
     ||> List.fold (fun nextIndex (slideNumber, md) ->
         match md.Tree with
         | None -> nextIndex
-        | Some {Index = None} ->
-            addImage nextIndex slideNumber
+        | Some tree when tree.Index.IsNone ->
+            addImage nextIndex slideNumber (getWidthPct tree)
             nextIndex + 1
-        | Some {Index = Some idx} ->           
-            addImage idx slideNumber
+        | Some tree ->
+            addImage tree.Index.Value slideNumber (getWidthPct tree)
             nextIndex + 1)
     |> ignore
 

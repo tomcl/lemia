@@ -76,7 +76,7 @@ flowchart LR
 
 ## Two content test with tree layout
 
-<!-- Tree -->
+<!-- Tree width=40  -->
 
 ::: columns
 ::: column
