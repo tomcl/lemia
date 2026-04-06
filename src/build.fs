@@ -41,7 +41,7 @@ let pptAssetsDir = Path.Combine(repoRoot, "assets", "ppt")
 let outDir = Path.Combine(repoRoot, "out")
 let tempDir = Path.Combine(repoRoot, ".tmp", "pptfigs")
 
-let picturesDir = @"C:\Users\admin\OneDrive - Imperial College London\Pictures\pics-autumn23"
+let pictureDir = @"C:\Users\admin\OneDrive - Imperial College London\Pictures\pics-autumn23"
 
 
 /// The reference PPTX template should be located at "template/reference.pptx" relative to the repo root. 
@@ -283,6 +283,8 @@ let generateMermaidSVGs () =
 /// then run Pandoc to convert it to PPTX using a reference template. 
 /// Finally, we post-process the generated PPTX to add slide background images based on the extracted metadata.
 let createPresentationFiles () =
+    let pictureFiles = SlideImage.PictureProcessing.getPortraitFilesInDir pictureDir
+    printfn $"Found {pictureFiles.Length} portrait images for slide backgrounds in {pictureDir}." 
     let mdFiles = Directory.GetFiles(lecturesDir, "*.md", SearchOption.AllDirectories)
 
     let generatedPngPath = Path.Combine(assetsDir, "generated")
@@ -329,7 +331,7 @@ let createPresentationFiles () =
         run pandocExe args
 
         //----------------Post-processing of pptx file to add slide background images----------------
-        AddImage.addSlideImagesInPlace picturesDir outPptx parseOutput
+        AddImage.addSlideImagesInPlace pictureDir pictureFiles outPptx parseOutput
 
 
     printfn "presentation build complete."

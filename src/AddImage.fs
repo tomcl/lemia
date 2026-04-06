@@ -529,29 +529,27 @@ let shrinkSlidePlaceholdersForLeftTreeInPlace (pptxPath: string) (slideNumber: i
         adjustSlidePlaceholdersForLeftTree leftTreePanelPct rootDir slidePath |> ignore
     )
 
-let getPortraitFilesInDir (dir: string) : string[] =
-    Directory.GetFiles(dir, "*.jpg")
-    |> Array.sort
-    |> Array.filter (fun path ->
-        try
-            use img = System.Drawing.Image.FromFile(path)
-            img.Height > img.Width
-        with
-        | ex ->
-            printfn "Warning: Failed to load image %s: %s" path ex.Message
-            false)
-    |> fun files ->
-        if files.Length = 0 then
-            failwithf $"No JPG files found in directory: {dir}. \
-                Please add some JPG images to this directory to make backgrounds and try again."
-        else
-            files
+/// Unzips a PPTX, adjusts teh "main" placeholders so the vertical boundary between them moves.
+/// The outside vertical edges stay the same, as does the gap between the inner vertical edges.
+/// If widths are equal (the normal case), the left one has width = 50%.
+/// After this change, rezip, and replace the original PPTX.
+/// The main placeholders are the two placeholders that are horizontally adjacent and have height  > half the slide height. 
+/// This is a heuristic that works for the default double placeholder layouts, but may not work for all layouts.
+/// This function will do nothing when there are not two "main" body/text placeholders.
+let adjustMainPlaceholders (pptxPath: string) (slideNumber: int) (leftPlaceholderWidthPct: int) : unit =
+    failwithf "Not Implemented"
 
-let addSlideImagesInPlace (imageDir: string) (pptxPath: string)  (res: PreprocessResult ): unit =
+let addSlideImagesInPlace 
+        (pictureDir: string) 
+        (pictureFiles: string array) 
+        (pptxPath: string)  
+        (res: PreprocessResult ): unit =
     let tmpPath = Path.Combine(Path.GetTempPath(), "slide_image.png")
-    let files = getPortraitFilesInDir imageDir
     let addImage (index:int) (slideNumber:int) (leftTreePanelPct: int) =
-        let imagePath = files.[index % files.Length]
+        if pictureFiles.Length = 0 then
+                failwithf $"No JPG files found in directory: {pictureDir}. \
+                    Please add some JPG images to this directory to make backgrounds and try again."
+        let imagePath = pictureFiles.[index % pictureFiles.Length]
         shrinkSlidePlaceholdersForLeftTreeInPlace pptxPath slideNumber leftTreePanelPct
         SlideImage.makeLeftPanelSlidePng imagePath tmpPath leftTreePanelPct
         printfn "Adding image %s to slide %d" imagePath slideNumber

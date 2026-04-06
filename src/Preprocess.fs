@@ -85,8 +85,6 @@ let ensureDir (dir: string) =
     if not (String.IsNullOrWhiteSpace dir) then
         Directory.CreateDirectory(dir) |> ignore
 
-
-
 let addPNGToDirIfNeeded
     (run: string -> string -> unit)
     (mmdcCmd: string)
@@ -193,154 +191,184 @@ config:
         header + "\n" + mermaidText
     |> (fun mmText -> paddingOpt, mmText)
 
-/// Parse markdown into a sequence of:
-/// - MDLine line
-/// - MermaidLines(mermaidText, hash)
-///
-/// Mermaid fences are expected to be:
-/// ```mermaid
-/// ...
-/// ```
+/// matches a string starting with a given prefix, returning the remainder of the string after the prefix if it matches.
+/// Case insensitive.
+let (|StartsWith|_|) (prefix: string) (s: string) =
+    if s.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) then Some s[prefix.Length..] else None
 
-let private tryParseHeader (line: string) : string option =
-    let trimmed = line.TrimStart()
-    if trimmed.StartsWith("## ") || trimmed.StartsWith("# ") then Some line
+/// matches a string ending with a given suffix, returning the remainder of the string before the suffix if it matches.
+/// Case insensitive.
+let (|EndsWith|_|) (suffix: string) (s: string) =
+    if s.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) then Some s[..s.Length - suffix.Length-1] else None
+
+/// Like StartsWith, but only matches if the first character does NOT match the given char.
+/// The remainder of the string after the first character is returned if it matches.
+/// Empty strings will match and return Some "".
+/// Case sensitive.
+let (|MatchesNot|_|) (ch: char) (s: string) =
+    if s.Length = 0 then Some ""
+    elif s[0] <> ch then Some s[1..] 
     else None
 
-let private tryParseTreeComment (line: string) : TreeSpec option =
-    let trimmed = line.Trim()
+/// returns an int option from an optional key, which if it exists is removed with its following value from the list of words.
+/// the value must parse to a non-negative inetger, otherwise an exception is thrown.
+/// The key is case-sensitive (but by this time all keys should have been normalised to lowercase). 
+/// If the key is not this will on alwaysMatch, in which case the original list of words is returned unchanged.
+let (|ProcessKey|_|) (alwaysMatch: bool) (maxKeyValue: int) (key: string) (words : string list) : (int option * string list) option =
+    let pairs = List.pairwise words
+    let keyCount = List.sumBy (fun (k,_v) -> if k = key then 1 else 0) pairs
+    match keyCount, alwaysMatch with
+    | 0, false -> None
+    | 0, true -> Some (None, words)
+    | 1, _ -> 
+        if List.tryLast words = Some key then
+            failwithf "Metadata key '%s' found without value in: %A" key words
+        else
+            List.tryFindIndex (fun (k,_v) -> k = key) pairs
+            |> Option.map (fun idx ->
+                let k , v = pairs.[idx]
+                match Int32.TryParse(v) with
+                | true, n when n >= 0 && n <= maxKeyValue -> 
+                    // return the parsed int and the list of words with the key and value removed
+                    Some n, words[0..idx-1] @ words[idx+2..]
+                | true, _ -> failwithf "Value for metadata key '%s' must be between 0 and %d in: %A" key maxKeyValue words
+                | _ -> failwithf "Invalid value for metadata key '%s': %s" k v)
+    | _ -> failwithf "Metadata key '%s' found multiple times in: %A" key words
 
-    if not (trimmed.StartsWith("<!--") && trimmed.EndsWith("-->") && trimmed = line.Trim()) then
-        None
-    else
-        let inner = trimmed.Substring(4, trimmed.Length - 7).Trim()
-        if inner = "" then None else
 
-        let parts =
-            inner.Split([|' '; '\t'|], StringSplitOptions.RemoveEmptyEntries)
+/// Matches only if key exists in words, returning the list with the key removed. 
+let (|MatchBoolKey|_|) (key: string) (words : string  list) : string list option =
+    let found, rest = List.partition (fun k -> k = key) words
+    if found = [] then None else Some rest
+
+
+
+/// Parses a metadata line like <!-- tree treeindex=3 treewidth=33 --> (without its delimiters)
+/// into a SlideMetadata value.
+/// Throws an exception if the metadata is malformed or keys are repeated.
+let parseMetaLine  (line: string) : SlideMetadata =
+    let failIfRepeated (key: string) (words: string list) =
+        if (List.filter (fun w -> w = key) words).Length > 1 then
+            failwithf "Metadata key '%s' found multiple times in: %A" key words
+
+    let failIfAnyRepeats (keys: string list) (words: string list) =
+        keys |> List.iter (fun key -> failIfRepeated key words)
+        words
+
+    let words =
+        line.Replace(",", " ")
+            .Replace("=", " ")
+            .ToLower()
+            .Split([|' '; '\t'|], StringSplitOptions.RemoveEmptyEntries)
             |> Array.toList
+            |> failIfAnyRepeats ["tree";"treeindex"; "treewidth"; "colwidth"]
+    let rec parse (acc: SlideMetadata) (words: string list) =
+        match words with
+        | [] -> acc
+        | MatchBoolKey "tree" (
+            ProcessKey true Int32.MaxValue "treeindex" (index, 
+                ProcessKey true 100 "treewidth" (width,rest))) -> 
+            parse {acc with Tree = Some {Index = index; WidthPct = width}} rest
+        | ProcessKey false 100 "colwidth" (Some v, rest) -> 
+            parse {acc with ColAdjust = Some v} rest
+        | _ -> failwithf $"Unknown or malformed metadata `{words}` in line: `{line}`"
 
-        match parts with
-        | [] -> None
-        | cmd :: attrs when cmd.Equals("tree", StringComparison.OrdinalIgnoreCase) ->
-            let folder (seen: Map<string,string>) (part: string) =
-                let bits = part.Split('=')
-                if bits.Length <> 2 then
-                    failwithf "Badly formatted tree metadata attribute '%s' in: %s" part line
-                let key = bits.[0].Trim().ToLowerInvariant()
-                let value = bits.[1].Trim()
-                if key = "" || value = "" then
-                    failwithf "Badly formatted tree metadata attribute '%s' in: %s" part line
-                if Map.containsKey key seen then
-                    failwithf "Duplicate tree metadata attribute '%s' in: %s" key line
-                Map.add key value seen
+    parse SlideMetadata.empty words
 
-            let attrsMap = List.fold folder Map.empty attrs
 
-            let unknownAttrs =
-                attrsMap
-                |> Map.toList
-                |> List.map fst
-                |> List.filter (fun k -> k <> "index" && k <> "width")
 
-            match unknownAttrs with
-            | x :: _ -> failwithf "Unknown tree metadata attribute '%s' in: %s" x line
-            | [] -> ()
+/// Collect the mermaid headers with the subsequent mermaid block lines,
+/// replacing them in the output with MermaidBlock values containing the full mermaid text and its hash.
+/// Note that mermaid block text will always be parsed as MDlines first, 
+/// so this function looks for MermaidBlock values as markers of the start of a mermaid block, 
+/// then collects the following MDLines until it finds the closing ``` line.
+let processMermaidBlocks (metaL: ParseOutput list) : ParseOutput list =
+    let rec loop acc remaining =
+        match remaining with
+        | [] -> List.rev acc
+        | MermaidBlock(openingLine, _, _) :: rest ->
+            /// is the line a mermaid content line (true) or the closing ``` (false)?
+            /// Note that headers here are errors - they are not valid Mermaid.
+            let isMMDLine l = 
+                match l with
+                | MDLine s when s = "```" -> false
+                | MDLine s -> true
+                | b -> failwithf "Unexpected Line in mermaid block content: %A" b
+            let afterMMD = 
+                List.skipWhile isMMDLine rest
+            let mmdBlockText = 
+                List.takeWhile isMMDLine rest
+                |> List.collect (function | MDLine s -> [s] 
+                                          | l -> failwithf "Unexpected Line in mermaid block content: %A" l)
+                |> String.concat "\n"
+            match afterMMD with
+            | [] -> failwith "Unterminated ```mermaid block in markdown."
+            | _ :: rs  ->
+                let paddingOpt, mermaidText = addAttributes openingLine mmdBlockText
+                loop (MermaidBlock(mermaidText, getHash256 mermaidText, paddingOpt) :: acc) rs               
+        | line :: rest -> loop (line :: acc) rest
+    loop [] metaL
 
-            let getIntAttr attrName =
-                match Map.tryFind attrName attrsMap with
-                | None -> None
-                | Some v ->
-                    match Int32.TryParse(v) with
-                    | true, n -> Some n
-                    | _ -> failwithf "Invalid tree %s '%s' in: %s" attrName v line
-
-            let index =
-                match getIntAttr "index" with
-                | None -> None
-                | Some n when n >= 0 -> Some n
-                | Some n -> failwithf "Tree index must be >= 0, got %d in: %s" n line
-
-            let widthPct =
-                match getIntAttr "width" with
-                | None -> None
-                | Some n when n >= 1 && n <= 100 -> Some n
-                | Some n -> failwithf "Tree width must be between 1 and 100, got %d in: %s" n line
-
-            Some { Index = index; WidthPct = widthPct }
-        | _ -> None
-
-/// Parse markdown into a sequence of:
-/// - MDLine line
-/// - MDHeader headingText for lines beginning '# ' or '## '
-/// - MermaidBlock(mermaidText, hash, paddingOpt)
-/// - TreeMeta treeSpec for lines like <!-- tree index=3 width=33 -->
+/// Parse markdown into a sequence of ParseOutput.
+/// Lines are individually parsed as metadata, headings, mermaid block starts, or normal lines.
+/// Mermaid blocks are then recognised as: start line (```mermaid with optional attributes), content lines, end line (```).
 let parseMarkdown (src: string) : ParseOutput list =
     let lines =
         src
         |> normaliseNewlines
         |> fun s -> s.Split('\n') |> Array.toList
+    let parsed =
+        ({|InMermaid=false; Lines=[]|}, lines)
+        ||> List.fold (fun state line ->
+                let state' = {|state with Lines = MDLine line :: state.Lines|}
+                if state.InMermaid then 
+                    if line.Trim() = "```" then {|state' with InMermaid = false|}
+                    else state' // stay in mermaid block, just add the line               
+                else
+                    match line.Trim() with
+                    | StartsWith "```mermaid" s as trimmed -> 
+                        {|InMermaid=true; Lines = MermaidBlock(trimmed, "", None) :: state.Lines|}// placeholder, will be filled in the next step
+                    | StartsWith "#" (MatchesNot '#' _)
+                    | StartsWith "##" (MatchesNot '#' _) -> 
+                        {|state with Lines = MDHeader line :: state.Lines|}                   
+                    | StartsWith "<!--" (EndsWith "-->" s) -> 
+                        {|state with Lines=(parseMetaLine s |> MetaData) :: state.Lines|}
+                    | _ -> state')
+    if parsed.InMermaid then failwith "Unterminated ```mermaid block in markdown."
+    parsed.Lines
+    |> List.rev
+    |> processMermaidBlocks
 
-    let rec loop (acc: ParseOutput list) (remaining : string list) =
-        match remaining with
-        | [] ->
-            List.rev acc
-
-        | line :: rest when (line.Trim().StartsWith("```mermaid")) ->
-            let rec collectMermaid (mermaidAcc: string list) (rem: string list) =
-                match rem with
-                | [] ->
-                    failwith "Unterminated ```mermaid block in markdown."
-                | l :: rs when l.Trim() = "```" ->
-                    let paddingOpt,mermaidText =
-                        mermaidAcc
-                        |> List.rev
-                        |> String.concat "\n"
-                        |> addAttributes line
-                    let hash = getHash256 mermaidText
-                    loop (MermaidBlock(mermaidText, hash, paddingOpt) :: acc) rs
-                | l :: rs ->
-                    collectMermaid (l :: mermaidAcc) rs
-
-            collectMermaid [] rest
-
-        | line :: rest ->
-            match tryParseTreeComment line, tryParseHeader line with
-            | Some tree, _ -> loop (TreeMeta tree :: acc) rest
-            | None, Some headingText -> loop (MDHeader headingText :: acc) rest
-            | None, None -> loop (MDLine line :: acc) rest
-
-    loop [] lines
-
+/// Extract slide metadata from the parsed markdown.
+/// there should be at most one metadata comment per slide, and it should come after the header for the slide,
+/// In the special case of the first slide metadata is not allowed.
 let private slideMetadataFromParsed (parsed: ParseOutput list) : (int * SlideMetadata) list =
-    let folder (currentSlide, accRev: (int * SlideMetadata) list) item =
+    let folder (currentSlide, acc) item =
         match item with
         | MDHeader _ ->
             let nextSlide = currentSlide + 1
-            let meta = SlideMetadata.empty
-            nextSlide, (nextSlide, meta) :: accRev
+            nextSlide, acc
+        | MetaData md when currentSlide = 0 ->
+            failwith "Metadata comments are not allowed before the first slide header."
+        | MetaData _ ->
+            currentSlide, (currentSlide, item) :: acc
+        | _ -> // lines before the first header create slide 1 there.
+            max 1 currentSlide, acc
 
-        | TreeMeta tree ->
-            match accRev with
-            | [] ->
-                failwithf "Internal error while applying tree metadata to slide %d." currentSlide
-            | (n, meta) :: tail when n = currentSlide ->
-                match meta.Tree with
-                | Some _ -> failwithf "More than one tree metadata comment found on slide %d." currentSlide
-                | None ->
-                    let updated = (n, { meta with Tree = Some tree })
-                    currentSlide, updated :: tail
-            | _ ->
-                failwithf "Internal error while applying tree metadata to slide %d." currentSlide
+    let slideLines =
+        ((0,[]), parsed)
+        ||> List.fold folder
+        |> snd
+        |> List.rev
+    let duplicatedMetadataSlides = 
+        slideLines
+        |> List.countBy fst
+        |> List.filter (fun (_, count) -> count > 1)
+    match duplicatedMetadataSlides with
+    | [] -> slideLines |> List.map (function | (n, MetaData md) -> n, md 
+                                             | _ -> failwith "What? Expected MetaData")
+    | (n,md) :: _ -> failwithf $"Multiple metadata comments found for slide {n}"
 
-        | MDLine _
-        | MermaidBlock _ ->
-            currentSlide, accRev
-
-    parsed
-    |> List.fold folder (1, [])
-    |> snd
-    |> List.rev
 
 
 /// Update PNG cache dir from parse output, and return markdown
@@ -361,7 +389,7 @@ let updateMermaidPNGDir
             Some $"![]({hash'})"
         | MDLine line -> Some line
         | MDHeader line -> Some line
-        | TreeMeta _ -> None)
+        | MetaData _ -> None)
     |> List.choose id
     |> String.concat "\n"
 

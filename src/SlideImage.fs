@@ -5,11 +5,41 @@ open System.IO
 open SixLabors.ImageSharp
 open SixLabors.ImageSharp.PixelFormats
 open SixLabors.ImageSharp.Processing
-open BuildTypes
 
-let getPngSize (path: string) =
-    use img = System.Drawing.Image.FromFile(path)
-    img.Width, img.Height
+module PictureProcessing =
+    open SixLabors.ImageSharp
+    open SixLabors.ImageSharp.Processing
+
+    let dimensionsOfImage (path: string) =
+        try
+            use img = Image.Load(path)
+            img.Mutate(fun ctx -> ctx.AutoOrient() |> ignore)
+            img.Width, img.Height
+        with
+        | ex ->
+            failwithf "Warning: Failed to load image %s: %s" path ex.Message
+
+    let private isPortraitImage (path: string) =
+        let width, height = dimensionsOfImage path
+        height > width
+           
+
+    let getPortraitFilesInDir (dir: string) : string[] =
+        [|
+            yield! Directory.GetFiles(dir, "*.jpg")
+            yield! Directory.GetFiles(dir, "*.jpeg")
+        |]
+        |> Array.sort
+        |> Array.filter isPortraitImage
+        |> fun files ->
+            if files.Length = 0 then
+                failwithf $"No portrait JPG files found in directory: {dir}. \
+                    Please add some portrait JPG images to this directory to make backgrounds and try again."
+            else
+                files
+
+
+let getPngSize (path: string) = PictureProcessing.dimensionsOfImage path
 
 let makeLeftPanelSlidePng
     (inputPath: string)
@@ -30,6 +60,7 @@ let makeLeftPanelSlidePng
     // Stretch source image to exactly fill the left panel.
     // This does NOT preserve aspect ratio, as requested.
     src.Mutate(fun ctx ->
+        ctx.AutoOrient() |> ignore
         ctx.Resize(panelWidth, slideHeight) |> ignore
     )
 
