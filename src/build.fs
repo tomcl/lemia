@@ -9,12 +9,15 @@ open TransformSlides
 
 
 /// make FAKE targets work in a standalone script without needing to be run via `fake run`
-let initializeContext () =
+let initializeContext (args: string[]) =
     let execContext =
-        Context.FakeExecutionContext.Create false "build.fs" []
+        Context.FakeExecutionContext.Create false "build.fs" (args |> Array.toList)
     Context.setExecutionContext (Context.RuntimeContext.Fake execContext)
 
-initializeContext ()
+let startupArgs =
+    Array.empty<string>
+
+initializeContext startupArgs
 
 // ----------------------- Configuration and paths --------------------------------
 // --------------------------------------------------------------------------------
@@ -39,6 +42,25 @@ let pictureDir = @"C:\Users\admin\OneDrive - Imperial College London\Pictures\pi
 /// The reference PPTX template should be located at "template/reference.pptx" relative to the repo root. 
 /// This is used as the basis for all generated presentations, ensuring consistent styling and formatting.
 let template = Path.Combine(templateDir, "reference.pptx")
+
+let knownTargets =
+    [
+        "Clean"
+        "CleanCache"
+        "Setup"
+        "BuildFiguresFromPptx"
+        "BuildMermaidSVGs"
+        "BuildPresentations"
+        "Rebuild"
+        "Default"
+    ]
+
+let projectSourceFiles =
+    !! "src/**/*.fs"
+    ++ "src/**/*.fsproj"
+    |> Seq.map Path.GetFullPath
+    |> Seq.distinct
+    |> Seq.toArray
 
 
 
@@ -90,6 +112,33 @@ let setupAndCheck() =
     checkBinariesExist()
     checkTemplateExists()
 
+let resolveTargetName (args: string[]) =
+    let rec findRequested index =
+        if index >= args.Length then
+            None
+        else
+            let arg = args.[index]
+            if String.Equals(arg, "--target", StringComparison.OrdinalIgnoreCase)
+               || String.Equals(arg, "-t", StringComparison.OrdinalIgnoreCase) then
+                if index + 1 < args.Length then Some args.[index + 1] else None
+            elif arg.StartsWith("-") then
+                findRequested (index + 1)
+            else
+                Some arg
+
+    match findRequested 0 with
+    | None -> Ok "Default"
+    | Some requested ->
+        match knownTargets |> List.tryFind (fun target -> String.Equals(target, requested, StringComparison.OrdinalIgnoreCase)) with
+        | Some target -> Ok target
+        | None ->
+            Error (
+                sprintf
+                    "Unknown target '%s'. Available targets: %s"
+                    requested
+                    (knownTargets |> String.concat ", ")
+            )
+
 
 
 
@@ -109,37 +158,45 @@ Target.create "Setup" (fun _ ->
 )
 
 Target.create "BuildFiguresFromPptx" (fun _ ->
-    pptxFigureBuild figSrcDir pptAssetsDir
+    pptxFigureBuild projectSourceFiles pptFigSrcDir pptAssetsDir
 )
 
 Target.create "BuildMermaidSVGs" (fun _ ->
-    generateMermaidSVGs figSrcDir assetsDir
+    generateMermaidSVGs figSrcDir assetsDir projectSourceFiles
 )
 
 Target.create "BuildPresentations" (fun _ ->
-    generateMermaidSVGs figSrcDir assetsDir
-    createPresentationFiles pictureDir pptFigSrcDir pptAssetsDir template outDir
+    createPresentationFiles pictureDir assetsDir lecturesDir outDir template projectSourceFiles
 )
 
+
+Target.create "Rebuild" ignore
 
 
 Target.create "Default" ignore
 
 
 
-"Clean" ==> 
-    "Setup" ==> 
+"Setup" ==> 
     "BuildFiguresFromPptx" ==> 
     "BuildMermaidSVGs" ==> 
     "BuildPresentations" ==> 
     "Default" 
     |> ignore
 
+"Clean" ==> "Rebuild" |> ignore
+"Default" ==> "Rebuild" |> ignore
+
 [<EntryPoint>]
 let main args =
     try
-        Target.runOrDefaultWithArguments "Default"
-        0
+        match resolveTargetName args with
+        | Ok targetName ->
+            Target.runOrDefault targetName
+            0
+        | Error message ->
+            eprintfn "%s" message
+            1
     with
     | ex ->
         eprintfn "Build failed: %s" ex.Message

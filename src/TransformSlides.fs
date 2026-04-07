@@ -65,6 +65,27 @@ let deleteFilesOnly dir =
 
 let quote (s: string) = "\"" + s + "\""
 
+let private latestWriteTimeUtc (paths: seq<string>) =
+    paths
+    |> Seq.filter (String.IsNullOrWhiteSpace >> not)
+    |> Seq.filter File.Exists
+    |> Seq.map File.GetLastWriteTimeUtc
+    |> Seq.fold max DateTime.MinValue
+
+let private needsRebuild (outputPath: string) (inputPaths: seq<string>) =
+    not (File.Exists outputPath)
+    || latestWriteTimeUtc inputPaths > File.GetLastWriteTimeUtc outputPath
+
+let private writeStampFile (stampPath: string) =
+    ensureDir (Path.GetDirectoryName stampPath)
+    File.WriteAllText(stampPath, DateTime.UtcNow.ToString("O"))
+
+let private getFilesRecursive (dir: string) =
+    if Directory.Exists dir then
+        Directory.GetFiles(dir, "*", SearchOption.AllDirectories)
+    else
+        [||]
+
 
 
 //------------------------------------------------------------------------------
@@ -134,45 +155,53 @@ let exportPptxToPdf (pptxPath: string) (pdfPath: string) =
             null, app, [||]
         ) |> ignore
 
-let buildPptFigures (tempDir: string) (pptxPath: string) (pptAssetsDir: string) =
+let buildPptFigures (tempDir: string) (sharedDependencies: seq<string>) (pptxPath: string) (pptAssetsDir: string) =
     let baseName = Path.GetFileNameWithoutExtension pptxPath
     let outDir = Path.Combine(pptAssetsDir, baseName)
-    cleanDir outDir
+    let stampPath = Path.Combine(outDir, ".buildstamp")
+    let inputs = Seq.append [ pptxPath ] sharedDependencies
 
-    let workDir = Path.Combine(tempDir, baseName)
-    cleanDir workDir
+    if not (needsRebuild stampPath inputs) then
+        printfn "PowerPoint figures up-to-date: %s" baseName
+    else
+        cleanDir outDir
 
-    let mergedPdf = Path.Combine(workDir, baseName + ".pdf")
+        let workDir = Path.Combine(tempDir, baseName)
+        cleanDir workDir
 
-    printfn "Exporting PowerPoint to PDF: %s" baseName
-    exportPptxToPdf pptxPath mergedPdf
+        let mergedPdf = Path.Combine(workDir, baseName + ".pdf")
 
-    // Split PDF into one page per file
-    let splitPattern = Path.Combine(workDir, baseName + "-%03d.pdf")
-    run "pdfseparate" (sprintf "%s %s" (quote mergedPdf) (quote splitPattern))
+        printfn "Exporting PowerPoint to PDF: %s" baseName
+        exportPptxToPdf pptxPath mergedPdf
 
-    let pagePdfs =
-        Directory.GetFiles(workDir, baseName + "-*.pdf")
-        |> Array.sort
+        // Split PDF into one page per file
+        let splitPattern = Path.Combine(workDir, baseName + "-%03d.pdf")
+        run "pdfseparate" (sprintf "%s %s" (quote mergedPdf) (quote splitPattern))
 
-    for pagePdf in pagePdfs do
-        let stem = Path.GetFileNameWithoutExtension pagePdf
-        let croppedPdf = Path.Combine(workDir, stem + ".cropped.pdf")
+        let pagePdfs =
+            Directory.GetFiles(workDir, baseName + "-*.pdf")
+            |> Array.sort
 
-        // Crop margins
-        run pdfcropCmd (sprintf "%s %s" (quote pagePdf) (quote croppedPdf))
+        for pagePdf in pagePdfs do
+            let stem = Path.GetFileNameWithoutExtension pagePdf
+            let croppedPdf = Path.Combine(workDir, stem + ".cropped.pdf")
 
-        // Render to PNG
-        // pdftoppm -png OUTPREFIX creates OUTPREFIX-1.png for a one-page PDF
-        let pngPrefix = Path.Combine(outDir, stem)
-        run "pdftoppm" (sprintf "-png %s %s" (quote croppedPdf) (quote pngPrefix))
+            // Crop margins
+            run pdfcropCmd (sprintf "%s %s" (quote pagePdf) (quote croppedPdf))
 
-        // Rename xxx-1.png -> xxx.png
-        let generatedPng = pngPrefix + "-1.png"
-        let finalPng = pngPrefix + ".png"
-        if File.Exists generatedPng then
-            if File.Exists finalPng then File.Delete finalPng
-            File.Move(generatedPng, finalPng)
+            // Render to PNG
+            // pdftoppm -png OUTPREFIX creates OUTPREFIX-1.png for a one-page PDF
+            let pngPrefix = Path.Combine(outDir, stem)
+            run "pdftoppm" (sprintf "-png %s %s" (quote croppedPdf) (quote pngPrefix))
+
+            // Rename xxx-1.png -> xxx.png
+            let generatedPng = pngPrefix + "-1.png"
+            let finalPng = pngPrefix + ".png"
+            if File.Exists generatedPng then
+                if File.Exists finalPng then File.Delete finalPng
+                File.Move(generatedPng, finalPng)
+
+        writeStampFile stampPath
 
 let pptxFiles (figDir: string) =
     if Directory.Exists figDir then
@@ -180,16 +209,16 @@ let pptxFiles (figDir: string) =
     else
         [||]
 
-let pptxFigureBuild (figDir: string) (pptAssetsDir: string) =
+let pptxFigureBuild (sharedDependencies: seq<string>) (figDir: string) (pptAssetsDir: string) =
     for pptx in pptxFiles figDir do
-        buildPptFigures tempDir pptx pptAssetsDir
+        buildPptFigures tempDir sharedDependencies pptx pptAssetsDir
 
     printfn "PowerPoint figure build complete."
 
 /// --- Generate Mermaid diagrams as PNGs ---
 /// For each Mermaid .mmd file in the figsrc directory, we run the Mermaid CLI 
 /// to generate a corresponding PNG file in the assets directory.
-let generateMermaidSVGs figSrcDir assetsDir =
+let generateMermaidSVGs figSrcDir assetsDir (sharedDependencies: seq<string>) =
     // NB - Mermaid crop not yet implemented."
     let mmdFiles =
         Directory.GetFiles(figSrcDir, "*.mmd", SearchOption.AllDirectories)
@@ -199,26 +228,24 @@ let generateMermaidSVGs figSrcDir assetsDir =
         Path.ChangeExtension(Path.Combine(assetsDir, rel), ".png")
 
     printfn "Found %d Mermaid files to process." mmdFiles.Length
-    mmdFiles
-    |> Array.map (mmdToAssetPath >> Path.GetDirectoryName)
-    |> Array.distinct
-    |> fun p -> p |> Array.iter (fun d -> printfn "deleting: %s" d); p
-    |> Array.iter (fun d -> deleteFilesOnly d; ensureDir d)
 
     for mmd in mmdFiles do
-    
         let outPng = mmdToAssetPath mmd
-        
-        //printfn "Mermaid: %s" outPng
-        let args = sprintf "-i \"%s\" -o \"%s\" -e png -s 3" mmd outPng
-        run mmdcCmd args
+        let inputs = Seq.append [ mmd ] sharedDependencies
+
+        if needsRebuild outPng inputs then
+            ensureDir (Path.GetDirectoryName outPng)
+            let args = sprintf "-i \"%s\" -o \"%s\" -e png -s 3" mmd outPng
+            run mmdcCmd args
+        else
+            printfn "Mermaid up-to-date: %s" (Path.GetFileName mmd)
 
 
 /// --- Markdown -> PPTX ---
 /// For each markdown file in the lectures directory, we preprocess it to handle Mermaid diagrams and extract metadata, 
 /// then run Pandoc to convert it to PPTX using a reference template. 
 /// Finally, we post-process the generated PPTX to add slide background images based on the extracted metadata.
-let createPresentationFiles pictureDir assetsDir lecturesDir outDir (referenceTemplate: string) =
+let createPresentationFiles pictureDir assetsDir lecturesDir outDir (referenceTemplate: string) (sharedDependencies: seq<string>) =
     let pictureFiles = SlideImage.PictureProcessing.getPortraitFilesInDir pictureDir
     printfn $"Found {pictureFiles.Length} portrait images for slide backgrounds in {pictureDir}." 
     let mdFiles = Directory.GetFiles(lecturesDir, "*.md", SearchOption.AllDirectories)
@@ -245,6 +272,7 @@ let createPresentationFiles pictureDir assetsDir lecturesDir outDir (referenceTe
 
         // lecture-specific assets still live under assets/<relative lecture path without extension>
         let relStem = Path.ChangeExtension(relMd, null)
+        let lectureAssetDir = Path.Combine(assetsDir, relStem)
         let assetPath = Path.Combine("assets", relStem)
 
         // shared generated PNG cache
@@ -254,22 +282,34 @@ let createPresentationFiles pictureDir assetsDir lecturesDir outDir (referenceTe
             [ "."; assetPath; generatedPngResourcePath ]
             |> String.concat ";"
 
-        // ------------Preprocess markdown to handle Mermaid and extract metadata-----------------
-        let parseOutput = preprocessMarkdownWithMermaid run mmdcCmd generatedPngPath md
-        //printfn $"Preprocessed markdown for: {relMd} is %1000A{parseOutput.SlideMetadata}"
-        // run panDoc to convert preprocessed markdown to pptx, 
-        // using reference template and with resource path set to include the 
-        //generated PNGs and lecture-specific assets
-        ensureDir (Path.GetDirectoryName tempMd)
-        Preprocess.writeUtf8NoBom tempMd parseOutput.Markdown
-        Preprocess.writeUtf8NoBom out1md parseOutput.Markdown
-        let args =
-            $""" "{tempMd}" -o "{outPptx}" --reference-doc="{referenceTemplate}" --resource-path="{allAssetPaths}" """ 
-        printfn "Pandoc: %s" relMd
-        run pandocExe args
+        let lectureAssetFiles = getFilesRecursive lectureAssetDir
+        let inputs =
+            Seq.concat
+                [
+                    [| md; referenceTemplate |]
+                    lectureAssetFiles
+                    sharedDependencies |> Seq.toArray
+                ]
 
-        //----------------Post-processing of pptx file to add slide background images----------------
-        //AddImage.addSlideImagesInPlace pictureDir pictureFiles outPptx parseOutput
+        if needsRebuild outPptx inputs then
+            // ------------Preprocess markdown to handle Mermaid and extract metadata-----------------
+            let parseOutput = preprocessMarkdownWithMermaid run mmdcCmd generatedPngPath md
+            //printfn $"Preprocessed markdown for: {relMd} is %1000A{parseOutput.SlideMetadata}"
+            // run panDoc to convert preprocessed markdown to pptx, 
+            // using reference template and with resource path set to include the 
+            //generated PNGs and lecture-specific assets
+            ensureDir (Path.GetDirectoryName tempMd)
+            Preprocess.writeUtf8NoBom tempMd parseOutput.Markdown
+            Preprocess.writeUtf8NoBom out1md parseOutput.Markdown
+            let args =
+                $""" "{tempMd}" -o "{outPptx}" --reference-doc="{referenceTemplate}" --resource-path="{allAssetPaths}" """ 
+            printfn "Pandoc: %s" relMd
+            run pandocExe args
+
+            //----------------Post-processing of pptx file to add slide background images----------------
+            //AddImage.addSlideImagesInPlace pictureDir pictureFiles outPptx parseOutput
+        else
+            printfn "Presentation up-to-date: %s" relMd
         
 
 
