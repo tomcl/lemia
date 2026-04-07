@@ -1,4 +1,4 @@
-module AddImage
+module PptxEditing
 
 open System
 open System.IO
@@ -678,7 +678,7 @@ let addSlideImagesInPlace
                     Please add some JPG images to this directory to make backgrounds and try again."
         let imagePath = pictureFiles.[index % pictureFiles.Length]
         shrinkSlidePlaceholdersForLeftTreeInPlace pptxPath slideNumber leftTreePanelPct
-        SlideImage.makeLeftPanelSlidePng imagePath tmpPath leftTreePanelPct
+        SlideImageRendering.makeLeftPanelSlidePng imagePath tmpPath leftTreePanelPct
         printfn "Adding image %s to slide %d" imagePath slideNumber
         addImageToSlideInPlace pptxPath tmpPath slideNumber
     (0, res.SlideMetadata)
@@ -698,6 +698,3 @@ let addSlideImagesInPlace
         | None -> ()
         | Some colAdjust ->
             adjustMainPlaceholders pptxPath slideNumber colAdjust)
-    
-
-        

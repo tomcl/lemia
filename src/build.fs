@@ -4,8 +4,6 @@ open Fake.Core
 open Fake.IO
 open Fake.Core.TargetOperators
 open Fake.IO.Globbing.Operators
-open Preprocess
-open TransformSlides
 
 
 /// make FAKE targets work in a standalone script without needing to be run via `fake run`
@@ -67,7 +65,24 @@ let paths =
       PictureDir = pictureDir
       Template = template }
 
-let toolPaths = discoverToolPaths ()
+let toolPaths = TransformSlides.discoverToolPaths ()
+
+let pptFigurePaths: TransformSlides.PptFigurePaths =
+    { TempDir = paths.TempDir
+      FigDir = paths.PptFigSrcDir
+      PptAssetsDir = paths.PptAssetsDir }
+
+let mermaidPaths: TransformSlides.MermaidPaths =
+    { FigSrcDir = paths.FigSrcDir
+      AssetsDir = paths.AssetsDir }
+
+let presentationPaths: TransformSlides.PresentationPaths =
+    { TempDir = paths.TempDir
+      PictureDir = paths.PictureDir
+      AssetsDir = paths.AssetsDir
+      LecturesDir = paths.LecturesDir
+      OutDir = paths.OutDir
+      ReferenceTemplate = paths.Template }
 
 let knownTargets =
     [
@@ -100,7 +115,7 @@ let projectSourceFiles =
 let ensureDir (p: string) =
     Directory.CreateDirectory(p) |> ignore
 
-let checkBinariesExist (toolPaths: ToolPaths) =
+let checkBinariesExist (toolPaths: TransformSlides.ToolPaths) =
     if not <| File.Exists toolPaths.MmdcCmd then
         printfn $"Mermaid-Cli mmdc not found at: {toolPaths.MmdcCmd}"
         failwithf "Please install Mermaid-Cli globally using npm: npm install -g @mermaid-js/mermaid-cli"
@@ -133,7 +148,7 @@ let checkTemplateExists (paths: BuildPaths) =
     if not <| File.Exists paths.Template then
         failwithf "Reference PPTX template not found at: %s" paths.Template
 
-let setupAndCheck (paths: BuildPaths) (toolPaths: ToolPaths) =
+let setupAndCheck (paths: BuildPaths) (toolPaths: TransformSlides.ToolPaths) =
     setupDirs paths
     checkBinariesExist toolPaths
     checkTemplateExists paths
@@ -184,15 +199,15 @@ Target.create "Setup" (fun _ ->
 )
 
 Target.create "BuildFiguresFromPptx" (fun _ ->
-    pptxFigureBuild toolPaths paths.TempDir projectSourceFiles paths.PptFigSrcDir paths.PptAssetsDir
+    TransformSlides.pptxFigureBuild toolPaths pptFigurePaths projectSourceFiles
 )
 
 Target.create "BuildMermaidSVGs" (fun _ ->
-    generateMermaidSVGs toolPaths paths.FigSrcDir paths.AssetsDir projectSourceFiles
+    TransformSlides.generateMermaidSVGs toolPaths mermaidPaths projectSourceFiles
 )
 
 Target.create "BuildPresentations" (fun _ ->
-    createPresentationFiles toolPaths paths.TempDir paths.PictureDir paths.AssetsDir paths.LecturesDir paths.OutDir paths.Template projectSourceFiles
+    TransformSlides.createPresentationFiles toolPaths presentationPaths projectSourceFiles
 )
 
 

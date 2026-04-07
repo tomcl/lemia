@@ -2,18 +2,36 @@ module TransformSlides
 
 open System
 open System.IO
-open Fake.Core
-open Fake.IO
-open Fake.Core.TargetOperators
-open Fake.IO.Globbing.Operators
-open Preprocess
 open Utilities
 
+/// Paths to externally installed tools used by the slide transformation pipeline.
 type ToolPaths =
     { PandocExe: string
       MmdcCmd: string
       PdfcropCmd: string }
 
+/// Paths used when exporting `.pptx` figure sources into PNG assets.
+type PptFigurePaths =
+    { TempDir: string
+      FigDir: string
+      PptAssetsDir: string }
+
+/// Paths used when generating Mermaid diagram assets.
+type MermaidPaths =
+    { FigSrcDir: string
+      AssetsDir: string }
+
+/// Paths used when converting lecture markdown sources into presentations.
+type PresentationPaths =
+    { TempDir: string
+      PictureDir: string
+      AssetsDir: string
+      LecturesDir: string
+      OutDir: string
+      ReferenceTemplate: string }
+
+/// Discovers the expected installation paths for Pandoc, Mermaid CLI, and `pdfcrop.exe`.
+/// The returned record may contain paths that do not exist; callers are expected to validate them.
 let discoverToolPaths () =
     let localAppData =
         Environment.GetFolderPath Environment.SpecialFolder.LocalApplicationData
@@ -42,48 +60,7 @@ let discoverToolPaths () =
 
 
 //------------------------------------------------------------------------------
-// ------------------ Utility functions for running commands -------------------
-// -----------------------------------------------------------------------------
-    
-let cleanDir (p: string) =
-    if Directory.Exists p then
-        Directory.Delete(p, true)
-    Directory.CreateDirectory(p) |> ignore
-
-/// delets all files in given directory, but leaves subdirectories intact
-/// If directory doe snot exist, create it.
-let deleteFilesOnly dir =
-    ensureDir dir
-    Directory.GetFiles(dir)
-    |> Array.iter File.Delete
-
-let quote (s: string) = "\"" + s + "\""
-
-let private latestWriteTimeUtc (paths: seq<string>) =
-    paths
-    |> Seq.filter (String.IsNullOrWhiteSpace >> not)
-    |> Seq.filter File.Exists
-    |> Seq.map File.GetLastWriteTimeUtc
-    |> Seq.fold max DateTime.MinValue
-
-let private needsRebuild (outputPath: string) (inputPaths: seq<string>) =
-    not (File.Exists outputPath)
-    || latestWriteTimeUtc inputPaths > File.GetLastWriteTimeUtc outputPath
-
-let private writeStampFile (stampPath: string) =
-    ensureDir (Path.GetDirectoryName stampPath)
-    File.WriteAllText(stampPath, DateTime.UtcNow.ToString("O"))
-
-let private getFilesRecursive (dir: string) =
-    if Directory.Exists dir then
-        Directory.GetFiles(dir, "*", SearchOption.AllDirectories)
-    else
-        [||]
-
-
-
-//------------------------------------------------------------------------------
-// ------------------ Functions to create assets and output --------------------
+// ---------------------- PowerPoint export primitives -------------------------
 // -----------------------------------------------------------------------------
 
 
@@ -91,10 +68,7 @@ let private getFilesRecursive (dir: string) =
 // 32 = PDF
 let ppSaveAsPDF = 32
 
-/// Used to update a set of png assets from a pptx file.
-/// This is used to generate figures in the markdown lectures.
-/// When mermaid is not good enough for the diagrams we want to create, 
-/// we can create them in PowerPoint and export them as pngs to be included in the markdown.
+/// Exports a single PowerPoint presentation to PDF via COM automation.
 let exportPptxToPdf (pptxPath: string) (pdfPath: string) =
     let pptType = Type.GetTypeFromProgID("PowerPoint.Application")
     if isNull pptType then
@@ -149,9 +123,16 @@ let exportPptxToPdf (pptxPath: string) (pdfPath: string) =
             null, app, [||]
         ) |> ignore
 
-let buildPptFigures (toolPaths: ToolPaths) (tempDir: string) (sharedDependencies: seq<string>) (pptxPath: string) (pptAssetsDir: string) =
+
+//------------------------------------------------------------------------------
+// ---------------------- PowerPoint figure asset pipeline ---------------------
+// -----------------------------------------------------------------------------
+
+/// Rebuilds the PNG figure set for a single source PowerPoint file when the output stamp is stale.
+/// Output is written under `paths.PptAssetsDir/<source file stem>/` using `paths.TempDir` as a working area.
+let buildPptFigures (toolPaths: ToolPaths) (paths: PptFigurePaths) (sharedDependencies: seq<string>) (pptxPath: string) =
     let baseName = Path.GetFileNameWithoutExtension pptxPath
-    let outDir = Path.Combine(pptAssetsDir, baseName)
+    let outDir = Path.Combine(paths.PptAssetsDir, baseName)
     let stampPath = Path.Combine(outDir, ".buildstamp")
     let inputs = Seq.append [ pptxPath ] sharedDependencies
 
@@ -160,7 +141,7 @@ let buildPptFigures (toolPaths: ToolPaths) (tempDir: string) (sharedDependencies
     else
         cleanDir outDir
 
-        let workDir = Path.Combine(tempDir, baseName)
+        let workDir = Path.Combine(paths.TempDir, baseName)
         cleanDir workDir
 
         let mergedPdf = Path.Combine(workDir, baseName + ".pdf")
@@ -197,29 +178,40 @@ let buildPptFigures (toolPaths: ToolPaths) (tempDir: string) (sharedDependencies
 
         writeStampFile stampPath
 
+/// Returns all `.pptx` files under the figure source directory, or an empty array if it does not exist.
 let pptxFiles (figDir: string) =
     if Directory.Exists figDir then
         Directory.GetFiles(figDir, "*.pptx", SearchOption.AllDirectories)
     else
         [||]
 
-let pptxFigureBuild (toolPaths: ToolPaths) (tempDir: string) (sharedDependencies: seq<string>) (figDir: string) (pptAssetsDir: string) =
-    for pptx in pptxFiles figDir do
-        buildPptFigures toolPaths tempDir sharedDependencies pptx pptAssetsDir
+/// Scans `paths.FigDir` for `.pptx` files and exports stale ones to PNG assets under `paths.PptAssetsDir`.
+/// Output is written per source file into a subdirectory named after the source file stem.
+let pptxFigureBuild (toolPaths: ToolPaths) (paths: PptFigurePaths) (sharedDependencies: seq<string>) =
+    for pptx in pptxFiles paths.FigDir do
+        buildPptFigures toolPaths paths sharedDependencies pptx
 
     printfn "PowerPoint figure build complete."
 
-/// --- Generate Mermaid diagrams as PNGs ---
-/// For each Mermaid .mmd file in the figsrc directory, we run the Mermaid CLI 
-/// to generate a corresponding PNG file in the assets directory.
-let generateMermaidSVGs (toolPaths: ToolPaths) figSrcDir assetsDir (sharedDependencies: seq<string>) =
+
+//------------------------------------------------------------------------------
+// ------------------------ Mermaid asset pipeline -----------------------------
+// -----------------------------------------------------------------------------
+
+/// Scans `paths.FigSrcDir` for Mermaid `.mmd` files and generates corresponding PNGs under `paths.AssetsDir`.
+/// Inputs:
+/// - `toolPaths.MmdcCmd` is the Mermaid CLI executable.
+/// - `sharedDependencies` invalidate generated PNGs when newer.
+/// Output:
+/// - for each source file `x.mmd`, writes or refreshes the matching `x.png` under `paths.AssetsDir`.
+let generateMermaidSVGs (toolPaths: ToolPaths) (paths: MermaidPaths) (sharedDependencies: seq<string>) =
     // NB - Mermaid crop not yet implemented."
     let mmdFiles =
-        Directory.GetFiles(figSrcDir, "*.mmd", SearchOption.AllDirectories)
+        Directory.GetFiles(paths.FigSrcDir, "*.mmd", SearchOption.AllDirectories)
 
     let mmdToAssetPath (mmd: string) =
-        let rel = Path.GetRelativePath(figSrcDir, mmd)
-        Path.ChangeExtension(Path.Combine(assetsDir, rel), ".png")
+        let rel = Path.GetRelativePath(paths.FigSrcDir, mmd)
+        Path.ChangeExtension(Path.Combine(paths.AssetsDir, rel), ".png")
 
     printfn "Found %d Mermaid files to process." mmdFiles.Length
 
@@ -235,20 +227,32 @@ let generateMermaidSVGs (toolPaths: ToolPaths) figSrcDir assetsDir (sharedDepend
             printfn "Mermaid up-to-date: %s" (Path.GetFileName mmd)
 
 
-/// --- Markdown -> PPTX ---
-/// For each markdown file in the lectures directory, we preprocess it to handle Mermaid diagrams and extract metadata, 
-/// then run Pandoc to convert it to PPTX using a reference template. 
-/// Finally, we post-process the generated PPTX to add slide background images based on the extracted metadata.
-let createPresentationFiles (toolPaths: ToolPaths) (tempDir: string) pictureDir assetsDir lecturesDir outDir (referenceTemplate: string) (sharedDependencies: seq<string>) =
-    let pictureFiles = SlideImage.PictureProcessing.getPortraitFilesInDir pictureDir
-    printfn $"Found {pictureFiles.Length} portrait images for slide backgrounds in {pictureDir}." 
-    let mdFiles = Directory.GetFiles(lecturesDir, "*.md", SearchOption.AllDirectories)
+//------------------------------------------------------------------------------
+// ---------------------- Markdown-to-presentation pipeline --------------------
+// -----------------------------------------------------------------------------
 
-    let generatedPngPath = Path.Combine(assetsDir, "generated")
+/// Builds stale presentation files from markdown sources.
+/// Inputs:
+/// - `paths.PictureDir` provides portrait images for later slide-image post-processing.
+/// - `paths.AssetsDir` contains lecture assets and the shared generated Mermaid PNG cache.
+/// - `paths.LecturesDir` is scanned for source `.md` files.
+/// - `paths.OutDir` receives generated `.pptx` files and intermediate markdown snapshots.
+/// - `paths.TempDir` receives preprocessed temporary markdown files.
+/// - `paths.ReferenceTemplate` is passed to Pandoc as the reference document.
+/// - `toolPaths.MmdcCmd` and `toolPaths.PandocExe` are used during preprocessing and PPTX generation.
+/// - `sharedDependencies` invalidate presentation outputs when newer.
+/// Output:
+/// - for each stale markdown file, writes a preprocessed temp markdown file and a corresponding `.pptx` in `paths.OutDir`.
+let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (sharedDependencies: seq<string>) =
+    let pictureFiles = SlideImageRendering.PictureProcessing.getPortraitFilesInDir paths.PictureDir
+    printfn $"Found {pictureFiles.Length} portrait images for slide backgrounds in {paths.PictureDir}." 
+    let mdFiles = Directory.GetFiles(paths.LecturesDir, "*.md", SearchOption.AllDirectories)
+
+    let generatedPngPath = Path.Combine(paths.AssetsDir, "generated")
     ensureDir generatedPngPath
 
     for md in mdFiles do
-        let relMd = Path.GetRelativePath(lecturesDir, md)
+        let relMd = Path.GetRelativePath(paths.LecturesDir, md)
         let relDir = Path.GetDirectoryName relMd
         let name = Path.GetFileNameWithoutExtension md
 
@@ -257,8 +261,8 @@ let createPresentationFiles (toolPaths: ToolPaths) (tempDir: string) pictureDir 
             else Path.Combine(path, relDir)
             |> fun dir -> ensureDir dir; dir
 
-        let outSubdir = getSubDir outDir
-        let tempSubdir = getSubDir tempDir
+        let outSubdir = getSubDir paths.OutDir
+        let tempSubdir = getSubDir paths.TempDir
 
         let outPptx = Path.Combine(outSubdir, name + ".pptx")
         let out1md = Path.Combine(outSubdir, name + "tmp" + ".md")
@@ -266,7 +270,7 @@ let createPresentationFiles (toolPaths: ToolPaths) (tempDir: string) pictureDir 
 
         // lecture-specific assets still live under assets/<relative lecture path without extension>
         let relStem = Path.ChangeExtension(relMd, null)
-        let lectureAssetDir = Path.Combine(assetsDir, relStem)
+        let lectureAssetDir = Path.Combine(paths.AssetsDir, relStem)
         let assetPath = Path.Combine("assets", relStem)
 
         // shared generated PNG cache
@@ -280,28 +284,28 @@ let createPresentationFiles (toolPaths: ToolPaths) (tempDir: string) pictureDir 
         let inputs =
             Seq.concat
                 [
-                    [| md; referenceTemplate |]
+                    [| md; paths.ReferenceTemplate |]
                     lectureAssetFiles
                     sharedDependencies |> Seq.toArray
                 ]
 
         if needsRebuild outPptx inputs then
             // ------------Preprocess markdown to handle Mermaid and extract metadata-----------------
-            let parseOutput = preprocessMarkdownWithMermaid run toolPaths.MmdcCmd generatedPngPath md
+            let parseOutput = Preprocess.preprocessMarkdownWithMermaid run toolPaths.MmdcCmd generatedPngPath md
             //printfn $"Preprocessed markdown for: {relMd} is %1000A{parseOutput.SlideMetadata}"
             // run panDoc to convert preprocessed markdown to pptx, 
             // using reference template and with resource path set to include the 
             //generated PNGs and lecture-specific assets
             ensureDir (Path.GetDirectoryName tempMd)
-            Preprocess.writeUtf8NoBom tempMd parseOutput.Markdown
-            Preprocess.writeUtf8NoBom out1md parseOutput.Markdown
+            writeUtf8NoBom tempMd parseOutput.Markdown
+            writeUtf8NoBom out1md parseOutput.Markdown
             let args =
-                $""" "{tempMd}" -o "{outPptx}" --reference-doc="{referenceTemplate}" --resource-path="{allAssetPaths}" """ 
+                $""" "{tempMd}" -o "{outPptx}" --reference-doc="{paths.ReferenceTemplate}" --resource-path="{allAssetPaths}" """ 
             printfn "Pandoc: %s" relMd
             run toolPaths.PandocExe args
 
             //----------------Post-processing of pptx file to add slide background images----------------
-            //AddImage.addSlideImagesInPlace pictureDir pictureFiles outPptx parseOutput
+            //PptxEditing.addSlideImagesInPlace paths.PictureDir pictureFiles outPptx parseOutput
         else
             printfn "Presentation up-to-date: %s" relMd
         

@@ -3,46 +3,94 @@ open System
 open System.IO
 open System.Text
 open System.Security.Cryptography
-open System.Diagnostics
 open BuildTypes
-open SlideImage
 open Utilities
 
 let magickCmd = "magick" // ImageMagick added to system Path
 
+let normaliseNewlines (s: string) =
+    s.Replace("\r\n", "\n").Replace("\r", "\n")
 
+/// matches a string starting with a given prefix, returning the remainder of the string after the prefix if it matches.
+/// Case insensitive.
+let (|StartsWith|_|) (prefix: string) (s: string) =
+    if s.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) then Some s[prefix.Length..] else None
 
+/// matches a string ending with a given suffix, returning the remainder of the string before the suffix if it matches.
+/// Case insensitive.
+let (|EndsWith|_|) (suffix: string) (s: string) =
+    if s.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) then Some s[..s.Length - suffix.Length-1] else None
 
-//// Runs a command and captures its output, printing it to the console. Throws an exception if the command fails.
-let run cmd args =
-    let psi = ProcessStartInfo()
-    psi.FileName <- cmd
-    psi.Arguments <- args
-    psi.UseShellExecute <- false
-    psi.RedirectStandardOutput <- true
-    psi.RedirectStandardError <- true
-    psi.CreateNoWindow <- true
+/// Like StartsWith, but only matches if the first character does NOT match the given char.
+/// The remainder of the string after the first character is returned if it matches.
+/// Empty strings will match and return Some "".
+/// Case sensitive.
+let (|MatchesNot|_|) (ch: char) (s: string) =
+    if s.Length = 0 then Some ""
+    elif s[0] <> ch then Some s[1..] 
+    else None
 
-     // printfn ">> %s %s" cmd args
+/// returns an int option from an optional key, which if it exists is removed with its following value from the list of words.
+/// the value must parse to a non-negative inetger, otherwise an exception is thrown.
+/// The key is case-sensitive (but by this time all keys should have been normalised to lowercase). 
+/// If the key is not this will on alwaysMatch, in which case the original list of words is returned unchanged.
+let (|ProcessKey|_|) (alwaysMatch: bool) (maxKeyValue: int) (key: string) (words : string list) : (int option * string list) option =
+    let pairs = List.pairwise words
+    let keyCount = List.sumBy (fun (k,_v) -> if k = key then 1 else 0) pairs
+    match keyCount, alwaysMatch with
+    | 0, false -> None
+    | 0, true -> Some (None, words)
+    | 1, _ -> 
+        if List.tryLast words = Some key then
+            failwithf "Metadata key '%s' found without value in: %A" key words
+        else
+            List.tryFindIndex (fun (k,_v) -> k = key) pairs
+            |> Option.map (fun idx ->
+                let k , v = pairs.[idx]
+                match Int32.TryParse(v) with
+                | true, n when n >= 0 && n <= maxKeyValue -> 
+                    // return the parsed int and the list of words with the key and value removed
+                    Some n, words[0..idx-1] @ words[idx+2..]
+                | true, _ -> failwithf "Value for metadata key '%s' must be between 0 and %d in: %A" key maxKeyValue words
+                | _ -> failwithf "Invalid value for metadata key '%s': %s" k v)
+    | _ -> failwithf "Metadata key '%s' found multiple times in: %A" key words
 
-    use p = new Process()
-    p.StartInfo <- psi
+/// Matches only if key exists in words, returning the list with the key removed. 
+let (|MatchBoolKey|_|) (key: string) (words : string  list) : string list option =
+    let found, rest = List.partition (fun k -> k = key) words
+    if found = [] then None else Some rest
 
-    p.Start() |> ignore
+/// Parses a metadata line like <!-- tree treeindex=3 treewidth=33 --> (without its delimiters)
+/// into a SlideMetadata value.
+/// Throws an exception if the metadata is malformed or keys are repeated.
+let parseMetaLine  (line: string) : SlideMetadata =
+    let failIfRepeated (key: string) (words: string list) =
+        if (List.filter (fun w -> w = key) words).Length > 1 then
+            failwithf "Metadata key '%s' found multiple times in: %A" key words
 
-    let stdout = p.StandardOutput.ReadToEnd()
-    let stderr = p.StandardError.ReadToEnd()
+    let failIfAnyRepeats (keys: string list) (words: string list) =
+        keys |> List.iter (fun key -> failIfRepeated key words)
+        words
 
-    p.WaitForExit()
+    let words =
+        line.Replace(",", " ")
+            .Replace("=", " ")
+            .ToLower()
+            .Split([|' '; '\t'|], StringSplitOptions.RemoveEmptyEntries)
+            |> Array.toList
+            |> failIfAnyRepeats ["tree";"treeindex"; "treewidth"; "colwidth"]
+    let rec parse (acc: SlideMetadata) (words: string list) =
+        match words with
+        | [] -> acc
+        | MatchBoolKey "tree" (
+            ProcessKey true Int32.MaxValue "treeindex" (index, 
+                ProcessKey true 100 "treewidth" (width,rest))) -> 
+            parse {acc with Tree = Some {Index = index; WidthPct = width}} rest
+        | ProcessKey false 100 "colwidth" (Some v, rest) -> 
+            parse {acc with ColAdjust = Some v} rest
+        | _ -> failwithf $"Unknown or malformed metadata `{words}` in line: `{line}`"
 
-    if not (String.IsNullOrWhiteSpace stdout) then
-        printfn "%s" stdout
-
-    if not (String.IsNullOrWhiteSpace stderr) then
-        eprintfn "%s" stderr
-
-    if p.ExitCode <> 0 then
-        failwithf "Command failed with exit code %d: %s %s" p.ExitCode cmd args
+    parse SlideMetadata.empty words
 
 let getPaddedName (inputPng: string) (pad: int) =
     inputPng.[.. inputPng.Length - 5] + $"_padded{pad}.png"
@@ -59,7 +107,7 @@ let addPadding
     (pad: int) =
     let outputPng = getPaddedName inputPng pad
 
-    let w, h = getPngSize inputPng
+    let w, h = SlideImageRendering.getPngSize inputPng
 
     let padX = (w * pad) / 200   // pad% horizontal
     let padY = (h * pad) / 200   // pad% vertical
@@ -77,48 +125,6 @@ let getHash256 (text: string) : string =
     hash
     |> Array.map (fun b -> b.ToString("x2"))
     |> String.concat ""
-
-let writeUtf8NoBom (path: string) (text: string) =
-    let enc = UTF8Encoding(false)
-    File.WriteAllText(path, text, enc)
-
-let ensureDir (dir: string) =
-    if not (String.IsNullOrWhiteSpace dir) then
-        Directory.CreateDirectory(dir) |> ignore
-
-let addPNGToDirIfNeeded
-    (run: string -> string -> unit)
-    (mmdcCmd: string)
-    (pngDir: string)
-    (mermaidText: string)
-    (hash: string)
-    (pad: int)
-    : string =
-
-    ensureDir pngDir
-
-    let pngPath = Path.Combine(pngDir, hash + ".png")
-
-    if not (File.Exists pngPath) then
-        let mmdPath = Path.Combine(pngDir, hash + ".mmd")
-        writeUtf8NoBom mmdPath mermaidText
-
-        let args = $"""-i "{mmdPath}" -o "{pngPath}" -e png -s 3"""
-        printfn "Generating Mermaid PNG: %s" pngPath
-        run mmdcCmd args
-
-        if not (File.Exists pngPath) then
-            failwithf "Mermaid CLI did not generate expected PNG: %s" pngPath
-
-        if File.Exists mmdPath then
-            File.Delete mmdPath
-    if pad <> 0 then addPadding run magickCmd pngPath pad  else pngPath
-    |> Path.GetFileName // return just the filename
-
-let normaliseNewlines (s: string) =
-    s.Replace("\r\n", "\n").Replace("\r", "\n")
-
-
 
 let addAttributes (openingLine: string) (mermaidText: string) : int option * string =
     let trimmed = openingLine.Trim()
@@ -192,90 +198,6 @@ config:
         header + "\n" + mermaidText
     |> (fun mmText -> paddingOpt, mmText)
 
-/// matches a string starting with a given prefix, returning the remainder of the string after the prefix if it matches.
-/// Case insensitive.
-let (|StartsWith|_|) (prefix: string) (s: string) =
-    if s.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) then Some s[prefix.Length..] else None
-
-/// matches a string ending with a given suffix, returning the remainder of the string before the suffix if it matches.
-/// Case insensitive.
-let (|EndsWith|_|) (suffix: string) (s: string) =
-    if s.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) then Some s[..s.Length - suffix.Length-1] else None
-
-/// Like StartsWith, but only matches if the first character does NOT match the given char.
-/// The remainder of the string after the first character is returned if it matches.
-/// Empty strings will match and return Some "".
-/// Case sensitive.
-let (|MatchesNot|_|) (ch: char) (s: string) =
-    if s.Length = 0 then Some ""
-    elif s[0] <> ch then Some s[1..] 
-    else None
-
-/// returns an int option from an optional key, which if it exists is removed with its following value from the list of words.
-/// the value must parse to a non-negative inetger, otherwise an exception is thrown.
-/// The key is case-sensitive (but by this time all keys should have been normalised to lowercase). 
-/// If the key is not this will on alwaysMatch, in which case the original list of words is returned unchanged.
-let (|ProcessKey|_|) (alwaysMatch: bool) (maxKeyValue: int) (key: string) (words : string list) : (int option * string list) option =
-    let pairs = List.pairwise words
-    let keyCount = List.sumBy (fun (k,_v) -> if k = key then 1 else 0) pairs
-    match keyCount, alwaysMatch with
-    | 0, false -> None
-    | 0, true -> Some (None, words)
-    | 1, _ -> 
-        if List.tryLast words = Some key then
-            failwithf "Metadata key '%s' found without value in: %A" key words
-        else
-            List.tryFindIndex (fun (k,_v) -> k = key) pairs
-            |> Option.map (fun idx ->
-                let k , v = pairs.[idx]
-                match Int32.TryParse(v) with
-                | true, n when n >= 0 && n <= maxKeyValue -> 
-                    // return the parsed int and the list of words with the key and value removed
-                    Some n, words[0..idx-1] @ words[idx+2..]
-                | true, _ -> failwithf "Value for metadata key '%s' must be between 0 and %d in: %A" key maxKeyValue words
-                | _ -> failwithf "Invalid value for metadata key '%s': %s" k v)
-    | _ -> failwithf "Metadata key '%s' found multiple times in: %A" key words
-
-
-/// Matches only if key exists in words, returning the list with the key removed. 
-let (|MatchBoolKey|_|) (key: string) (words : string  list) : string list option =
-    let found, rest = List.partition (fun k -> k = key) words
-    if found = [] then None else Some rest
-
-
-
-/// Parses a metadata line like <!-- tree treeindex=3 treewidth=33 --> (without its delimiters)
-/// into a SlideMetadata value.
-/// Throws an exception if the metadata is malformed or keys are repeated.
-let parseMetaLine  (line: string) : SlideMetadata =
-    let failIfRepeated (key: string) (words: string list) =
-        if (List.filter (fun w -> w = key) words).Length > 1 then
-            failwithf "Metadata key '%s' found multiple times in: %A" key words
-
-    let failIfAnyRepeats (keys: string list) (words: string list) =
-        keys |> List.iter (fun key -> failIfRepeated key words)
-        words
-
-    let words =
-        line.Replace(",", " ")
-            .Replace("=", " ")
-            .ToLower()
-            .Split([|' '; '\t'|], StringSplitOptions.RemoveEmptyEntries)
-            |> Array.toList
-            |> failIfAnyRepeats ["tree";"treeindex"; "treewidth"; "colwidth"]
-    let rec parse (acc: SlideMetadata) (words: string list) =
-        match words with
-        | [] -> acc
-        | MatchBoolKey "tree" (
-            ProcessKey true Int32.MaxValue "treeindex" (index, 
-                ProcessKey true 100 "treewidth" (width,rest))) -> 
-            parse {acc with Tree = Some {Index = index; WidthPct = width}} rest
-        | ProcessKey false 100 "colwidth" (Some v, rest) -> 
-            parse {acc with ColAdjust = Some v} rest
-        | _ -> failwithf $"Unknown or malformed metadata `{words}` in line: `{line}`"
-
-    parse SlideMetadata.empty words
-
 /// Create Pandoc Markdown syntax for two columns, given the content of each column as a list of ParseOutput.
 /// the returned value is a list of ParseOutput representing the full markdown for the two columns, 
 /// including the necessary column markers.
@@ -343,6 +265,35 @@ let processMermaidBlocks (metaL: ParseOutput list) : ParseOutput list =
                 loop (MermaidBlock(mermaidText, getHash256 mermaidText, paddingOpt) :: acc) rs               
         | line :: rest -> loop (line :: acc) rest
     loop [] metaL
+
+let addPNGToDirIfNeeded
+    (run: string -> string -> unit)
+    (mmdcCmd: string)
+    (pngDir: string)
+    (mermaidText: string)
+    (hash: string)
+    (pad: int)
+    : string =
+
+    ensureDir pngDir
+
+    let pngPath = Path.Combine(pngDir, hash + ".png")
+
+    if not (File.Exists pngPath) then
+        let mmdPath = Path.Combine(pngDir, hash + ".mmd")
+        writeUtf8NoBom mmdPath mermaidText
+
+        let args = $"""-i "{mmdPath}" -o "{pngPath}" -e png -s 3"""
+        printfn "Generating Mermaid PNG: %s" pngPath
+        run mmdcCmd args
+
+        if not (File.Exists pngPath) then
+            failwithf "Mermaid CLI did not generate expected PNG: %s" pngPath
+
+        if File.Exists mmdPath then
+            File.Delete mmdPath
+    if pad <> 0 then addPadding run magickCmd pngPath pad  else pngPath
+    |> Path.GetFileName // return just the filename
 
 /// Parse markdown into a sequence of ParseOutput.
 /// Lines are individually parsed as metadata, headings, mermaid block starts, or normal lines.

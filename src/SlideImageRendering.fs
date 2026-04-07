@@ -1,4 +1,4 @@
-module SlideImage
+module SlideImageRendering
 
 open System
 open System.IO
@@ -74,7 +74,3 @@ let makeLeftPanelSlidePng
         Directory.CreateDirectory outDir |> ignore
 
     canvas.SaveAsPng(outputPath)
-
-
-
-
