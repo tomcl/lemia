@@ -26,6 +26,13 @@ type private PlaceholderInfo =
     { Type: string option
       Index: string option }
 
+type private ShapeBounds =
+    { Shape: XElement
+      X: int64
+      Y: int64
+      Cx: int64
+      Cy: int64 }
+
 let private ensureDeleted (path: string) =
     if File.Exists path then File.Delete path
 
@@ -94,6 +101,50 @@ let private tryGetTransform (shape: XElement) =
         let ext = xfrm.Element(xname aNs "ext")
         if isNull off || isNull ext then None
         else Some(off, ext)
+
+let private tryGetShapeBounds (shape: XElement) =
+    match tryGetTransform shape with
+    | None -> None
+    | Some(off, ext) ->
+        match
+            tryGetInt64Attr "x" off,
+            tryGetInt64Attr "y" off,
+            tryGetInt64Attr "cx" ext,
+            tryGetInt64Attr "cy" ext
+        with
+        | Some x, Some y, Some cx, Some cy ->
+            Some
+                { Shape = shape
+                  X = x
+                  Y = y
+                  Cx = cx
+                  Cy = cy }
+        | _ -> None
+
+let private setShapeHorizontalBounds (shape: XElement) (x: int64) (cx: int64) =
+    match tryGetTransform shape with
+    | Some(off, ext) ->
+        off.SetAttributeValue(XName.Get "x", x)
+        ext.SetAttributeValue(XName.Get "cx", cx)
+        true
+    | None -> false
+
+let private isMainContentPlaceholder placeholderInfo =
+    match placeholderInfo with
+    | Some { Type = Some "title" }
+    | Some { Type = Some "ctrTitle" }
+    | Some { Type = Some "subTitle" }
+    | Some { Type = Some "ftr" }
+    | Some { Type = Some "sldNum" }
+    | Some { Type = Some "dt" } -> false
+    | Some _ -> true
+    | None -> false
+
+let private isProbablyBackgroundPicture (slideWidthEmu: int64) (slideHeightEmu: int64) (bounds: ShapeBounds) =
+    bounds.X <= 0L &&
+    bounds.Y <= 0L &&
+    bounds.Cx >= (slideWidthEmu * 9L / 10L) &&
+    bounds.Cy >= (slideHeightEmu * 9L / 10L)
 
 let private tryGetOrCreateShapeTransform (shape: XElement) =
     match tryGetTransform shape with
@@ -181,6 +232,20 @@ let private ensurePlaceholderTransformFromInheritance (sourceDocs: XDocument lis
             true
         | _ -> false
     | _ -> false
+
+let private tryGetMainShapeBounds (slideWidthEmu: int64) (slideHeightEmu: int64) (inheritedTransformSources: XDocument list) (shape: XElement) =
+    match tryGetPlaceholderInfo shape with
+    | Some placeholderInfo when isMainContentPlaceholder (Some placeholderInfo) ->
+        ensurePlaceholderTransformFromInheritance inheritedTransformSources shape |> ignore
+        tryGetShapeBounds shape
+    | Some _ ->
+        None
+    | None when shape.Name.LocalName = "pic" ->
+        match tryGetShapeBounds shape with
+        | Some bounds when not (isProbablyBackgroundPicture slideWidthEmu slideHeightEmu bounds) -> Some bounds
+        | _ -> None
+    | _ ->
+        None
 
 let private adjustPlaceholderIntoRightRegion (leftTreePanelPct: int) (slideWidthEmu: int64) (shape: XElement) =
     if not (shouldAdjustPlaceholder (tryGetPlaceholderInfo shape)) then
@@ -475,6 +540,66 @@ let private adjustSlidePlaceholdersForLeftTree (leftTreePanelPct: int) (rootDir:
 
     changedCount
 
+let private adjustMainPlaceholdersInSlide (leftPlaceholderWidthPct: int) (rootDir: string) (slidePath: string) =
+    if leftPlaceholderWidthPct <= 0 || leftPlaceholderWidthPct >= 100 then
+        failwith "leftPlaceholderWidthPct must be between 1 and 99"
+
+    let slideDoc = XDocument.Load slidePath
+    let slideWidthEmu, slideHeightEmu = getSlideSizeEmu rootDir
+    let inheritedTransformSources = getPlaceholderTransformSources slidePath
+
+    let candidates =
+        slideDoc.Descendants(xname pNs "spTree")
+        |> Seq.collect (fun spTree -> spTree.Elements())
+        |> Seq.choose (tryGetMainShapeBounds slideWidthEmu slideHeightEmu inheritedTransformSources)
+        |> Seq.sortBy (fun bounds -> bounds.X)
+        |> Seq.toList
+
+    let bestPair =
+        candidates
+        |> List.allPairs candidates
+        |> List.choose (fun (left, right) ->
+            if obj.ReferenceEquals(left.Shape, right.Shape) || left.X >= right.X then
+                None
+            else
+                let leftRight = left.X + left.Cx
+                let gap = right.X - leftRight
+                let verticalOverlap = min (left.Y + left.Cy) (right.Y + right.Cy) - max left.Y right.Y
+
+                if gap < 0L || verticalOverlap <= 0L then
+                    None
+                else
+                    let span = right.X + right.Cx - left.X
+                    Some(left, right, verticalOverlap, span))
+        |> List.sortByDescending (fun (_, _, overlap, span) -> overlap, span)
+        |> List.tryHead
+
+    match bestPair with
+    | Some(left, right, _, _) ->
+        let gap = right.X - (left.X + left.Cx)
+        let outerLeft = left.X
+        let outerRight = right.X + right.Cx
+        let combinedWidth = outerRight - outerLeft - gap
+
+        if combinedWidth > 1L then
+            let rawLeftWidth = combinedWidth * int64 leftPlaceholderWidthPct / 100L
+            let newLeftWidth = rawLeftWidth |> max 1L |> min (combinedWidth - 1L)
+            let newRightX = outerLeft + newLeftWidth + gap
+            let newRightWidth = outerRight - newRightX
+
+            let leftChanged =
+                left.X <> outerLeft || left.Cx <> newLeftWidth
+
+            let rightChanged =
+                right.X <> newRightX || right.Cx <> newRightWidth
+
+            if leftChanged || rightChanged then
+                setShapeHorizontalBounds left.Shape outerLeft newLeftWidth |> ignore
+                setShapeHorizontalBounds right.Shape newRightX newRightWidth |> ignore
+                slideDoc.Save slidePath
+    | None ->
+        ()
+
 let private updateSlideInPlace (pptxPath: string) (slideNumber: int) (update: string -> string -> string -> unit) =
     if not (File.Exists pptxPath) then
         failwithf "PPTX file not found: %s" pptxPath
@@ -529,15 +654,17 @@ let shrinkSlidePlaceholdersForLeftTreeInPlace (pptxPath: string) (slideNumber: i
         adjustSlidePlaceholdersForLeftTree leftTreePanelPct rootDir slidePath |> ignore
     )
 
-/// Unzips a PPTX, adjusts teh "main" placeholders so the vertical boundary between them moves.
-/// The outside vertical edges stay the same, as does the gap between the inner vertical edges.
-/// If widths are equal (the normal case), the left one has width = 50%.
-/// After this change, rezip, and replace the original PPTX.
-/// The main placeholders are the two placeholders that are horizontally adjacent and have height  > half the slide height. 
-/// This is a heuristic that works for the default double placeholder layouts, but may not work for all layouts.
-/// This function will do nothing when there are not two "main" body/text placeholders.
+/// Unzips a PPTX, adjusts the two main placeholders on a slide so the vertical boundary between them moves.
+/// The outside vertical edges stay the same, and the gap between the inner vertical edges also stays the same.
+/// `leftPlaceholderWidthPct` is the percentage of the combined width of the two placeholders, excluding their gap,
+/// that should be assigned to the left placeholder.
+/// The main shapes are chosen as the best horizontally adjacent pair among non-title content placeholders and non-background pictures.
+/// This is a heuristic that works for the default Pandoc two-column layouts, including text+image slides, but may not work for all layouts.
+/// This function does nothing when no such adjacent pair can be found on the slide.
 let adjustMainPlaceholders (pptxPath: string) (slideNumber: int) (leftPlaceholderWidthPct: int) : unit =
-    failwithf "Not Implemented"
+    updateSlideInPlace pptxPath slideNumber (fun rootDir slidePath _ ->
+        adjustMainPlaceholdersInSlide leftPlaceholderWidthPct rootDir slidePath
+    )
 
 let addSlideImagesInPlace 
         (pictureDir: string) 
@@ -565,5 +692,12 @@ let addSlideImagesInPlace
             addImage tree.Index.Value slideNumber (getWidthPct tree)
             nextIndex + 1)
     |> ignore
+    res.SlideMetadata
+    |> List.iter (fun (slideNumber, md) ->
+        match md.ColAdjust with
+        | None -> ()
+        | Some colAdjust ->
+            adjustMainPlaceholders pptxPath slideNumber colAdjust)
+    
 
         

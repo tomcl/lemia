@@ -6,6 +6,7 @@ open System.Security.Cryptography
 open System.Diagnostics
 open BuildTypes
 open SlideImage
+open Utilities
 
 let magickCmd = "magick" // ImageMagick added to system Path
 
@@ -275,7 +276,41 @@ let parseMetaLine  (line: string) : SlideMetadata =
 
     parse SlideMetadata.empty words
 
+/// Create Pandoc Markdown syntax for two columns, given the content of each column as a list of ParseOutput.
+/// the returned value is a list of ParseOutput representing the full markdown for the two columns, 
+/// including the necessary column markers.
+let twoColumnMD (col1: ParseOutput list) (col2: ParseOutput list) : ParseOutput list =
+    let colMark (s:string) = 
+        ":::" + if s = "" then "" else " " + s
+        |> MDLine
+    let column colContent = 
+        [ colMark "column" ] @ colContent @ [ colMark "" ]
+    [
+        [ colMark "columns" ]
+        column col1
+        column col2
+        [ colMark "" ]
+    ] 
+    |> List.concat
 
+let processSlideContent (content: ParseOutput list) : ParseOutput list =
+    content
+    |> splitBeforeBy _.IsHeader
+    |> List.map (function
+        | [] -> [] // should not happen, as splitBeforeBy should not produce empty lists
+        | MDSection h :: rest -> [ MDSection h ] // delete any content below section headers.
+        | (MDHeader h :: slideBody) as slide  ->
+            slideBody
+            |> splitBeforeBy (function  | MDRule -> true | _ -> false)
+            |> fun cols ->
+                match cols.Length with 
+                | 2 -> 
+                    // one MDRule => create Pandown two column syntax. The rule is removed.
+                    MDHeader h :: twoColumnMD cols[0] (List.tail cols[1]) 
+                | 0 -> slide // no change if no rules
+                | _ -> slide // more than one column is not supported, so just return the slide unmodified
+        | chunk -> chunk) // this could be the first "title" slide with no header.
+        |> List.concat // flatten the list of lists back into a single list of ParseOutput
 
 /// Collect the mermaid headers with the subsequent mermaid block lines,
 /// replacing them in the output with MermaidBlock values containing the full mermaid text and its hash.
@@ -326,9 +361,11 @@ let parseMarkdown (src: string) : ParseOutput list =
                     else state' // stay in mermaid block, just add the line               
                 else
                     match line.Trim() with
+                    | "---" -> {|state with Lines = MDRule :: state.Lines|}
                     | StartsWith "```mermaid" s as trimmed -> 
                         {|InMermaid=true; Lines = MermaidBlock(trimmed, "", None) :: state.Lines|}// placeholder, will be filled in the next step
-                    | StartsWith "#" (MatchesNot '#' _)
+                    | StartsWith "#" (MatchesNot '#' _) -> 
+                        {|state with Lines = MDSection line :: state.Lines|}
                     | StartsWith "##" (MatchesNot '#' _) -> 
                         {|state with Lines = MDHeader line :: state.Lines|}                   
                     | StartsWith "<!--" (EndsWith "-->" s) -> 
@@ -338,6 +375,7 @@ let parseMarkdown (src: string) : ParseOutput list =
     parsed.Lines
     |> List.rev
     |> processMermaidBlocks
+    |> processSlideContent
 
 /// Extract slide metadata from the parsed markdown.
 /// there should be at most one metadata comment per slide, and it should come after the header for the slide,
@@ -389,6 +427,8 @@ let updateMermaidPNGDir
             Some $"![]({hash'})"
         | MDLine line -> Some line
         | MDHeader line -> Some line
+        | MDSection line -> Some line
+        | MDRule -> Some "---"
         | MetaData _ -> None)
     |> List.choose id
     |> String.concat "\n"

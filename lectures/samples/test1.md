@@ -92,7 +92,7 @@ flowchart LR
 
 ## Two content test
 
-<!-- Tree treewidth=33  -->
+<!-- Tree treewidth=33 colwidth=30  -->
 
 ::: columns
 ::: column
@@ -103,6 +103,63 @@ flowchart LR
 ::: column
 - Right 1
 - Right 2
+:::
+:::
+## Two content test (using rule)
+
+<!-- Tree treewidth=33 colwidth=30  -->
+
+
+- Left 1
+- Left 2
+
+---
+
+- Right 1
+- Right 2
+
+
+## Two text + image two content
+
+<!-- colwidth=30  -->
+
+::: columns
+::: column
+- Left 1
+- Left 2
+:::
+
+::: column
+![](datapath.png)
+:::
+:::
+
+## Two image + text two content
+
+<!-- colwidth=30  -->
+
+::: columns
+::: column
+![](datapath.png)
+:::
+
+::: column
+- Left 1
+- Left 2
+:::
+:::
+
+## Two image two content
+
+<!-- colwidth=30  -->
+
+::: columns
+::: column
+![](datapath.png)
+:::
+
+::: column
+![](datapath.png)
 :::
 :::
 

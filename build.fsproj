@@ -7,9 +7,11 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="src\BuildTypes.fs" />
+    <Compile Include="src\Utilities.fs" />
     <Compile Include="src\SlideImage.fs" />
     <Compile Include="src\AddImage.fs" />
     <Compile Include="src\Preprocess.fs" />
+    <Compile Include="src\TransformSlides.fs" />
     <Compile Include="src\build.fs" />
   </ItemGroup>
   <ItemGroup>

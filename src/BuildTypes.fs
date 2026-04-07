@@ -15,13 +15,15 @@ type SlideMetadata = {
 module SlideMetadata =
     let empty: SlideMetadata = {Tree = None; ColAdjust = None}
 
-
-
 type ParseOutput =
     | MDLine of string
     | MDHeader of string
+    | MDSection of string
+    | MDRule
     | MermaidBlock of mermaidText: string * hash: string * paddingOpt: int option
     | MetaData of SlideMetadata
+
+with member this.IsHeader = match this with | MDHeader _ | MDSection _ -> true | _ -> false
 
 
 type PreprocessResult =
