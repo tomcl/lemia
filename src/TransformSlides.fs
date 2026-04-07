@@ -9,42 +9,36 @@ open Fake.IO.Globbing.Operators
 open Preprocess
 open Utilities
 
-let programFilesX86 =
-    Environment.GetFolderPath Environment.SpecialFolder.ProgramFilesX86
+type ToolPaths =
+    { PandocExe: string
+      MmdcCmd: string
+      PdfcropCmd: string }
 
-let localAppData =
-    Environment.GetFolderPath Environment.SpecialFolder.LocalApplicationData
+let discoverToolPaths () =
+    let localAppData =
+        Environment.GetFolderPath Environment.SpecialFolder.LocalApplicationData
 
-let npmPath =
-    Environment.GetFolderPath Environment.SpecialFolder.ApplicationData
-    |> fun p -> Path.Combine(p, "npm")
+    let npmPath =
+        Environment.GetFolderPath Environment.SpecialFolder.ApplicationData
+        |> fun p -> Path.Combine(p, "npm")
 
-let tempDir = 
-    let p = System.IO.Path.Combine(System.IO.Path.GetTempPath(), System.IO.Path.GetRandomFileName())
-    System.IO.Directory.CreateDirectory(p) |> ignore
-    p
+    let pandocPath =
+        Path.Combine(localAppData, "Pandoc")
 
+    let pdfcropCmd =
+            [
+                @"C:\Program Files\MiKTeX\miktex\bin\x64\pdfcrop.exe"
+                @"C:\Program Files\MiKTeX\miktex\bin\pdfcrop.exe"
+                @"C:\Program Files (x86)\MiKTeX\miktex\bin\pdfcrop.exe"
+                Path.Combine(localAppData, "Programs", "MiKTeX", "miktex", "bin", "x64", "pdfcrop.exe")
+                Path.Combine(localAppData, "Programs", "MiKTeX", "miktex", "bin", "pdfcrop.exe")
+            ] 
+            |> List.tryFind File.Exists
+            |> Option.defaultValue ""
 
-/// expected location of Pandoc executable. Pandoc is often installed in the user's local app data folder on Windows.
-let pandocPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Pandoc")
-
-//----------------------------------------------------------------------------------------------------
-//---------------------- Derived paths for tools and binaries -----------------------------------------
-let pandocExe = Path.Combine(pandocPath, "pandoc.exe")
-
-let mmdcCmd = Path.Combine(npmPath, "mmdc.cmd")
-
-/// pdfcrop.exe is part of MiKTeX, but its location can vary based on installation and architecture. We check common locations to find it.
-let pdfcropCmd =
-        [
-            @"C:\Program Files\MiKTeX\miktex\bin\x64\pdfcrop.exe"
-            @"C:\Program Files\MiKTeX\miktex\bin\pdfcrop.exe"
-            @"C:\Program Files (x86)\MiKTeX\miktex\bin\pdfcrop.exe"
-            Path.Combine(localAppData, "Programs", "MiKTeX", "miktex", "bin", "x64", "pdfcrop.exe")
-            Path.Combine(localAppData, "Programs", "MiKTeX", "miktex", "bin", "pdfcrop.exe")
-        ] 
-        |> List.tryFind File.Exists
-        |> Option.defaultValue ""
+    { PandocExe = Path.Combine(pandocPath, "pandoc.exe")
+      MmdcCmd = Path.Combine(npmPath, "mmdc.cmd")
+      PdfcropCmd = pdfcropCmd }
 
 
 //------------------------------------------------------------------------------
@@ -155,7 +149,7 @@ let exportPptxToPdf (pptxPath: string) (pdfPath: string) =
             null, app, [||]
         ) |> ignore
 
-let buildPptFigures (tempDir: string) (sharedDependencies: seq<string>) (pptxPath: string) (pptAssetsDir: string) =
+let buildPptFigures (toolPaths: ToolPaths) (tempDir: string) (sharedDependencies: seq<string>) (pptxPath: string) (pptAssetsDir: string) =
     let baseName = Path.GetFileNameWithoutExtension pptxPath
     let outDir = Path.Combine(pptAssetsDir, baseName)
     let stampPath = Path.Combine(outDir, ".buildstamp")
@@ -187,7 +181,7 @@ let buildPptFigures (tempDir: string) (sharedDependencies: seq<string>) (pptxPat
             let croppedPdf = Path.Combine(workDir, stem + ".cropped.pdf")
 
             // Crop margins
-            run pdfcropCmd (sprintf "%s %s" (quote pagePdf) (quote croppedPdf))
+            run toolPaths.PdfcropCmd (sprintf "%s %s" (quote pagePdf) (quote croppedPdf))
 
             // Render to PNG
             // pdftoppm -png OUTPREFIX creates OUTPREFIX-1.png for a one-page PDF
@@ -209,16 +203,16 @@ let pptxFiles (figDir: string) =
     else
         [||]
 
-let pptxFigureBuild (sharedDependencies: seq<string>) (figDir: string) (pptAssetsDir: string) =
+let pptxFigureBuild (toolPaths: ToolPaths) (tempDir: string) (sharedDependencies: seq<string>) (figDir: string) (pptAssetsDir: string) =
     for pptx in pptxFiles figDir do
-        buildPptFigures tempDir sharedDependencies pptx pptAssetsDir
+        buildPptFigures toolPaths tempDir sharedDependencies pptx pptAssetsDir
 
     printfn "PowerPoint figure build complete."
 
 /// --- Generate Mermaid diagrams as PNGs ---
 /// For each Mermaid .mmd file in the figsrc directory, we run the Mermaid CLI 
 /// to generate a corresponding PNG file in the assets directory.
-let generateMermaidSVGs figSrcDir assetsDir (sharedDependencies: seq<string>) =
+let generateMermaidSVGs (toolPaths: ToolPaths) figSrcDir assetsDir (sharedDependencies: seq<string>) =
     // NB - Mermaid crop not yet implemented."
     let mmdFiles =
         Directory.GetFiles(figSrcDir, "*.mmd", SearchOption.AllDirectories)
@@ -236,7 +230,7 @@ let generateMermaidSVGs figSrcDir assetsDir (sharedDependencies: seq<string>) =
         if needsRebuild outPng inputs then
             ensureDir (Path.GetDirectoryName outPng)
             let args = sprintf "-i \"%s\" -o \"%s\" -e png -s 3" mmd outPng
-            run mmdcCmd args
+            run toolPaths.MmdcCmd args
         else
             printfn "Mermaid up-to-date: %s" (Path.GetFileName mmd)
 
@@ -245,7 +239,7 @@ let generateMermaidSVGs figSrcDir assetsDir (sharedDependencies: seq<string>) =
 /// For each markdown file in the lectures directory, we preprocess it to handle Mermaid diagrams and extract metadata, 
 /// then run Pandoc to convert it to PPTX using a reference template. 
 /// Finally, we post-process the generated PPTX to add slide background images based on the extracted metadata.
-let createPresentationFiles pictureDir assetsDir lecturesDir outDir (referenceTemplate: string) (sharedDependencies: seq<string>) =
+let createPresentationFiles (toolPaths: ToolPaths) (tempDir: string) pictureDir assetsDir lecturesDir outDir (referenceTemplate: string) (sharedDependencies: seq<string>) =
     let pictureFiles = SlideImage.PictureProcessing.getPortraitFilesInDir pictureDir
     printfn $"Found {pictureFiles.Length} portrait images for slide backgrounds in {pictureDir}." 
     let mdFiles = Directory.GetFiles(lecturesDir, "*.md", SearchOption.AllDirectories)
@@ -293,7 +287,7 @@ let createPresentationFiles pictureDir assetsDir lecturesDir outDir (referenceTe
 
         if needsRebuild outPptx inputs then
             // ------------Preprocess markdown to handle Mermaid and extract metadata-----------------
-            let parseOutput = preprocessMarkdownWithMermaid run mmdcCmd generatedPngPath md
+            let parseOutput = preprocessMarkdownWithMermaid run toolPaths.MmdcCmd generatedPngPath md
             //printfn $"Preprocessed markdown for: {relMd} is %1000A{parseOutput.SlideMetadata}"
             // run panDoc to convert preprocessed markdown to pptx, 
             // using reference template and with resource path set to include the 
@@ -304,7 +298,7 @@ let createPresentationFiles pictureDir assetsDir lecturesDir outDir (referenceTe
             let args =
                 $""" "{tempMd}" -o "{outPptx}" --reference-doc="{referenceTemplate}" --resource-path="{allAssetPaths}" """ 
             printfn "Pandoc: %s" relMd
-            run pandocExe args
+            run toolPaths.PandocExe args
 
             //----------------Post-processing of pptx file to add slide background images----------------
             //AddImage.addSlideImagesInPlace pictureDir pictureFiles outPptx parseOutput

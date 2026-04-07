@@ -22,26 +22,52 @@ initializeContext startupArgs
 // ----------------------- Configuration and paths --------------------------------
 // --------------------------------------------------------------------------------
 
+type BuildPaths =
+    { RepoRoot: string
+      LecturesDir: string
+      SamplesDir: string
+      FigSrcDir: string
+      AssetsDir: string
+      TemplateDir: string
+      PptFigSrcDir: string
+      PptAssetsDir: string
+      OutDir: string
+      TempDir: string
+      PictureDir: string
+      Template: string }
 
+let createTempDir () =
+    let p = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName())
+    Directory.CreateDirectory(p) |> ignore
+    p
 
-let repoRoot = Path.Combine(__SOURCE_DIRECTORY__, "..")
+let paths =
+    let repoRoot = Path.Combine(__SOURCE_DIRECTORY__, "..")
+    let lecturesDir = Path.Combine(repoRoot, "lectures")
+    let samplesDir = Path.Combine(lecturesDir, "samples")
+    let figSrcDir = Path.Combine(repoRoot, "figsrc")
+    let assetsDir = Path.Combine(repoRoot, "assets")
+    let templateDir = Path.Combine(repoRoot, "template") 
+    let pptFigSrcDir = Path.Combine(repoRoot, "pptsrc")
+    let pptAssetsDir = Path.Combine(repoRoot, "assets", "ppt")
+    let outDir = Path.Combine(repoRoot, "out")
+    let pictureDir = @"C:\Users\admin\OneDrive - Imperial College London\Pictures\pics-autumn23"
+    let template = Path.Combine(templateDir, "reference.pptx")
 
-let lecturesDir = Path.Combine(repoRoot, "lectures")
-let samplesDir = Path.Combine(lecturesDir, "samples")
-let figSrcDir = Path.Combine(repoRoot, "figsrc")
-let assetsDir = Path.Combine(repoRoot, "assets")
-let templateDir = Path.Combine(repoRoot, "template") 
-let pptFigSrcDir = Path.Combine(repoRoot, "pptsrc")
-let pptAssetsDir = Path.Combine(repoRoot, "assets", "ppt")
-let outDir = Path.Combine(repoRoot, "out")
+    { RepoRoot = repoRoot
+      LecturesDir = lecturesDir
+      SamplesDir = samplesDir
+      FigSrcDir = figSrcDir
+      AssetsDir = assetsDir
+      TemplateDir = templateDir
+      PptFigSrcDir = pptFigSrcDir
+      PptAssetsDir = pptAssetsDir
+      OutDir = outDir
+      TempDir = createTempDir ()
+      PictureDir = pictureDir
+      Template = template }
 
-
-let pictureDir = @"C:\Users\admin\OneDrive - Imperial College London\Pictures\pics-autumn23"
-
-
-/// The reference PPTX template should be located at "template/reference.pptx" relative to the repo root. 
-/// This is used as the basis for all generated presentations, ensuring consistent styling and formatting.
-let template = Path.Combine(templateDir, "reference.pptx")
+let toolPaths = discoverToolPaths ()
 
 let knownTargets =
     [
@@ -74,43 +100,43 @@ let projectSourceFiles =
 let ensureDir (p: string) =
     Directory.CreateDirectory(p) |> ignore
 
-let checkBinariesExist() =
-    if not <| File.Exists mmdcCmd then
-        printfn $"Mermaid-Cli mmdc not found at: {mmdcCmd}"
+let checkBinariesExist (toolPaths: ToolPaths) =
+    if not <| File.Exists toolPaths.MmdcCmd then
+        printfn $"Mermaid-Cli mmdc not found at: {toolPaths.MmdcCmd}"
         failwithf "Please install Mermaid-Cli globally using npm: npm install -g @mermaid-js/mermaid-cli"
 
-    if not <| File.Exists pandocExe then
-        printfn $"Pandoc not found at: {pandocExe}"
+    if not <| File.Exists toolPaths.PandocExe then
+        printfn $"Pandoc not found at: {toolPaths.PandocExe}"
         failwithf "Please install Pandoc: https://pandoc.org/installing.html"
 
-    if pdfcropCmd = "" then
+    if toolPaths.PdfcropCmd = "" then
         failwith "pdfcrop.exe not found. Please install MiKTeX and ensure pdfcrop is available."
 
 
-let setupDirs() =
+let setupDirs (paths: BuildPaths) =
     [
-        lecturesDir
-        figSrcDir 
-        assetsDir
-        pptAssetsDir
-        tempDir
-        pptFigSrcDir
-        templateDir
-        outDir
-        samplesDir
+        paths.LecturesDir
+        paths.FigSrcDir 
+        paths.AssetsDir
+        paths.PptAssetsDir
+        paths.TempDir
+        paths.PptFigSrcDir
+        paths.TemplateDir
+        paths.OutDir
+        paths.SamplesDir
     ] |> List.iter (fun d -> 
         if not <| Directory.Exists d then 
             printfn "Ensuring directory exists: %s" d
             Directory.CreateDirectory d |> ignore)
 
-let checkTemplateExists() =
-    if not <| File.Exists template then
-        failwithf "Reference PPTX template not found at: %s" template
+let checkTemplateExists (paths: BuildPaths) =
+    if not <| File.Exists paths.Template then
+        failwithf "Reference PPTX template not found at: %s" paths.Template
 
-let setupAndCheck() =
-    setupDirs()
-    checkBinariesExist()
-    checkTemplateExists()
+let setupAndCheck (paths: BuildPaths) (toolPaths: ToolPaths) =
+    setupDirs paths
+    checkBinariesExist toolPaths
+    checkTemplateExists paths
 
 let resolveTargetName (args: string[]) =
     let rec findRequested index =
@@ -144,7 +170,7 @@ let resolveTargetName (args: string[]) =
 
 
 Target.create "Clean" (fun _ ->
-    Shell.cleanDirs [ outDir; tempDir ]
+    Shell.cleanDirs [ paths.OutDir; paths.TempDir ]
 )
 
 Target.create "CleanCache" (fun _ ->
@@ -154,19 +180,19 @@ Target.create "CleanCache" (fun _ ->
 )
 
 Target.create "Setup" (fun _ ->
-    setupAndCheck()
+    setupAndCheck paths toolPaths
 )
 
 Target.create "BuildFiguresFromPptx" (fun _ ->
-    pptxFigureBuild projectSourceFiles pptFigSrcDir pptAssetsDir
+    pptxFigureBuild toolPaths paths.TempDir projectSourceFiles paths.PptFigSrcDir paths.PptAssetsDir
 )
 
 Target.create "BuildMermaidSVGs" (fun _ ->
-    generateMermaidSVGs figSrcDir assetsDir projectSourceFiles
+    generateMermaidSVGs toolPaths paths.FigSrcDir paths.AssetsDir projectSourceFiles
 )
 
 Target.create "BuildPresentations" (fun _ ->
-    createPresentationFiles pictureDir assetsDir lecturesDir outDir template projectSourceFiles
+    createPresentationFiles toolPaths paths.TempDir paths.PictureDir paths.AssetsDir paths.LecturesDir paths.OutDir paths.Template projectSourceFiles
 )
 
 
