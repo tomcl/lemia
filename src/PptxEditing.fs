@@ -4,7 +4,6 @@ open System
 open System.IO
 open System.IO.Compression
 open System.Xml.Linq
-open System.Text.RegularExpressions
 open BuildTypes
 
 

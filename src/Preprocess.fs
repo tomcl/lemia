@@ -3,10 +3,11 @@ open System
 open System.IO
 open System.Text
 open System.Security.Cryptography
+open SixLabors.ImageSharp
+open SixLabors.ImageSharp.PixelFormats
+open SixLabors.ImageSharp.Processing
 open BuildTypes
 open Utilities
-
-let magickCmd = "magick" // ImageMagick added to system Path
 
 let normaliseNewlines (s: string) =
     s.Replace("\r\n", "\n").Replace("\r", "\n")
@@ -101,8 +102,6 @@ let getPaddedName (inputPng: string) (pad: int) =
 /// The output file is named by appending `_padded{pad}` before the `.png` extension.
 /// If the padded file already exists, it is returned without modification.
 let addPadding
-    (run: string -> string -> unit)
-    (magickCmd: string)
     (inputPng: string)
     (pad: int) =
     let outputPng = getPaddedName inputPng pad
@@ -115,8 +114,13 @@ let addPadding
     if File.Exists outputPng then
         outputPng
     else
-        let args = $""" "{inputPng}" -bordercolor white -border {padX}x{padY} "{outputPng}" """
-        run magickCmd args
+        use src = Image.Load<Rgba32>(inputPng)
+        use padded = new Image<Rgba32>(w + (2 * padX), h + (2 * padY), Color.White)
+
+        padded.Mutate(fun ctx ->
+            ctx.DrawImage(src, Point(padX, padY), 1.0f) |> ignore)
+
+        padded.SaveAsPng(outputPng)
         outputPng
 let getHash256 (text: string) : string =
     use sha = SHA256.Create()
@@ -292,7 +296,7 @@ let addPNGToDirIfNeeded
 
         if File.Exists mmdPath then
             File.Delete mmdPath
-    if pad <> 0 then addPadding run magickCmd pngPath pad  else pngPath
+    if pad <> 0 then addPadding pngPath pad else pngPath
     |> Path.GetFileName // return just the filename
 
 /// Parse markdown into a sequence of ParseOutput.
