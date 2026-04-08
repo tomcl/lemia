@@ -308,7 +308,7 @@ let private nextImageFileName (mediaDir: string) (ext: string) =
         Directory.GetFiles(mediaDir, "image*.*", SearchOption.TopDirectoryOnly)
         |> Array.choose (fun p ->
             let name = Path.GetFileNameWithoutExtension(p)
-            if name.StartsWith("image", StringComparison.OrdinalIgnoreCase) then
+            if startsWithIgnoreCase "image" name then
                 let suffix = name.Substring("image".Length)
                 match Int32.TryParse suffix with
                 | true, n -> Some n
@@ -379,7 +379,7 @@ let private ensureContentTypeDefault (rootDir: string) (ext: string) =
             e.Name.LocalName = "Default" &&
             let extAttr = e.Attribute(XName.Get "Extension")
             not (isNull extAttr) &&
-            equalsCaseIgnoreCase extAttr.Value extNoDot)
+            equalsIgnoreCase extAttr.Value extNoDot)
 
     if not exists then
         let ct = getImageContentType ext

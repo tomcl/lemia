@@ -27,8 +27,17 @@ let ensureDir (dir: string) =
     if not (String.IsNullOrWhiteSpace dir) then
         Directory.CreateDirectory(dir) |> ignore
 
-let equalsCaseIgnoreCase (left: string) (right: string) =
+/// Returns `true` when the strings are equal, ignoring case.
+let equalsIgnoreCase (left: string) (right: string) =
     String.Equals(left, right, StringComparison.OrdinalIgnoreCase)
+
+/// Returns `true` when the string 's' starts with the specified prefix 'prefix', ignoring case.
+let startsWithIgnoreCase (prefix: string) (s: string)  =
+    s.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+
+/// Returns `true` when the string 's' ends with the specified suffix 'suffix', ignoring case.
+let endsWithIgnoreCase (suffix: string) (s: string)  =
+    s.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)
 
 let getDerivedDirectoryName (fileStem: string) =
     if fileStem.EndsWith("_", StringComparison.Ordinal) then

@@ -6,6 +6,7 @@ open System.Reflection
 open SixLabors.ImageSharp
 open SixLabors.ImageSharp.PixelFormats
 open SixLabors.ImageSharp.Processing
+open Utilities
 
 type FigureRenderPaths =
     { PptxPath: string
@@ -44,7 +45,7 @@ let private invokeMethod (target: obj) (name: string) (args: obj array) =
 
 let private tryGetSlideNumber (path: string) =
     let name = Path.GetFileNameWithoutExtension path
-    if name.StartsWith("Slide", StringComparison.OrdinalIgnoreCase) then
+    if startsWithIgnoreCase "Slide" name then
         match Int32.TryParse(name.Substring("Slide".Length)) with
         | true, slideNumber when slideNumber > 0 -> Some slideNumber
         | _ -> None

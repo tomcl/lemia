@@ -97,7 +97,7 @@ let private tryGetPptxSourceCandidate (sourceDir: string) (referencePath: string
 
     if String.IsNullOrWhiteSpace referenceDir
        || not (referenceFile.StartsWith("slide_", StringComparison.OrdinalIgnoreCase))
-       || not (equalsCaseIgnoreCase (Path.GetExtension referenceFile) ".png") then
+       || not (equalsIgnoreCase (Path.GetExtension referenceFile) ".png") then
         None
     else
         let pptDirName = Path.GetFileName referenceDir
@@ -131,8 +131,8 @@ let private getPartialReferenceGuesses (paths: PresentationPaths) (referencePath
                 let candidateFile = Path.GetFileName path
                 let candidateStem = Path.GetFileNameWithoutExtension path
 
-                if equalsCaseIgnoreCase candidateFile fileName
-                   || equalsCaseIgnoreCase candidateStem fileStem
+                if equalsIgnoreCase candidateFile fileName
+                   || equalsIgnoreCase candidateStem fileStem
                    || containsIgnoreCase fileStem candidateFile then
                     Some(Path.GetRelativePath(lectureAssetDir, path).Replace('\\', '/'))
                 else
@@ -147,16 +147,16 @@ let private getPartialReferenceGuesses (paths: PresentationPaths) (referencePath
                 let candidateFile = Path.GetFileName path
                 let candidateStem = Path.GetFileNameWithoutExtension path
 
-                if equalsCaseIgnoreCase candidateFile fileName
-                   || equalsCaseIgnoreCase candidateStem fileStem
+                if equalsIgnoreCase candidateFile fileName
+                   || equalsIgnoreCase candidateStem fileStem
                    || containsIgnoreCase fileStem candidateFile then
                     let relativeSourcePath = Path.GetRelativePath(lectureSourceDir, path)
 
                     match Path.GetExtension path with
-                    | ext when equalsCaseIgnoreCase ext ".mmd"
-                               || equalsCaseIgnoreCase ext ".png" ->
+                    | ext when equalsIgnoreCase ext ".mmd"
+                               || equalsIgnoreCase ext ".png" ->
                         Some(Path.ChangeExtension(relativeSourcePath, ".png").Replace('\\', '/'))
-                    | ext when equalsCaseIgnoreCase ext ".pptx" ->
+                    | ext when equalsIgnoreCase ext ".pptx" ->
                         let referenceLeaf = Path.GetFileName referencePath
                         let derivedDir = Path.GetFileNameWithoutExtension(relativeSourcePath) |> getDerivedDirectoryName
                         let parentDir = Path.GetDirectoryName relativeSourcePath

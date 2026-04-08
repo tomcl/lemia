@@ -158,8 +158,8 @@ let resolveTargetName (args: string[]) =
             None
         else
             let arg = args.[index]
-            if equalsCaseIgnoreCase arg "--target"
-               || equalsCaseIgnoreCase arg "-t" then
+            if equalsIgnoreCase arg "--target"
+               || equalsIgnoreCase arg "-t" then
                 if index + 1 < args.Length then Some args.[index + 1] else None
             elif arg.StartsWith("-") then
                 findRequested (index + 1)
@@ -169,7 +169,7 @@ let resolveTargetName (args: string[]) =
     match findRequested 0 with
     | None -> Ok "Default"
     | Some requested ->
-        match knownTargets |> List.tryFind (fun target -> equalsCaseIgnoreCase target requested) with
+        match knownTargets |> List.tryFind (fun target -> equalsIgnoreCase target requested) with
         | Some target -> Ok target
         | None ->
             Error (
@@ -181,7 +181,7 @@ let resolveTargetName (args: string[]) =
 
 let shouldShowBacktrace (args: string[]) =
     args
-    |> Array.exists (fun arg -> equalsCaseIgnoreCase arg "--backtrace")
+    |> Array.exists (fun arg -> equalsIgnoreCase arg "--backtrace")
 
 let rec unwrapException (ex: exn) =
     match ex with
