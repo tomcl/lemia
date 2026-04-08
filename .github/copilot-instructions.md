@@ -4,7 +4,11 @@
 - In this codebase, the `MatchesNot` active pattern is intentionally defined to consume and drop the scanned character on a successful match, consistent with the other active patterns.
 - When multiple path values are needed, pass them as a single paths record argument and reference them inside function bodies via record fields rather than separate path parameters.
 - Defer path-structure cleanup until after dependency reduction and more real-world use; prioritize removing dependencies before improving tool discovery.
+- Use a trailing underscore for any derived subdirectory named after a file stem, reserving that suffix to avoid collisions with sibling source files; handle any source names that already end with '_' explicitly if needed.
 
 ## Code Style Preferences
 - Avoid fully qualified names for `Utilities` helpers, but prefer fully qualified names for other cross-module references unless readability clearly favors a local open.
 - Always `open BuildTypes`; values and types from `BuildTypes` should not be fully qualified.
+
+## Markdown Guidelines
+- Prefer generated markdown to use explicit absolute image paths instead of relying on Pandoc resource-path lookup for asset resolution.

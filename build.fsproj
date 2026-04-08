@@ -9,6 +9,7 @@
     <Compile Include="src\BuildTypes.fs" />
     <Compile Include="src\Utilities.fs" />
     <Compile Include="src\SlideImageRendering.fs" />
+    <Compile Include="src\PptFigureRendering.fs" />
     <Compile Include="src\PptxEditing.fs" />
     <Compile Include="src\Preprocess.fs" />
     <Compile Include="src\TransformSlides.fs" />

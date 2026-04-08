@@ -5,6 +5,7 @@ open System.IO
 open System.IO.Compression
 open System.Xml.Linq
 open BuildTypes
+open Utilities
 
 
 // PPTX / DrawingML namespaces
@@ -378,7 +379,7 @@ let private ensureContentTypeDefault (rootDir: string) (ext: string) =
             e.Name.LocalName = "Default" &&
             let extAttr = e.Attribute(XName.Get "Extension")
             not (isNull extAttr) &&
-            extAttr.Value.Equals(extNoDot, StringComparison.OrdinalIgnoreCase))
+            equalsCaseIgnoreCase extAttr.Value extNoDot)
 
     if not exists then
         let ct = getImageContentType ext

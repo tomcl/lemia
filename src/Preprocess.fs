@@ -2,12 +2,19 @@ module Preprocess
 open System
 open System.IO
 open System.Text
+open System.Text.RegularExpressions
 open System.Security.Cryptography
 open SixLabors.ImageSharp
 open SixLabors.ImageSharp.PixelFormats
 open SixLabors.ImageSharp.Processing
 open BuildTypes
 open Utilities
+
+type MermaidAssetPaths =
+    { AssetDir: string
+      AssetCacheDir: string }
+
+let private imageReferencePattern = Regex("!\[(?<alt>[^\]]*)\]\((?<target>[^)]+)\)", RegexOptions.Compiled)
 
 let normaliseNewlines (s: string) =
     s.Replace("\r\n", "\n").Replace("\r", "\n")
@@ -129,6 +136,80 @@ let getHash256 (text: string) : string =
     hash
     |> Array.map (fun b -> b.ToString("x2"))
     |> String.concat ""
+
+let private toMarkdownAbsolutePath (path: string) =
+    Path.GetFullPath(path).Replace('\\', '/')
+
+let private isExternalOrAbsoluteReference (path: string) =
+    path.StartsWith("#", StringComparison.Ordinal)
+    || path.StartsWith("/", StringComparison.Ordinal)
+    || path.StartsWith("\\", StringComparison.Ordinal)
+    || Path.IsPathRooted(path)
+    || Uri.TryCreate(path, UriKind.Absolute) |> fst
+
+let private splitMarkdownTarget (target: string) =
+    let trimmed = target.Trim()
+
+    if trimmed.StartsWith("<", StringComparison.Ordinal) then
+        let closeIndex = trimmed.IndexOf('>')
+
+        if closeIndex > 0 then
+            let path = trimmed.Substring(1, closeIndex - 1)
+            let suffix = trimmed.Substring(closeIndex + 1)
+            path, suffix, true
+        else
+            trimmed, "", false
+    else
+        let whitespaceIndex = trimmed.IndexOfAny([| ' '; '\t' |])
+
+        if whitespaceIndex >= 0 then
+            let path = trimmed.Substring(0, whitespaceIndex)
+            let suffix = trimmed.Substring(whitespaceIndex)
+            path, suffix, false
+        else
+            trimmed, "", false
+
+let private rewriteImageTarget (assetDir: string) (target: string) =
+    let path, suffix, isWrappedInAngles = splitMarkdownTarget target
+
+    if String.IsNullOrWhiteSpace path || isExternalOrAbsoluteReference path then
+        target
+    else
+        let absolutePath =
+            Path.Combine(assetDir, path)
+            |> toMarkdownAbsolutePath
+
+        let renderedPath =
+            if isWrappedInAngles then $"<{absolutePath}>"
+            else absolutePath
+
+        renderedPath + suffix
+
+let private rewriteImageReferences (assetDir: string) (line: string) =
+    imageReferencePattern.Replace(
+        line,
+        MatchEvaluator(fun m ->
+            let altText = m.Groups["alt"].Value
+            let target = m.Groups["target"].Value
+            let rewrittenTarget = rewriteImageTarget assetDir target
+            $"![{altText}]({rewrittenTarget})"))
+
+let getImageReferenceTargets (line: string) =
+    imageReferencePattern.Matches(line)
+    |> Seq.cast<Match>
+    |> Seq.map (fun m -> m.Groups["target"].Value)
+    |> Seq.toList
+
+let tryGetLocalImageReferencePath (target: string) =
+    let path, _, _ = splitMarkdownTarget target
+
+    if String.IsNullOrWhiteSpace path || path.StartsWith("#", StringComparison.Ordinal) then
+        None
+    else
+        match Uri.TryCreate(path, UriKind.Absolute) with
+        | true, uri when uri.IsFile -> Some uri.LocalPath
+        | true, _ -> None
+        | false, _ -> Some path
 
 let addAttributes (openingLine: string) (mermaidText: string) : int option * string =
     let trimmed = openingLine.Trim()
@@ -270,21 +351,21 @@ let processMermaidBlocks (metaL: ParseOutput list) : ParseOutput list =
         | line :: rest -> loop (line :: acc) rest
     loop [] metaL
 
-let addPNGToDirIfNeeded
+let private addPNGToCacheIfNeeded
     (run: string -> string -> unit)
     (mmdcCmd: string)
-    (pngDir: string)
+    (cacheDir: string)
     (mermaidText: string)
     (hash: string)
     (pad: int)
     : string =
 
-    ensureDir pngDir
+    ensureDir cacheDir
 
-    let pngPath = Path.Combine(pngDir, hash + ".png")
+    let pngPath = Path.Combine(cacheDir, hash + ".png")
 
     if not (File.Exists pngPath) then
-        let mmdPath = Path.Combine(pngDir, hash + ".mmd")
+        let mmdPath = Path.Combine(cacheDir, hash + ".mmd")
         writeUtf8NoBom mmdPath mermaidText
 
         let args = $"""-i "{mmdPath}" -o "{pngPath}" -e png -s 3"""
@@ -296,8 +377,28 @@ let addPNGToDirIfNeeded
 
         if File.Exists mmdPath then
             File.Delete mmdPath
+
     if pad <> 0 then addPadding pngPath pad else pngPath
-    |> Path.GetFileName // return just the filename
+
+let private writeMermaidAsset
+    (run: string -> string -> unit)
+    (mmdcCmd: string)
+    (paths: MermaidAssetPaths)
+    (mermaidText: string)
+    (hash: string)
+    (pad: int)
+    (assetFileName: string)
+    : string =
+
+    ensureDir paths.AssetDir
+
+    let cachedPng = addPNGToCacheIfNeeded run mmdcCmd paths.AssetCacheDir mermaidText hash pad
+    let assetPath = Path.Combine(paths.AssetDir, assetFileName)
+
+    if needsRebuild assetPath [ cachedPng ] then
+        File.Copy(cachedPng, assetPath, true)
+
+    toMarkdownAbsolutePath assetPath
 
 /// Parse markdown into a sequence of ParseOutput.
 /// Lines are individually parsed as metadata, headings, mermaid block starts, or normal lines.
@@ -362,29 +463,45 @@ let private slideMetadataFromParsed (parsed: ParseOutput list) : (int * SlideMet
                                              | _ -> failwith "What? Expected MetaData")
     | (n,md) :: _ -> failwithf $"Multiple metadata comments found for slide {n}"
 
+let getMarkdownImageReferences (parsed: ParseOutput list) =
+    parsed
+    |> List.collect (function
+        | MDLine line -> getImageReferenceTargets line
+        | MDHeader line -> getImageReferenceTargets line
+        | MDSection line -> getImageReferenceTargets line
+        | MDRule
+        | MermaidBlock _
+        | MetaData _ -> [])
+
 
 
 /// Update PNG cache dir from parse output, and return markdown
 /// with Mermaid blocks replaced by image references.
-let updateMermaidPNGDir
+let updateMermaidAssets
     (run: string -> string -> unit)
     (mmdcCmd: string)
-    (pngDir: string)
+    (paths: MermaidAssetPaths)
     (parsed: ParseOutput list)
     : string =
 
-    ensureDir pngDir
+    let _, renderedLines =
+        ((0, []), parsed)
+        ||> List.fold (fun (mermaidIndex, acc) item ->
+            match item with
+            | MermaidBlock(text, hash, pad) ->
+                let nextIndex = mermaidIndex + 1
+                let indexText = nextIndex.ToString("000")
+                let assetName = $"mermaid_{indexText}.png"
+                let assetRef = writeMermaidAsset run mmdcCmd paths text hash (pad |> Option.defaultValue 0) assetName
+                nextIndex, Some $"![]({assetRef})" :: acc
+            | MDLine line -> mermaidIndex, Some(rewriteImageReferences paths.AssetDir line) :: acc
+            | MDHeader line -> mermaidIndex, Some(rewriteImageReferences paths.AssetDir line) :: acc
+            | MDSection line -> mermaidIndex, Some(rewriteImageReferences paths.AssetDir line) :: acc
+            | MDRule -> mermaidIndex, Some "---" :: acc
+            | MetaData _ -> mermaidIndex, None :: acc)
 
-    parsed
-    |> List.map (function
-        | MermaidBlock(text, hash, pad) ->
-            let hash' = addPNGToDirIfNeeded run mmdcCmd pngDir text hash (pad |> Option.defaultValue 0)
-            Some $"![]({hash'})"
-        | MDLine line -> Some line
-        | MDHeader line -> Some line
-        | MDSection line -> Some line
-        | MDRule -> Some "---"
-        | MetaData _ -> None)
+    renderedLines
+    |> List.rev
     |> List.choose id
     |> String.concat "\n"
 
@@ -396,7 +513,7 @@ let updateMermaidPNGDir
 let preprocessMarkdownWithMermaid
         (run: string -> string -> unit)
         (mmdcCmd: string)
-        (pngDir: string)
+        (paths: MermaidAssetPaths)
         (inputMdPath: string)
     : PreprocessResult =
     
@@ -405,7 +522,7 @@ let preprocessMarkdownWithMermaid
         File.ReadAllText(inputMdPath, Encoding.UTF8)
         |> parseMarkdown
 
-    let markdown = updateMermaidPNGDir run mmdcCmd pngDir parsed
+    let markdown = updateMermaidAssets run mmdcCmd paths parsed
     let slideMetadata = slideMetadataFromParsed parsed
 
     

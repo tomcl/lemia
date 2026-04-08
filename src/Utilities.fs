@@ -27,6 +27,60 @@ let ensureDir (dir: string) =
     if not (String.IsNullOrWhiteSpace dir) then
         Directory.CreateDirectory(dir) |> ignore
 
+let equalsCaseIgnoreCase (left: string) (right: string) =
+    String.Equals(left, right, StringComparison.OrdinalIgnoreCase)
+
+let getDerivedDirectoryName (fileStem: string) =
+    if fileStem.EndsWith("_", StringComparison.Ordinal) then
+        fileStem + "_"
+    else
+        fileStem + "_"
+
+let combineRootAndRelativePath (rootPath: string) (relativePath: string) =
+    if String.IsNullOrWhiteSpace relativePath then
+        rootPath
+    else
+        Path.Combine(rootPath, relativePath)
+
+let collapseParentSegmentsForDisplay (path: string) =
+    if String.IsNullOrWhiteSpace path then
+        path
+    else
+        let normalized = path.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar)
+        let root = Path.GetPathRoot normalized
+        let remainder =
+            if String.IsNullOrEmpty root then normalized
+            else normalized.Substring(root.Length)
+
+        let segments = remainder.Split([| Path.DirectorySeparatorChar |], StringSplitOptions.RemoveEmptyEntries)
+        let collapsed = ResizeArray<string>()
+
+        for segment in segments do
+            match segment with
+            | "." -> ()
+            | ".." when collapsed.Count > 0 && collapsed.[collapsed.Count - 1] <> ".." ->
+                collapsed.RemoveAt(collapsed.Count - 1)
+            | _ ->
+                collapsed.Add(segment)
+
+        let collapsedPath = String.Join(string Path.DirectorySeparatorChar, collapsed)
+
+        if String.IsNullOrEmpty root then
+            collapsedPath
+        elif String.IsNullOrEmpty collapsedPath then
+            root
+        else
+            root.TrimEnd(Path.DirectorySeparatorChar) + string Path.DirectorySeparatorChar + collapsedPath
+
+let getRelativeDerivedDirectoryPath (relativeFilePath: string) =
+    let relativeDir = Path.GetDirectoryName relativeFilePath
+    let derivedDirName = Path.GetFileNameWithoutExtension(relativeFilePath) |> getDerivedDirectoryName
+
+    if String.IsNullOrWhiteSpace relativeDir then
+        derivedDirName
+    else
+        Path.Combine(relativeDir, derivedDirName)
+
 /// Deletes a directory if it exists, then recreates it as an empty directory.
 let cleanDir (p: string) =
     if Directory.Exists p then

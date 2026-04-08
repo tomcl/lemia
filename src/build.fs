@@ -4,6 +4,7 @@ open Fake.Core
 open Fake.IO
 open Fake.Core.TargetOperators
 open Fake.IO.Globbing.Operators
+open Utilities
 
 
 /// make FAKE targets work in a standalone script without needing to be run via `fake run`
@@ -24,11 +25,9 @@ type BuildPaths =
     { RepoRoot: string
       LecturesDir: string
       SamplesDir: string
-      FigSrcDir: string
       AssetsDir: string
+      AssetCacheDir: string
       TemplateDir: string
-      PptFigSrcDir: string
-      PptAssetsDir: string
       OutDir: string
       TempDir: string
       PictureDir: string
@@ -43,11 +42,9 @@ let paths =
     let repoRoot = Path.Combine(__SOURCE_DIRECTORY__, "..")
     let lecturesDir = Path.Combine(repoRoot, "lectures")
     let samplesDir = Path.Combine(lecturesDir, "samples")
-    let figSrcDir = Path.Combine(repoRoot, "figsrc")
     let assetsDir = Path.Combine(repoRoot, "assets")
+    let assetCacheDir = Path.Combine(repoRoot, "assetCache")
     let templateDir = Path.Combine(repoRoot, "template") 
-    let pptFigSrcDir = Path.Combine(repoRoot, "pptsrc")
-    let pptAssetsDir = Path.Combine(repoRoot, "assets", "ppt")
     let outDir = Path.Combine(repoRoot, "out")
     let pictureDir = @"C:\Users\admin\OneDrive - Imperial College London\Pictures\pics-autumn23"
     let template = Path.Combine(templateDir, "reference.pptx")
@@ -55,11 +52,9 @@ let paths =
     { RepoRoot = repoRoot
       LecturesDir = lecturesDir
       SamplesDir = samplesDir
-      FigSrcDir = figSrcDir
       AssetsDir = assetsDir
+      AssetCacheDir = assetCacheDir
       TemplateDir = templateDir
-      PptFigSrcDir = pptFigSrcDir
-      PptAssetsDir = pptAssetsDir
       OutDir = outDir
       TempDir = createTempDir ()
       PictureDir = pictureDir
@@ -69,17 +64,23 @@ let toolPaths = TransformSlides.discoverToolPaths ()
 
 let pptFigurePaths: TransformSlides.PptFigurePaths =
     { TempDir = paths.TempDir
-      FigDir = paths.PptFigSrcDir
-      PptAssetsDir = paths.PptAssetsDir }
+      LecturesDir = paths.LecturesDir
+      AssetsDir = paths.AssetsDir }
 
 let mermaidPaths: TransformSlides.MermaidPaths =
-    { FigSrcDir = paths.FigSrcDir
+    { TempDir = paths.TempDir
+      LecturesDir = paths.LecturesDir
+      AssetsDir = paths.AssetsDir }
+
+let imagePaths: TransformSlides.NamedImagePaths =
+    { LecturesDir = paths.LecturesDir
       AssetsDir = paths.AssetsDir }
 
 let presentationPaths: TransformSlides.PresentationPaths =
     { TempDir = paths.TempDir
       PictureDir = paths.PictureDir
       AssetsDir = paths.AssetsDir
+      AssetCacheDir = paths.AssetCacheDir
       LecturesDir = paths.LecturesDir
       OutDir = paths.OutDir
       ReferenceTemplate = paths.Template }
@@ -124,18 +125,16 @@ let checkBinariesExist (toolPaths: TransformSlides.ToolPaths) =
         printfn $"Pandoc not found at: {toolPaths.PandocExe}"
         failwithf "Please install Pandoc: https://pandoc.org/installing.html"
 
-    if toolPaths.PdfcropCmd = "" then
-        failwith "pdfcrop.exe not found. Please install MiKTeX and ensure pdfcrop is available."
+    if not <| PptFigureRendering.isPowerPointAvailable () then
+        failwith "PowerPoint COM automation is unavailable. Please install Microsoft PowerPoint."
 
 
 let setupDirs (paths: BuildPaths) =
     [
         paths.LecturesDir
-        paths.FigSrcDir 
         paths.AssetsDir
-        paths.PptAssetsDir
+        paths.AssetCacheDir
         paths.TempDir
-        paths.PptFigSrcDir
         paths.TemplateDir
         paths.OutDir
         paths.SamplesDir
@@ -159,8 +158,8 @@ let resolveTargetName (args: string[]) =
             None
         else
             let arg = args.[index]
-            if String.Equals(arg, "--target", StringComparison.OrdinalIgnoreCase)
-               || String.Equals(arg, "-t", StringComparison.OrdinalIgnoreCase) then
+            if equalsCaseIgnoreCase arg "--target"
+               || equalsCaseIgnoreCase arg "-t" then
                 if index + 1 < args.Length then Some args.[index + 1] else None
             elif arg.StartsWith("-") then
                 findRequested (index + 1)
@@ -170,7 +169,7 @@ let resolveTargetName (args: string[]) =
     match findRequested 0 with
     | None -> Ok "Default"
     | Some requested ->
-        match knownTargets |> List.tryFind (fun target -> String.Equals(target, requested, StringComparison.OrdinalIgnoreCase)) with
+        match knownTargets |> List.tryFind (fun target -> equalsCaseIgnoreCase target requested) with
         | Some target -> Ok target
         | None ->
             Error (
@@ -179,6 +178,26 @@ let resolveTargetName (args: string[]) =
                     requested
                     (knownTargets |> String.concat ", ")
             )
+
+let shouldShowBacktrace (args: string[]) =
+    args
+    |> Array.exists (fun arg -> equalsCaseIgnoreCase arg "--backtrace")
+
+let rec unwrapException (ex: exn) =
+    match ex with
+    | :? Reflection.TargetInvocationException as targetInvocation when not (isNull targetInvocation.InnerException) ->
+        unwrapException targetInvocation.InnerException
+    | :? AggregateException as aggregate when aggregate.InnerExceptions.Count = 1 ->
+        unwrapException aggregate.InnerExceptions.[0]
+    | _ ->
+        ex
+
+let printBuildFailure showBacktrace (ex: exn) =
+    if showBacktrace then
+        let rootCause = unwrapException ex
+        eprintfn "Build failed with backtrace:\n%s" (rootCause.ToString())
+    else
+        eprintfn "Build failed: %s" ex.Message
 
 
 
@@ -189,9 +208,7 @@ Target.create "Clean" (fun _ ->
 )
 
 Target.create "CleanCache" (fun _ ->
-    !! "assetsDir/**/generated"
-    |> Seq.iter (fun dir -> 
-        printfn "%s" dir)
+    Shell.cleanDir paths.AssetCacheDir
 )
 
 Target.create "Setup" (fun _ ->
@@ -199,10 +216,11 @@ Target.create "Setup" (fun _ ->
 )
 
 Target.create "BuildFiguresFromPptx" (fun _ ->
-    TransformSlides.pptxFigureBuild toolPaths pptFigurePaths projectSourceFiles
+    TransformSlides.pptxFigureBuild pptFigurePaths projectSourceFiles
 )
 
 Target.create "BuildMermaidSVGs" (fun _ ->
+    TransformSlides.generateImageAssets imagePaths projectSourceFiles
     TransformSlides.generateMermaidSVGs toolPaths mermaidPaths projectSourceFiles
 )
 
@@ -230,6 +248,8 @@ Target.create "Default" ignore
 
 [<EntryPoint>]
 let main args =
+    let showBacktrace = shouldShowBacktrace args
+
     try
         match resolveTargetName args with
         | Ok targetName ->
@@ -240,5 +260,5 @@ let main args =
             1
     with
     | ex ->
-        eprintfn "Build failed: %s" ex.Message
+        printBuildFailure showBacktrace ex
         1
