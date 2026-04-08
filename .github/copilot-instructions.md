@@ -9,6 +9,7 @@
 ## Code Style Preferences
 - Avoid fully qualified names for `Utilities` helpers, but prefer fully qualified names for other cross-module references unless readability clearly favors a local open.
 - Always `open BuildTypes`; values and types from `BuildTypes` should not be fully qualified.
+- Use the repo `Utilities` helpers for case-insensitive prefix/suffix checks; note their F#-style argument order is reversed relative to instance `StartsWith`/`EndsWith` methods.
 
 ## Markdown Guidelines
 - Prefer generated markdown to use explicit absolute image paths instead of relying on Pandoc resource-path lookup for asset resolution.

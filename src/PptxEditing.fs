@@ -329,7 +329,7 @@ let private nextRelationshipId (relsDoc: XDocument) =
             if isNull idAttr then None
             else
                 let v = idAttr.Value
-                if v.StartsWith("rId", StringComparison.OrdinalIgnoreCase) then
+                if startsWithIgnoreCase "rId" v then
                     match Int32.TryParse(v.Substring 3) with
                     | true, n -> Some n
                     | _ -> None

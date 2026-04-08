@@ -86,7 +86,7 @@ let private tryResolveReferencePath (paths: PresentationPaths) (reference: strin
         let assetRoot = Path.GetFullPath lectureAssetDir
         let assetRootWithSeparator = assetRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + string Path.DirectorySeparatorChar
 
-        if fullPath.StartsWith(assetRootWithSeparator, StringComparison.OrdinalIgnoreCase) then
+        if startsWithIgnoreCase assetRootWithSeparator fullPath then
             Ok(Some fullPath)
         else
             Error "The relative reference escapes the lecture asset directory."
@@ -96,7 +96,7 @@ let private tryGetPptxSourceCandidate (sourceDir: string) (referencePath: string
     let referenceFile = Path.GetFileName referencePath
 
     if String.IsNullOrWhiteSpace referenceDir
-       || not (referenceFile.StartsWith("slide_", StringComparison.OrdinalIgnoreCase))
+       || not (startsWithIgnoreCase "slide_" referenceFile)
        || not (equalsIgnoreCase (Path.GetExtension referenceFile) ".png") then
         None
     else

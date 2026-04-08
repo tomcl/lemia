@@ -22,12 +22,12 @@ let normaliseNewlines (s: string) =
 /// matches a string starting with a given prefix, returning the remainder of the string after the prefix if it matches.
 /// Case insensitive.
 let (|StartsWith|_|) (prefix: string) (s: string) =
-    if s.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) then Some s[prefix.Length..] else None
+    if startsWithIgnoreCase prefix s then Some s[prefix.Length..] else None
 
 /// matches a string ending with a given suffix, returning the remainder of the string before the suffix if it matches.
 /// Case insensitive.
 let (|EndsWith|_|) (suffix: string) (s: string) =
-    if s.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) then Some s[..s.Length - suffix.Length-1] else None
+    if endsWithIgnoreCase suffix s then Some s[..s.Length - suffix.Length-1] else None
 
 /// Like StartsWith, but only matches if the first character does NOT match the given char.
 /// The remainder of the string after the first character is returned if it matches.
@@ -214,7 +214,7 @@ let tryGetLocalImageReferencePath (target: string) =
 let addAttributes (openingLine: string) (mermaidText: string) : int option * string =
     let trimmed = openingLine.Trim()
 
-    if not (trimmed.StartsWith("```mermaid")) then
+    if not (startsWithIgnoreCase "```mermaid" trimmed) then
         failwithf "Expected mermaid fence, got: %s" openingLine
 
     let rest = trimmed.Substring("```mermaid".Length).Trim()
