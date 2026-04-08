@@ -23,8 +23,9 @@ module PictureProcessing =
                 match info.Metadata.ExifProfile with
                 | null -> None
                 | profile ->
-                    let mutable value = Unchecked.defaultof<IExifValue<uint16>>
-                    if profile.TryGetValue(ExifTag.Orientation, &value) then Some value.Value else None
+                    match profile.TryGetValue(ExifTag.Orientation) with 
+                    | true, value -> Some value.Value 
+                    | false, _ -> None
 
             match orientation with
             | Some value when value >= 5us && value <= 8us ->
