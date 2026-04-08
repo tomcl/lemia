@@ -28,7 +28,8 @@ with member this.IsHeader = match this with | MDHeader _ | MDSection _ -> true |
 
 type PreprocessResult =
     { Markdown: string
-      SlideMetadata: (int * SlideMetadata) list }
+      SlideMetadata: (int * SlideMetadata) list
+      AssetSummaries: (string * int) list }
 //-------------------- Low level type-related functions and constants ---------------------//
 
 let defaultTreeWidthPct = 33

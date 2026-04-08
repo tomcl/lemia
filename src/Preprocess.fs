@@ -12,6 +12,7 @@ open Utilities
 
 type MermaidAssetPaths =
     { AssetDir: string
+      SharedAssetDir: string option
       AssetCacheDir: string }
 
 let private imageReferencePattern = Regex("!\[(?<alt>[^\]]*)\]\((?<target>[^)]+)\)", RegexOptions.Compiled)
@@ -169,14 +170,24 @@ let private splitMarkdownTarget (target: string) =
         else
             trimmed, "", false
 
-let private rewriteImageTarget (assetDir: string) (target: string) =
+let private chooseAssetPath (paths: MermaidAssetPaths) (relPath: string) =
+    let localPath = Path.Combine(paths.AssetDir, relPath)
+
+    match paths.SharedAssetDir with
+    | Some sharedDir when not (File.Exists localPath) ->
+        let sharedPath = Path.Combine(sharedDir, relPath)
+        if File.Exists sharedPath then sharedPath else localPath
+    | _ ->
+        localPath
+
+let private rewriteImageTarget (paths: MermaidAssetPaths) (target: string) =
     let path, suffix, isWrappedInAngles = splitMarkdownTarget target
 
     if String.IsNullOrWhiteSpace path || isExternalOrAbsoluteReference path then
         target
     else
         let absolutePath =
-            Path.Combine(assetDir, path)
+            chooseAssetPath paths path
             |> toMarkdownAbsolutePath
 
         let renderedPath =
@@ -185,13 +196,13 @@ let private rewriteImageTarget (assetDir: string) (target: string) =
 
         renderedPath + suffix
 
-let private rewriteImageReferences (assetDir: string) (line: string) =
+let private rewriteImageReferences (paths: MermaidAssetPaths) (line: string) =
     imageReferencePattern.Replace(
         line,
         MatchEvaluator(fun m ->
             let altText = m.Groups["alt"].Value
             let target = m.Groups["target"].Value
-            let rewrittenTarget = rewriteImageTarget assetDir target
+            let rewrittenTarget = rewriteImageTarget paths target
             $"![{altText}]({rewrittenTarget})"))
 
 let getImageReferenceTargets (line: string) =
@@ -369,7 +380,6 @@ let private addPNGToCacheIfNeeded
         writeUtf8NoBom mmdPath mermaidText
 
         let args = $"""-i "{mmdPath}" -o "{pngPath}" -e png -s 3"""
-        printfn "Generating Mermaid PNG: %s" pngPath
         run mmdcCmd args
 
         if not (File.Exists pngPath) then
@@ -482,9 +492,9 @@ let updateMermaidAssets
     (mmdcCmd: string)
     (paths: MermaidAssetPaths)
     (parsed: ParseOutput list)
-    : string =
+    : string * (string * int) list =
 
-    let _, renderedLines =
+    let mermaidCount, renderedLines =
         ((0, []), parsed)
         ||> List.fold (fun (mermaidIndex, acc) item ->
             match item with
@@ -494,16 +504,25 @@ let updateMermaidAssets
                 let assetName = $"mermaid_{indexText}.png"
                 let assetRef = writeMermaidAsset run mmdcCmd paths text hash (pad |> Option.defaultValue 0) assetName
                 nextIndex, Some $"![]({assetRef})" :: acc
-            | MDLine line -> mermaidIndex, Some(rewriteImageReferences paths.AssetDir line) :: acc
-            | MDHeader line -> mermaidIndex, Some(rewriteImageReferences paths.AssetDir line) :: acc
-            | MDSection line -> mermaidIndex, Some(rewriteImageReferences paths.AssetDir line) :: acc
+            | MDLine line -> mermaidIndex, Some(rewriteImageReferences paths line) :: acc
+            | MDHeader line -> mermaidIndex, Some(rewriteImageReferences paths line) :: acc
+            | MDSection line -> mermaidIndex, Some(rewriteImageReferences paths line) :: acc
             | MDRule -> mermaidIndex, Some "---" :: acc
             | MetaData _ -> mermaidIndex, None :: acc)
 
-    renderedLines
-    |> List.rev
-    |> List.choose id
-    |> String.concat "\n"
+    let markdown =
+        renderedLines
+        |> List.rev
+        |> List.choose id
+        |> String.concat "\n"
+
+    let assetSummaries =
+        [
+            if mermaidCount > 0 then
+                "embedded Mermaid", mermaidCount
+        ]
+
+    markdown, assetSummaries
 
 /// Full wrapper:
 /// - parse markdown
@@ -522,13 +541,14 @@ let preprocessMarkdownWithMermaid
         File.ReadAllText(inputMdPath, Encoding.UTF8)
         |> parseMarkdown
 
-    let markdown = updateMermaidAssets run mmdcCmd paths parsed
+    let markdown, assetSummaries = updateMermaidAssets run mmdcCmd paths parsed
     let slideMetadata = slideMetadataFromParsed parsed
 
     
 
     { Markdown = markdown
-      SlideMetadata = slideMetadata }
+      SlideMetadata = slideMetadata
+      AssetSummaries = assetSummaries }
 
 
 

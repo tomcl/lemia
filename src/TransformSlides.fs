@@ -79,6 +79,67 @@ let private srcDirFor (paths: PresentationPaths) (mdPath: string) =
     |> getRelativeDerivedDirectoryPath
     |> combineRootAndRelativePath paths.LecturesDir
 
+/// Returns the shared asset directory that mirrors the markdown file's containing directory.
+let private sharedAssetDirFor (assetsDir: string) (lecturesDir: string) (mdPath: string) =
+    relToLectures lecturesDir mdPath
+    |> Path.GetDirectoryName
+    |> combineRootAndRelativePath assetsDir
+
+/// Returns the shared source directory that contains the markdown file.
+let private sharedSrcDirFor (paths: PresentationPaths) (mdPath: string) =
+    relToLectures paths.LecturesDir mdPath
+    |> Path.GetDirectoryName
+    |> combineRootAndRelativePath paths.LecturesDir
+
+let private tryResolveUnder (baseDir: string) (localPath: string) =
+    let fullPath = Path.GetFullPath(Path.Combine(baseDir, localPath))
+    let root = Path.GetFullPath baseDir
+    let rootSep = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + string Path.DirectorySeparatorChar
+
+    if startsWithIgnoreCase rootSep fullPath then
+        Some fullPath
+    else
+        None
+
+let private collisionKey (path: string) =
+    let ext = Path.GetExtension path
+    let stem = Path.GetFileNameWithoutExtension path
+
+    if equalsIgnoreCase ext ".png" || equalsIgnoreCase ext ".mmd" then
+        Some("asset file", stem)
+    elif equalsIgnoreCase ext ".md" || equalsIgnoreCase ext ".pptx" then
+        Some("derived directory", stem)
+    else
+        None
+
+/// Fails when multiple source files in the same directory map to the same asset name or derived asset directory.
+let private validateAssetCollisions (lecturesDir: string) =
+    Directory.GetFiles(lecturesDir, "*", SearchOption.AllDirectories)
+    |> Array.choose (fun path ->
+        collisionKey path
+        |> Option.map (fun (kind, stem) -> Path.GetDirectoryName path, kind, stem, path))
+    |> Array.groupBy (fun (dir, kind, stem, _) -> dir.ToLowerInvariant(), kind, stem.ToLowerInvariant())
+    |> Array.tryPick (fun (_, entries: (string * string * string * string) array) ->
+        if entries.Length <= 1 then
+            None
+        else
+            let dir, kind, stem, _ = entries.[0]
+            let files = entries |> Array.map (fun (_, _, _, path) -> collapseParentSegmentsForDisplay path)
+
+            Some(
+                sprintf
+                    "Asset source collision in %s: multiple files map to the same %s '%s'.%s%s"
+                    (collapseParentSegmentsForDisplay dir)
+                    kind
+                    stem
+                    Environment.NewLine
+                    (files |> String.concat Environment.NewLine)
+            )
+    )
+    |> function
+        | Some message -> failwith message
+        | None -> ()
+
 /// Resolves a local markdown image reference to the asset path expected for `mdPath`.
 let private tryResolveRef (paths: PresentationPaths) (refText: string) (mdPath: string) =
     match Preprocess.tryGetLocalImageReferencePath refText with
@@ -87,14 +148,17 @@ let private tryResolveRef (paths: PresentationPaths) (refText: string) (mdPath: 
         Ok(Some(Path.GetFullPath localPath))
     | Some localPath ->
         let assetDir = assetDirFor paths.AssetsDir paths.LecturesDir mdPath
-        let fullPath = Path.GetFullPath(Path.Combine(assetDir, localPath))
-        let assetRoot = Path.GetFullPath assetDir
-        let assetRootSep = assetRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + string Path.DirectorySeparatorChar
+        let sharedAssetDir = sharedAssetDirFor paths.AssetsDir paths.LecturesDir mdPath
 
-        if startsWithIgnoreCase assetRootSep fullPath then
-            Ok(Some fullPath)
-        else
-            Error "The relative reference escapes the lecture asset directory."
+        match tryResolveUnder assetDir localPath, tryResolveUnder sharedAssetDir localPath with
+        | Some localAsset, Some sharedAsset when File.Exists localAsset ->
+            Ok(Some localAsset)
+        | Some _, Some sharedAsset when File.Exists sharedAsset ->
+            Ok(Some sharedAsset)
+        | Some localAsset, Some _ ->
+            Ok(Some localAsset)
+        | _ ->
+            Error "The relative reference escapes the lecture-local and shared asset directories."
 
 let private tryGetPptxSource (srcDir: string) (refPath: string) =
     let refDir = Path.GetDirectoryName refPath
@@ -122,7 +186,9 @@ let private tryGetPptxSource (srcDir: string) (refPath: string) =
 
 let private guessRefs (paths: PresentationPaths) (refPath: string) (mdPath: string) =
     let assetDir = assetDirFor paths.AssetsDir paths.LecturesDir mdPath
+    let sharedAssetDir = sharedAssetDirFor paths.AssetsDir paths.LecturesDir mdPath
     let srcDir = srcDirFor paths mdPath
+    let sharedSrcDir = sharedSrcDirFor paths mdPath
     let name = Path.GetFileName refPath
     let stem = Path.GetFileNameWithoutExtension refPath
 
@@ -146,6 +212,17 @@ let private guessRefs (paths: PresentationPaths) (refPath: string) (mdPath: stri
             |> Array.choose (fun path ->
                 if matchesRef path then
                     Some(Path.GetRelativePath(assetDir, path) |> slashPath)
+                else
+                    None)
+        else
+            [||]
+
+    let sharedAssetRefs =
+        if Directory.Exists sharedAssetDir then
+            Directory.GetFiles(sharedAssetDir, "*", SearchOption.AllDirectories)
+            |> Array.choose (fun path ->
+                if matchesRef path then
+                    Some(Path.GetRelativePath(sharedAssetDir, path) |> slashPath)
                 else
                     None)
         else
@@ -177,7 +254,34 @@ let private guessRefs (paths: PresentationPaths) (refPath: string) (mdPath: stri
         else
             [||]
 
-    Array.append assetRefs srcRefs
+    let sharedSrcRefs =
+        if Directory.Exists sharedSrcDir then
+            Directory.GetFiles(sharedSrcDir, "*", SearchOption.AllDirectories)
+            |> Array.choose (fun path ->
+                if matchesRef path then
+                    let relSrc = Path.GetRelativePath(sharedSrcDir, path)
+
+                    match Path.GetExtension path with
+                    | ext when equalsIgnoreCase ext ".mmd"
+                               || equalsIgnoreCase ext ".png" ->
+                        Some(Path.ChangeExtension(relSrc, ".png") |> slashPath)
+                    | ext when equalsIgnoreCase ext ".pptx" ->
+                        let refLeaf = Path.GetFileName refPath
+                        let derivedDir = Path.GetFileNameWithoutExtension relSrc |> getDerivedDirectoryName
+                        let parentDir = Path.GetDirectoryName relSrc
+                        let relDir =
+                            if String.IsNullOrWhiteSpace parentDir then derivedDir
+                            else Path.Combine(parentDir, derivedDir)
+                        Some(Path.Combine(relDir, refLeaf) |> slashPath)
+                    | _ ->
+                        None
+                else
+                    None)
+        else
+            [||]
+
+    [| assetRefs; sharedAssetRefs; srcRefs; sharedSrcRefs |]
+    |> Array.concat
     |> Array.distinct
     |> Array.truncate 5
     |> Array.toList
@@ -185,7 +289,9 @@ let private guessRefs (paths: PresentationPaths) (refPath: string) (mdPath: stri
 /// Formats a user-facing missing-asset error for a markdown image reference.
 let private missingAssetMessage (paths: PresentationPaths) (refText: string) (mdPath: string) =
     let assetDir = assetDirFor paths.AssetsDir paths.LecturesDir mdPath
+    let sharedAssetDir = sharedAssetDirFor paths.AssetsDir paths.LecturesDir mdPath
     let srcDir = srcDirFor paths mdPath
+    let sharedSrcDir = sharedSrcDirFor paths mdPath
     let refText = refText.Trim()
     let display = collapseParentSegmentsForDisplay
 
@@ -201,7 +307,9 @@ let private missingAssetMessage (paths: PresentationPaths) (refText: string) (md
         | Error reason ->
             [
                 $"  This reference is invalid: {reason}"
-                $"  Relative asset references for this markdown file must resolve under: {display assetDir}"
+                $"  Relative asset references for this markdown file must resolve under one of:"
+                $"    - {display assetDir}"
+                $"    - {display sharedAssetDir}"
             ]
         | Ok None ->
             [ "  This reference is not a local file path that the build can validate." ]
@@ -215,16 +323,30 @@ let private missingAssetMessage (paths: PresentationPaths) (refText: string) (md
                     let sourcePng = Path.Combine(srcDir, localPath)
                     let sourceMermaid = Path.ChangeExtension(sourcePng, ".mmd")
                     let pptxSource = tryGetPptxSource srcDir localPath
+                    let sharedSourcePng = Path.Combine(sharedSrcDir, localPath)
+                    let sharedSourceMermaid = Path.ChangeExtension(sharedSourcePng, ".mmd")
+                    let sharedPptxSource = tryGetPptxSource sharedSrcDir localPath
+                    let sharedAssetPath = Path.Combine(sharedAssetDir, localPath)
 
                     [
                         $"  Expected generated asset: {display expectedPath}"
-                        $"  This would normally come from source files under: {display srcDir}"
-                        $"    - source PNG: {display sourcePng}"
-                        $"    - Mermaid source: {display sourceMermaid}"
+                        $"  Shared fallback asset: {display sharedAssetPath}"
+                        $"  This would normally come from one of these source locations:"
+                        $"    - lecture-local PNG: {display sourcePng}"
+                        $"    - lecture-local Mermaid: {display sourceMermaid}"
                     ]
                     @
                     (match pptxSource with
-                     | Some candidate -> [ $"    - PowerPoint source: {display candidate}" ]
+                     | Some candidate -> [ $"    - lecture-local PowerPoint: {display candidate}" ]
+                     | None -> [])
+                    @
+                    [
+                        $"    - shared PNG: {display sharedSourcePng}"
+                        $"    - shared Mermaid: {display sharedSourceMermaid}"
+                    ]
+                    @
+                    (match sharedPptxSource with
+                     | Some candidate -> [ $"    - shared PowerPoint: {display candidate}" ]
                      | None -> [])
                 | Some localPath ->
                     [
@@ -322,6 +444,8 @@ let pptxFigureBuild (paths: PptFigurePaths) (sharedDependencies: seq<string>) =
 /// Output:
 /// - for each source file `x.mmd`, writes or refreshes the matching `x.png` under `paths.AssetsDir`.
 let generateMermaidSVGs (toolPaths: ToolPaths) (paths: MermaidPaths) (sharedDependencies: seq<string>) =
+    validateAssetCollisions paths.LecturesDir
+
     let mmdFiles =
         Directory.GetFiles(paths.LecturesDir, "*.mmd", SearchOption.AllDirectories)
 
@@ -350,6 +474,8 @@ let generateMermaidSVGs (toolPaths: ToolPaths) (paths: MermaidPaths) (sharedDepe
             printfn "Mermaid up-to-date: %s" (relToLectures paths.LecturesDir mmd)
 
 let generateImageAssets (paths: NamedImagePaths) (sharedDependencies: seq<string>) =
+    validateAssetCollisions paths.LecturesDir
+
     let pngFiles =
         Directory.GetFiles(paths.LecturesDir, "*.png", SearchOption.AllDirectories)
 
@@ -380,6 +506,8 @@ let generateImageAssets (paths: NamedImagePaths) (sharedDependencies: seq<string
 /// Output:
 /// - for each stale markdown file, writes a preprocessed temp markdown file and a corresponding `.pptx` in `paths.OutDir`.
 let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (sharedDependencies: seq<string>) =
+    validateAssetCollisions paths.LecturesDir
+
     let pictureFiles = SlideImageRendering.PictureProcessing.getPortraitFilesInDir paths.PictureDir
     printfn $"Found {pictureFiles.Length} portrait images for slide backgrounds in {paths.PictureDir}." 
     let mdFiles = Directory.GetFiles(paths.LecturesDir, "*.md", SearchOption.AllDirectories)
@@ -402,20 +530,24 @@ let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (s
         let tempMd = Path.Combine(tempSubdir, name + ".md")
 
         let lectureAssetDir = assetDirFor paths.AssetsDir paths.LecturesDir md
+        let sharedAssetDir = sharedAssetDirFor paths.AssetsDir paths.LecturesDir md
         let mermaidAssetPaths: Preprocess.MermaidAssetPaths =
             { AssetDir = lectureAssetDir
+              SharedAssetDir = Some sharedAssetDir
               AssetCacheDir = Path.Combine(paths.AssetCacheDir, "mermaid") }
 
         let allAssetPaths =
-            [ Path.GetDirectoryName md; lectureAssetDir ]
+            [ Path.GetDirectoryName md; lectureAssetDir; sharedAssetDir ]
             |> String.concat ";"
 
         let lectureAssetFiles = getFilesRecursive lectureAssetDir
+        let sharedAssetFiles = getFilesRecursive sharedAssetDir
         let inputs =
             Seq.concat
                 [
                     [| md; paths.ReferenceTemplate |]
                     lectureAssetFiles
+                    sharedAssetFiles
                     sharedDependencies |> Seq.toArray
                 ]
 
@@ -423,6 +555,11 @@ let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (s
             // ------------Preprocess markdown to handle Mermaid and extract metadata-----------------
             validateMarkdownAssets paths md
             let parseOutput = Preprocess.preprocessMarkdownWithMermaid run toolPaths.MmdcCmd mermaidAssetPaths md
+            printfn "Presentation: %s" relMd
+            parseOutput.AssetSummaries
+            |> List.iter (fun (assetType, count) ->
+                if count > 0 then
+                    printfn "  %s: %d processed" assetType count)
             //printfn $"Preprocessed markdown for: {relMd} is %1000A{parseOutput.SlideMetadata}"
             // run panDoc to convert preprocessed markdown to pptx, 
             // using reference template and with resource path set to include the 
@@ -432,7 +569,6 @@ let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (s
             writeUtf8NoBom out1md parseOutput.Markdown
             let args =
                 $""" "{tempMd}" -o "{outPptx}" --reference-doc="{paths.ReferenceTemplate}" --resource-path="{allAssetPaths}" """ 
-            printfn "Pandoc: %s" relMd
             run toolPaths.PandocExe args
 
             //----------------Post-processing of pptx file to add slide background images----------------
