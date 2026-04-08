@@ -6,6 +6,9 @@
 - Defer path-structure cleanup until after dependency reduction and more real-world use; prioritize removing dependencies before improving tool discovery.
 - Use a trailing underscore for any derived subdirectory named after a file stem, reserving that suffix to avoid collisions with sibling source files; handle any source names that already end with '_' explicitly if needed.
 
+## Build Orchestration Guidelines
+- Prefer avoiding mutability in build orchestration; pass parsed args explicitly to the few targets that need them rather than capturing mutable build options.
+
 ## Code Style Preferences
 - Avoid fully qualified names for `Utilities` helpers, but prefer fully qualified names for other cross-module references unless readability clearly favors a local open.
 - Always `open BuildTypes`; values and types from `BuildTypes` should not be fully qualified.

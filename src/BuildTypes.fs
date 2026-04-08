@@ -10,10 +10,11 @@ type TreeSpec =
 type SlideMetadata = {
     Tree : TreeSpec option; 
     ColAdjust: int option
+    StartIndex: int option
     }
 
 module SlideMetadata =
-    let empty: SlideMetadata = {Tree = None; ColAdjust = None}
+    let empty: SlideMetadata = {Tree = None; ColAdjust = None; StartIndex = None}
 
 type ParseOutput =
     | MDLine of string

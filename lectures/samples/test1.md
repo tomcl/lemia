@@ -31,6 +31,8 @@ This slide should help test the layout Pandoc chooses when text is followed by a
 
 This Mermaid block has no attributes, so your preprocessor should apply the default Mermaid text size.
 
+---
+
 ```mermaid{padding=100}
 flowchart LR
     RF[Register File] --> MUX1[MUX1]
@@ -42,6 +44,8 @@ flowchart LR
 ## Mermaid default font size
 
 This Mermaid block has no attributes, so your preprocessor should apply the default Mermaid text size.
+
+---
 
 ```mermaid
 flowchart LR

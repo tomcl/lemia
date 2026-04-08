@@ -4,6 +4,7 @@ open System
 open System.IO
 open System.Text
 open System.Diagnostics
+open System.Security.Cryptography
 
 /// Split a list into chunks at a delimiter, returning the delimiter as the first element of every chunk except possibly the first one. 
 /// empty lists in the output are not allowed.
@@ -136,6 +137,13 @@ let writeStampFile (stampPath: string) =
 let writeUtf8NoBom (path: string) (text: string) =
     let enc = UTF8Encoding false
     File.WriteAllText(path, text, enc)
+
+let getFileHash256 (path: string) =
+    use sha = SHA256.Create()
+    use stream = File.OpenRead path
+    sha.ComputeHash stream
+    |> Array.map (fun b -> b.ToString("x2"))
+    |> String.concat ""
 
 /// Runs a command, writes captured output to the console, and fails if the command exits with a non-zero code.
 let run cmd args =

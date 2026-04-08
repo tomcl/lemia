@@ -505,10 +505,14 @@ let generateImageAssets (paths: NamedImagePaths) (sharedDependencies: seq<string
 /// - `sharedDependencies` invalidate presentation outputs when newer.
 /// Output:
 /// - for each stale markdown file, writes a preprocessed temp markdown file and a corresponding `.pptx` in `paths.OutDir`.
-let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (sharedDependencies: seq<string>) =
+let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (sharedDependencies: seq<string>) (outputTempMd: bool)=
     validateAssetCollisions paths.LecturesDir
 
-    let pictureFiles = SlideImageRendering.PictureProcessing.getPortraitFilesInDir paths.PictureDir
+    let slideImagePaths: PptxEditing.SlideImagePaths =
+        { PictureDir = paths.PictureDir
+          TreeCacheDir = Path.Combine(paths.AssetCacheDir, "tree-images") }
+
+    let pictureFiles = SlideImageRendering.PictureProcessing.getPortraitFilesInDir slideImagePaths.PictureDir
     printfn $"Found {pictureFiles.Length} portrait images for slide backgrounds in {paths.PictureDir}." 
     let mdFiles = Directory.GetFiles(paths.LecturesDir, "*.md", SearchOption.AllDirectories)
 
@@ -566,13 +570,17 @@ let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (s
             //generated PNGs and lecture-specific assets
             ensureDir (Path.GetDirectoryName tempMd)
             writeUtf8NoBom tempMd parseOutput.Markdown
-            writeUtf8NoBom out1md parseOutput.Markdown
+            if outputTempMd then writeUtf8NoBom out1md parseOutput.Markdown
+            else if File.Exists out1md then File.Delete out1md
             let args =
                 $""" "{tempMd}" -o "{outPptx}" --reference-doc="{paths.ReferenceTemplate}" --resource-path="{allAssetPaths}" """ 
             run toolPaths.PandocExe args
 
             //----------------Post-processing of pptx file to add slide background images----------------
-            //PptxEditing.addSlideImagesInPlace paths.PictureDir pictureFiles outPptx parseOutput
+            let unzipDirOpt =
+                PptxEditing.addSlideImagesInPlace slideImagePaths pictureFiles outPptx parseOutput None
+            PptxEditing.zipPptx outPptx unzipDirOpt |> ignore
+            PptxEditing.validatePptx outPptx
         else
             printfn "Presentation up-to-date: %s" relMd
         

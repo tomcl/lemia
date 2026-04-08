@@ -181,7 +181,25 @@ let resolveTargetName (args: string[]) =
 
 let shouldShowBacktrace (args: string[]) =
     args
-    |> Array.exists (fun arg -> equalsIgnoreCase arg "--backtrace")
+    |> Array.exists (fun arg -> equalsIgnoreCase arg "--backtrace" || equalsIgnoreCase arg "-b")
+
+let shouldSaveTempMD (args: string[]) =
+    args
+    |> Array.exists (fun arg -> equalsIgnoreCase arg "--savetmp" || equalsIgnoreCase arg "-st")
+
+let shouldDisplayHelp (args: string[]) =
+    args
+    |> Array.exists (fun arg -> equalsIgnoreCase arg "--help" || equalsIgnoreCase arg "-h")
+
+let displayHelp() =
+    printfn "Usage: build.exe [options] [target]"
+    printfn "Targets:"
+    knownTargets |> List.iter (fun target -> printfn "  %s" target)
+    printfn "Options:"
+    printfn "  --target, -t <target>   Specify the target to run (default: Default)"
+    printfn "  --backtrace, -b         Show full backtrace on errors"
+    printfn "  --savetmp, -st          Save temporary markdown files for debugging"
+    printfn "  --help, -h              Display this help message"
 
 let rec unwrapException (ex: exn) =
     match ex with
@@ -199,66 +217,65 @@ let printBuildFailure showBacktrace (ex: exn) =
     else
         eprintfn "Build failed: %s" ex.Message
 
+let configureTargets outputTempMd =
+    Target.create "Clean" (fun _ ->
+        Shell.cleanDirs [ paths.OutDir; paths.TempDir ]
+    )
 
+    Target.create "CleanCache" (fun _ ->
+        Shell.cleanDir paths.AssetCacheDir
+    )
 
+    Target.create "Setup" (fun _ ->
+        setupAndCheck paths toolPaths
+    )
 
+    Target.create "BuildFiguresFromPptx" (fun _ ->
+        TransformSlides.pptxFigureBuild pptFigurePaths projectSourceFiles
+    )
 
-Target.create "Clean" (fun _ ->
-    Shell.cleanDirs [ paths.OutDir; paths.TempDir ]
-)
+    Target.create "BuildMermaidSVGs" (fun _ ->
+        TransformSlides.generateImageAssets imagePaths projectSourceFiles
+        TransformSlides.generateMermaidSVGs toolPaths mermaidPaths projectSourceFiles
+    )
 
-Target.create "CleanCache" (fun _ ->
-    Shell.cleanDir paths.AssetCacheDir
-)
+    Target.create "BuildPresentations" (fun _ ->
+        TransformSlides.createPresentationFiles toolPaths presentationPaths projectSourceFiles outputTempMd
+    )
 
-Target.create "Setup" (fun _ ->
-    setupAndCheck paths toolPaths
-)
+    Target.create "Rebuild" ignore
+    Target.create "Default" ignore
 
-Target.create "BuildFiguresFromPptx" (fun _ ->
-    TransformSlides.pptxFigureBuild pptFigurePaths projectSourceFiles
-)
+    "Setup" ==>
+        "BuildFiguresFromPptx" ==>
+        "BuildMermaidSVGs" ==>
+        "BuildPresentations" ==>
+        "Default"
+        |> ignore
 
-Target.create "BuildMermaidSVGs" (fun _ ->
-    TransformSlides.generateImageAssets imagePaths projectSourceFiles
-    TransformSlides.generateMermaidSVGs toolPaths mermaidPaths projectSourceFiles
-)
-
-Target.create "BuildPresentations" (fun _ ->
-    TransformSlides.createPresentationFiles toolPaths presentationPaths projectSourceFiles
-)
-
-
-Target.create "Rebuild" ignore
-
-
-Target.create "Default" ignore
-
-
-
-"Setup" ==> 
-    "BuildFiguresFromPptx" ==> 
-    "BuildMermaidSVGs" ==> 
-    "BuildPresentations" ==> 
-    "Default" 
-    |> ignore
-
-"Clean" ==> "Rebuild" |> ignore
-"Default" ==> "Rebuild" |> ignore
+    "Clean" ==> "Rebuild" |> ignore
+    "Default" ==> "Rebuild" |> ignore
 
 [<EntryPoint>]
 let main args =
     let showBacktrace = shouldShowBacktrace args
+    let outputTemp = shouldSaveTempMD args
+    let help = shouldDisplayHelp args
 
-    try
-        match resolveTargetName args with
-        | Ok targetName ->
-            Target.runOrDefault targetName
-            0
-        | Error message ->
-            eprintfn "%s" message
+    if help then
+        displayHelp()
+        0
+    else
+        try
+            match resolveTargetName args with
+            | Ok targetName ->
+                configureTargets outputTemp
+                Target.runOrDefault targetName
+                0
+            | Error message ->
+                eprintfn "%s" message
+                1
+        with
+        | ex ->
+            printBuildFailure showBacktrace ex
             1
-    with
-    | ex ->
-        printBuildFailure showBacktrace ex
-        1

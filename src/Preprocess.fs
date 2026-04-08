@@ -87,7 +87,7 @@ let parseMetaLine  (line: string) : SlideMetadata =
             .ToLower()
             .Split([|' '; '\t'|], StringSplitOptions.RemoveEmptyEntries)
             |> Array.toList
-            |> failIfAnyRepeats ["tree";"treeindex"; "treewidth"; "colwidth"]
+            |> failIfAnyRepeats ["tree";"treeindex"; "treewidth"; "colwidth"; "startindex"]
     let rec parse (acc: SlideMetadata) (words: string list) =
         match words with
         | [] -> acc
@@ -95,6 +95,8 @@ let parseMetaLine  (line: string) : SlideMetadata =
             ProcessKey true Int32.MaxValue "treeindex" (index, 
                 ProcessKey true 100 "treewidth" (width,rest))) -> 
             parse {acc with Tree = Some {Index = index; WidthPct = width}} rest
+        | ProcessKey false Int32.MaxValue "startindex" (Some v, rest) ->
+            parse {acc with StartIndex = Some v} rest
         | ProcessKey false 100 "colwidth" (Some v, rest) -> 
             parse {acc with ColAdjust = Some v} rest
         | _ -> failwithf $"Unknown or malformed metadata `{words}` in line: `{line}`"

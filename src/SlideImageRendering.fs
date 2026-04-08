@@ -5,6 +5,10 @@ open System.IO
 open SixLabors.ImageSharp
 open SixLabors.ImageSharp.PixelFormats
 open SixLabors.ImageSharp.Processing
+open Utilities
+
+type TreeImagePaths =
+    { CacheDir: string }
 
 module PictureProcessing =
     open SixLabors.ImageSharp
@@ -74,3 +78,19 @@ let makeLeftPanelSlidePng
         Directory.CreateDirectory outDir |> ignore
 
     canvas.SaveAsPng outputPath
+
+/// Returns the cached left-panel PNG for a source tree image, rendering it on demand.
+let getCachedLeftPanelSlidePng (paths: TreeImagePaths) (inputPath: string) (leftTreePanelPct: int) =
+    if not (File.Exists inputPath) then
+        failwithf "Input image not found: %s" inputPath
+
+    ensureDir paths.CacheDir
+
+    let sourceHash = getFileHash256 inputPath
+    let cacheKey = $"treepanel_{sourceHash}_{leftTreePanelPct}_v1.png"
+    let cachePath = Path.Combine(paths.CacheDir, cacheKey)
+
+    if not (File.Exists cachePath) then
+        makeLeftPanelSlidePng inputPath cachePath leftTreePanelPct
+
+    cachePath
