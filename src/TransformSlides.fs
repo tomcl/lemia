@@ -2,6 +2,7 @@ module TransformSlides
 
 open System
 open System.IO
+open BuildTypes
 open Utilities
 
 /// Paths to externally installed tools used by the slide transformation pipeline.
@@ -507,7 +508,6 @@ let generateImageAssets (paths: NamedImagePaths) (sharedDependencies: seq<string
 /// - for each stale markdown file, writes a preprocessed temp markdown file and a corresponding `.pptx` in `paths.OutDir`.
 let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (sharedDependencies: seq<string>) (outputTempMd: bool)=
     validateAssetCollisions paths.LecturesDir
-
     let slideImagePaths: PptxEditing.SlideImagePaths =
         { PictureDir = paths.PictureDir
           TreeCacheDir = Path.Combine(paths.AssetCacheDir, "tree-images") }
@@ -516,7 +516,9 @@ let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (s
     printfn $"Found {pictureFiles.Length} portrait images for slide backgrounds in {paths.PictureDir}." 
     let mdFiles = Directory.GetFiles(paths.LecturesDir, "*.md", SearchOption.AllDirectories)
 
-    for md in mdFiles do
+    let _ =
+        (SlideImageState.empty, mdFiles)
+        ||> Array.fold (fun state md ->
         let relMd = relToLectures paths.LecturesDir md
         let relDir = Path.GetDirectoryName relMd
         let name = Path.GetFileNameWithoutExtension md
@@ -577,13 +579,16 @@ let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (s
             run toolPaths.PandocExe args
 
             //----------------Post-processing of pptx file to add slide background images----------------
-            let unzipDirOpt =
-                PptxEditing.addSlideImagesInPlace slideImagePaths pictureFiles outPptx parseOutput None
-            PptxEditing.zipPptx outPptx unzipDirOpt |> ignore
+            let state =
+                PptxEditing.addSlideImagesInPlace slideImagePaths pictureFiles outPptx parseOutput state
+            PptxEditing.zipPptx outPptx state.UnzipDirOpt |> ignore
             PptxEditing.validatePptx outPptx
+            { state with UnzipDirOpt = None }
         else
             printfn "Presentation up-to-date: %s" relMd
-        
+
+            let slideMetadata = Preprocess.getSlideMetadata md
+            PptxEditing.advanceSlideImageState state slideMetadata)
 
 
     printfn "presentation build complete."

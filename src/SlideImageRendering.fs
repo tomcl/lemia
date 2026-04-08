@@ -3,6 +3,7 @@ module SlideImageRendering
 open System
 open System.IO
 open SixLabors.ImageSharp
+open SixLabors.ImageSharp.Metadata.Profiles.Exif
 open SixLabors.ImageSharp.PixelFormats
 open SixLabors.ImageSharp.Processing
 open Utilities
@@ -11,14 +12,25 @@ type TreeImagePaths =
     { CacheDir: string }
 
 module PictureProcessing =
-    open SixLabors.ImageSharp
-    open SixLabors.ImageSharp.Processing
-
     let dimensionsOfImage (path: string) =
         try
-            use img = Image.Load path
-            img.Mutate(fun ctx -> ctx.AutoOrient() |> ignore)
-            img.Width, img.Height
+            let info = Image.Identify path
+
+            if isNull info then
+                failwithf "Warning: Failed to identify image %s" path
+
+            let orientation =
+                match info.Metadata.ExifProfile with
+                | null -> None
+                | profile ->
+                    let mutable value = Unchecked.defaultof<IExifValue<uint16>>
+                    if profile.TryGetValue(ExifTag.Orientation, &value) then Some value.Value else None
+
+            match orientation with
+            | Some value when value >= 5us && value <= 8us ->
+                info.Height, info.Width
+            | _ ->
+                info.Width, info.Height
         with
         | ex ->
             failwithf "Warning: Failed to load image %s: %s" path ex.Message

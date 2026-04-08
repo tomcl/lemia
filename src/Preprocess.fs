@@ -485,6 +485,11 @@ let getMarkdownImageReferences (parsed: ParseOutput list) =
         | MermaidBlock _
         | MetaData _ -> [])
 
+let getSlideMetadata inputMdPath =
+    File.ReadAllText(inputMdPath, Encoding.UTF8)
+    |> parseMarkdown
+    |> slideMetadataFromParsed
+
 
 
 /// Update PNG cache dir from parse output, and return markdown

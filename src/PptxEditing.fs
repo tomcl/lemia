@@ -724,12 +724,23 @@ let adjustMainPlaceholders (pptxPath: string) (slideNumber: int) (leftPlaceholde
         adjustMainPlaceholdersInSlide leftPlaceholderWidthPct rootDir slidePath
     ) unzipDirOpt
 
+let advanceSlideImageState (state: SlideImageState) (slideMetadata: (int * SlideMetadata) list) =
+    (state, slideMetadata)
+    ||> List.fold (fun state (_slideNumber, md) ->
+        let treeIndex = md.StartIndex |> Option.defaultValue state.TreeIndex
+
+        match md.Tree with
+        | None ->
+            { state with TreeIndex = treeIndex }
+        | Some _ ->
+            { state with TreeIndex = treeIndex + 1 })
+
 let addSlideImagesInPlace 
         (paths: SlideImagePaths) 
         (pictureFiles: string array) 
         (pptxPath: string)  
         (res: PreprocessResult )
-        (unzipDirOpt: string option) : string option =
+        (state: SlideImageState) : SlideImageState =
     let treePaths: SlideImageRendering.TreeImagePaths =
         { CacheDir = paths.TreeCacheDir }
 
@@ -744,7 +755,7 @@ let addSlideImagesInPlace
         addImageToSlideInPlace pptxPath treePng slideNumber unzipDirOpt
 
     let state =
-        ({| UnzipDirOpt = unzipDirOpt; TreeIndex = 0 |}, res.SlideMetadata)
+        ({| UnzipDirOpt = state.UnzipDirOpt; TreeIndex = state.TreeIndex |}, res.SlideMetadata)
         ||> List.fold (fun state (slideNumber, md) ->
             let treeIndex = md.StartIndex |> Option.defaultValue state.TreeIndex
 
@@ -765,4 +776,5 @@ let addSlideImagesInPlace
 
             {| UnzipDirOpt = unzipDirOpt; TreeIndex = nextTreeIndex |})
 
-    state.UnzipDirOpt
+    { UnzipDirOpt = state.UnzipDirOpt
+      TreeIndex = state.TreeIndex }
