@@ -55,7 +55,7 @@ let (|ProcessKey|_|) (alwaysMatch: bool) (maxKeyValue: int) (key: string) (words
             List.tryFindIndex (fun (k,_v) -> k = key) pairs
             |> Option.map (fun idx ->
                 let k , v = pairs.[idx]
-                match Int32.TryParse(v) with
+                match Int32.TryParse v with
                 | true, n when n >= 0 && n <= maxKeyValue -> 
                     // return the parsed int and the list of words with the key and value removed
                     Some n, words[0..idx-1] @ words[idx+2..]
@@ -121,18 +121,18 @@ let addPadding
     if File.Exists outputPng then
         outputPng
     else
-        use src = Image.Load<Rgba32>(inputPng)
+        use src = Image.Load<Rgba32>inputPng
         use padded = new Image<Rgba32>(w + (2 * padX), h + (2 * padY), Color.White)
 
         padded.Mutate(fun ctx ->
             ctx.DrawImage(src, Point(padX, padY), 1.0f) |> ignore)
 
-        padded.SaveAsPng(outputPng)
+        padded.SaveAsPng outputPng
         outputPng
 let getHash256 (text: string) : string =
     use sha = SHA256.Create()
-    let bytes = Encoding.UTF8.GetBytes(text)
-    let hash = sha.ComputeHash(bytes)
+    let bytes = Encoding.UTF8.GetBytes text
+    let hash = sha.ComputeHash bytes
     hash
     |> Array.map (fun b -> b.ToString("x2"))
     |> String.concat ""
@@ -144,7 +144,7 @@ let private isExternalOrAbsoluteReference (path: string) =
     path.StartsWith("#", StringComparison.Ordinal)
     || path.StartsWith("/", StringComparison.Ordinal)
     || path.StartsWith("\\", StringComparison.Ordinal)
-    || Path.IsPathRooted(path)
+    || Path.IsPathRooted path
     || Uri.TryCreate(path, UriKind.Absolute) |> fst
 
 let private splitMarkdownTarget (target: string) =
@@ -164,7 +164,7 @@ let private splitMarkdownTarget (target: string) =
 
         if whitespaceIndex >= 0 then
             let path = trimmed.Substring(0, whitespaceIndex)
-            let suffix = trimmed.Substring(whitespaceIndex)
+            let suffix = trimmed.Substring whitespaceIndex
             path, suffix, false
         else
             trimmed, "", false
@@ -195,7 +195,7 @@ let private rewriteImageReferences (assetDir: string) (line: string) =
             $"![{altText}]({rewrittenTarget})"))
 
 let getImageReferenceTargets (line: string) =
-    imageReferencePattern.Matches(line)
+    imageReferencePattern.Matches line
     |> Seq.cast<Match>
     |> Seq.map (fun m -> m.Groups["target"].Value)
     |> Seq.toList
@@ -249,7 +249,7 @@ let addAttributes (openingLine: string) (mermaidText: string) : int option * str
         match Map.tryFind attrName attrs with
         | None -> None
         | Some v ->
-            match Int32.TryParse(v) with
+            match Int32.TryParse v with
             | true, n when n > 0 -> Some n
             | _ -> failwithf "Invalid mermaid {attrName} '%s' in: %s" v openingLine
 
@@ -329,7 +329,7 @@ let processMermaidBlocks (metaL: ParseOutput list) : ParseOutput list =
         match remaining with
         | [] -> List.rev acc
         | MermaidBlock(openingLine, _, _) :: rest ->
-            /// is the line a mermaid content line (true) or the closing ``` (false)?
+            /// is the line a mermaid content line true or the closing ``` false?
             /// Note that headers here are errors - they are not valid Mermaid.
             let isMMDLine l = 
                 match l with

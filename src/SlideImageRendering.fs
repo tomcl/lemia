@@ -12,7 +12,7 @@ module PictureProcessing =
 
     let dimensionsOfImage (path: string) =
         try
-            use img = Image.Load(path)
+            use img = Image.Load path
             img.Mutate(fun ctx -> ctx.AutoOrient() |> ignore)
             img.Width, img.Height
         with
@@ -54,7 +54,7 @@ let makeLeftPanelSlidePng
     let slideWidth = int (Math.Round(float slideHeight * 16.0 / 9.0))   // 2844
     let panelWidth = int (Math.Round(float slideWidth * float leftTreePanelPct / 100.0))
 
-    use src = Image.Load<Rgba32>(inputPath)
+    use src = Image.Load<Rgba32>inputPath
     use canvas = new Image<Rgba32>(slideWidth, slideHeight, Color.Transparent)
 
     // Stretch source image to exactly fill the left panel.
@@ -73,4 +73,4 @@ let makeLeftPanelSlidePng
     if not (String.IsNullOrWhiteSpace outDir) then
         Directory.CreateDirectory outDir |> ignore
 
-    canvas.SaveAsPng(outputPath)
+    canvas.SaveAsPng outputPath

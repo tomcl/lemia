@@ -35,7 +35,7 @@ type BuildPaths =
 
 let createTempDir () =
     let p = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName())
-    Directory.CreateDirectory(p) |> ignore
+    Directory.CreateDirectory p |> ignore
     p
 
 let paths =
@@ -114,7 +114,7 @@ let projectSourceFiles =
 // -----------------------------------------------------------------------------
 
 let ensureDir (p: string) =
-    Directory.CreateDirectory(p) |> ignore
+    Directory.CreateDirectory p |> ignore
 
 let checkBinariesExist (toolPaths: TransformSlides.ToolPaths) =
     if not <| File.Exists toolPaths.MmdcCmd then

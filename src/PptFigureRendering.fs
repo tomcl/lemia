@@ -63,7 +63,7 @@ let private exportSlidesToPng (options: RenderOptions) (paths: FigureRenderPaths
     Directory.CreateDirectory(paths.WorkDir) |> ignore
 
     let pptType = getPowerPointType ()
-    let app = Activator.CreateInstance(pptType)
+    let app = Activator.CreateInstance pptType
 
     try
         setProperty app "Visible" (box -1)
@@ -98,7 +98,7 @@ let private tryFindForegroundBounds (options: RenderOptions) (image: Image<Rgba3
 
     image.ProcessPixelRows(fun accessor ->
         for y in 0 .. image.Height - 1 do
-            let row = accessor.GetRowSpan(y)
+            let row = accessor.GetRowSpan y
             for x in 0 .. image.Width - 1 do
                 if not (isBackgroundPixel options.WhiteThreshold row[x]) then
                     if x < minX then minX <- x
@@ -117,29 +117,29 @@ let private tryFindForegroundBounds (options: RenderOptions) (image: Image<Rgba3
         Some(Rectangle(x, y, right - x + 1, bottom - y + 1))
 
 let private trimWhiteMarginsInPlace (options: RenderOptions) (imagePath: string) =
-    use image = Image.Load<Rgba32>(imagePath)
+    use image = Image.Load<Rgba32>imagePath
 
     match tryFindForegroundBounds options image with
     | Some bounds when bounds.Width < image.Width || bounds.Height < image.Height ->
-        image.Mutate(fun ctx -> ctx.Crop(bounds) |> ignore)
-        image.SaveAsPng(imagePath)
+        image.Mutate(fun ctx -> ctx.Crop bounds |> ignore)
+        image.SaveAsPng imagePath
     | _ ->
         ()
 
 let cropWhiteMarginsToPng (options: RenderOptions) (inputPath: string) (outputPath: string) =
-    use image = Image.Load<Rgba32>(inputPath)
+    use image = Image.Load<Rgba32>inputPath
 
     match tryFindForegroundBounds options image with
     | Some bounds when bounds.Width < image.Width || bounds.Height < image.Height ->
-        image.Mutate(fun ctx -> ctx.Crop(bounds) |> ignore)
+        image.Mutate(fun ctx -> ctx.Crop bounds |> ignore)
     | _ ->
         ()
 
     let outDir = Path.GetDirectoryName outputPath
     if not (String.IsNullOrWhiteSpace outDir) then
-        Directory.CreateDirectory(outDir) |> ignore
+        Directory.CreateDirectory outDir |> ignore
 
-    image.SaveAsPng(outputPath)
+    image.SaveAsPng outputPath
 
 let private finalSlidePath (paths: FigureRenderPaths) (slideNumber: int) =
     let slideNumberText = slideNumber.ToString("000")
@@ -152,4 +152,4 @@ let exportTrimmedSlides (options: RenderOptions) (paths: FigureRenderPaths) =
     |> Array.iter (fun (slideNumber, workPath) ->
         let outPath = finalSlidePath paths slideNumber
         cropWhiteMarginsToPng options workPath outPath
-        if File.Exists workPath then File.Delete(workPath))
+        if File.Exists workPath then File.Delete workPath)

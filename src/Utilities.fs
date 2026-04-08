@@ -25,7 +25,7 @@ let splitBeforeBy (isDelimiter: 'a -> bool) (input: 'a list) : 'a list list  =
 /// Ensures that a directory exists when the supplied path is non-empty.
 let ensureDir (dir: string) =
     if not (String.IsNullOrWhiteSpace dir) then
-        Directory.CreateDirectory(dir) |> ignore
+        Directory.CreateDirectory dir |> ignore
 
 /// Returns `true` when the strings are equal, ignoring case.
 let equalsIgnoreCase (left: string) (right: string) =
@@ -70,7 +70,7 @@ let collapseParentSegmentsForDisplay (path: string) =
             | ".." when collapsed.Count > 0 && collapsed.[collapsed.Count - 1] <> ".." ->
                 collapsed.RemoveAt(collapsed.Count - 1)
             | _ ->
-                collapsed.Add(segment)
+                collapsed.Add segment
 
         let collapsedPath = String.Join(string Path.DirectorySeparatorChar, collapsed)
 
@@ -83,7 +83,7 @@ let collapseParentSegmentsForDisplay (path: string) =
 
 let getRelativeDerivedDirectoryPath (relativeFilePath: string) =
     let relativeDir = Path.GetDirectoryName relativeFilePath
-    let derivedDirName = Path.GetFileNameWithoutExtension(relativeFilePath) |> getDerivedDirectoryName
+    let derivedDirName = Path.GetFileNameWithoutExtension relativeFilePath |> getDerivedDirectoryName
 
     if String.IsNullOrWhiteSpace relativeDir then
         derivedDirName
@@ -94,13 +94,13 @@ let getRelativeDerivedDirectoryPath (relativeFilePath: string) =
 let cleanDir (p: string) =
     if Directory.Exists p then
         Directory.Delete(p, true)
-    Directory.CreateDirectory(p) |> ignore
+    Directory.CreateDirectory p |> ignore
 
 /// delets all files in given directory, but leaves subdirectories intact
 /// If directory doe snot exist, create it.
 let deleteFilesOnly dir =
     ensureDir dir
-    Directory.GetFiles(dir)
+    Directory.GetFiles dir
     |> Array.iter File.Delete
 
 /// Returns all files under a directory recursively, or an empty array when the directory does not exist.
@@ -134,7 +134,7 @@ let writeStampFile (stampPath: string) =
 
 /// Writes text using UTF-8 encoding without a byte-order mark.
 let writeUtf8NoBom (path: string) (text: string) =
-    let enc = UTF8Encoding(false)
+    let enc = UTF8Encoding false
     File.WriteAllText(path, text, enc)
 
 /// Runs a command, writes captured output to the console, and fails if the command exits with a non-zero code.

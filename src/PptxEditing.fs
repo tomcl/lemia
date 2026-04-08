@@ -159,9 +159,9 @@ let private tryGetOrCreateShapeTransform (shape: XElement) =
                 let xfrm = XElement(xname aNs "xfrm")
                 let off = XElement(xname aNs "off")
                 let ext = XElement(xname aNs "ext")
-                xfrm.Add(off)
-                xfrm.Add(ext)
-                spPr.AddFirst(xfrm)
+                xfrm.Add off
+                xfrm.Add ext
+                spPr.AddFirst xfrm
                 Some(off, ext)
         | _ -> None
 
@@ -302,12 +302,12 @@ let private getMediaDir (rootDir: string) =
     Path.Combine(rootDir, "ppt", "media")
 
 let private nextImageFileName (mediaDir: string) (ext: string) =
-    Directory.CreateDirectory(mediaDir) |> ignore
+    Directory.CreateDirectory mediaDir |> ignore
 
     let existingNums =
         Directory.GetFiles(mediaDir, "image*.*", SearchOption.TopDirectoryOnly)
         |> Array.choose (fun p ->
-            let name = Path.GetFileNameWithoutExtension(p)
+            let name = Path.GetFileNameWithoutExtension p
             if startsWithIgnoreCase "image" name then
                 let suffix = name.Substring("image".Length)
                 match Int32.TryParse suffix with
@@ -608,7 +608,7 @@ let private updateSlideInPlace (pptxPath: string) (slideNumber: int) (update: st
     let workDir =
         Path.Combine(
             Path.GetDirectoryName fullPptxPath,
-            ".pptx_edit_" + Path.GetFileNameWithoutExtension(fullPptxPath) + "_" + Guid.NewGuid().ToString("N")
+            ".pptx_edit_" + Path.GetFileNameWithoutExtension fullPptxPath + "_" + Guid.NewGuid().ToString("N")
         )
 
     let tempPptx = fullPptxPath + ".tmp"

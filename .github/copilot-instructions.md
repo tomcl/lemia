@@ -10,6 +10,7 @@
 - Avoid fully qualified names for `Utilities` helpers, but prefer fully qualified names for other cross-module references unless readability clearly favors a local open.
 - Always `open BuildTypes`; values and types from `BuildTypes` should not be fully qualified.
 - Use the repo `Utilities` helpers for case-insensitive prefix/suffix checks; note their F#-style argument order is reversed relative to instance `StartsWith`/`EndsWith` methods.
+- For readability passes, prefer shorter local names and add XML comments when shortened top-level function or parameter names would otherwise be unclear.
 
 ## Markdown Guidelines
 - Prefer generated markdown to use explicit absolute image paths instead of relying on Pandoc resource-path lookup for asset resolution.
