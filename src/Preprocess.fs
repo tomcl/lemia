@@ -318,7 +318,8 @@ let processSlideContent (content: ParseOutput list) : ParseOutput list =
     |> splitBeforeBy _.IsHeader
     |> List.map (function
         | [] -> [] // should not happen, as splitBeforeBy should not produce empty lists
-        | MDSection h :: rest -> [ MDSection h ] // delete any content below section headers.
+        | MDSection h :: rest -> 
+            MDSection h :: List.filter (function |MetaData _ -> true | _ -> false) rest // delete content below section headers except metadata.
         | (MDHeader h :: slideBody) as slide  ->
             slideBody
             |> splitBeforeBy (function  | MDRule -> true | _ -> false)
@@ -451,7 +452,7 @@ let parseMarkdown (src: string) : ParseOutput list =
 let private slideMetadataFromParsed (parsed: ParseOutput list) : (int * SlideMetadata) list =
     let folder (currentSlide, acc) item =
         match item with
-        | MDHeader _ ->
+        | MDHeader _ | MDSection _ ->
             let nextSlide = currentSlide + 1
             nextSlide, acc
         | MetaData md when currentSlide = 0 ->

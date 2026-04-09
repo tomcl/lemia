@@ -1,147 +1,80 @@
 ---
-title: "DECA Spring — Lecture 1"
-subtitle: "What is an Instruction?"
-author: "Thomas Clarke"
+title: DECA Part 2
+subtitle: Computer Architecture
+author: Thomas Clarke
 ---
 
-# Part 1a — What is an Instruction Made Of?
+## What is computer architecture?
 
-## Where we are going
+- Practical answer: Examine in detail an Issie CPU 
+- Theoretical answer: a model of what CPU hardware does
+- For now: "digital hardware that executes instructions"
+
+
+  ---
+
+
+  <!-- colwidth=35  -->
+
+![](figs_/slide_001.png)
+
+## Hardware that executes instructions
+
+<!-- Tree -->
+- *Executes* - we will return to this
+- Key question for now:
+  - **what is an instruction?**
+
+
+## Lecture 1 - Part a. Instructions are made of bits
 
 <!-- Tree -->
 
-This term we answer one question, repeatedly, at increasing depth:
-
-**What is an instruction?**
-
-- Today: what an instruction is made of
-- Next: what an instruction does
-- Later: how instructions are fetched and sequenced
-
-## Hardware executes instructions
-
-<!-- Tree -->
-
-A provisional answer to: *what is computer architecture?*
-
-> Hardware that executes instructions.
-
-We will return to this and sharpen it.
-
-For now — what is an instruction made of?
-
-## Concept 1 — Bits have no inherent meaning
-
-What does this bit pattern mean?
+Here is an example of an instruction:
 
 ```
 1011001000110101
 ```
 
+What does this bit pattern mean?
+
 . . .
 
-Nothing — until we decide how to interpret it.
+Nothing — until we define how to interpret it.
 
 **Bits require interpretation to have meaning.**
 
 ## The same bits, different meanings
 
-<!-- Tree -->
 
 The same 16 bits could be:
 
 - A number
 - Two 8-bit characters
-- An instruction
-- A memory address
+- **An instruction**
+- A memory address (looking forward)
 
 The bits do not change. The interpretation does.
 
-## Concept 2 — Meaning depends on structure
+## Meaning depends on structure
 
 How can the same bits mean different things?
 
-Split the same 16 bits differently:
+Split 16 bits differently: each group can have its own meaning:
 
 ```
 10110  010  00  110101
 10  1100  1000  110101
+10110010 00110101
 ```
 
-**Structure defines meaning.**
+Structure = how we split bits into fields.
 
-## Concept 3 — Instruction format
+**Structure determines meaning.**
 
-CPUs impose a fixed structure on instruction bits:
+## Example
 
-```mermaid
-flowchart LR
-    I["16-bit instruction"] --> OP["opcode"]
-    I --> RD["rd"]
-    I --> RS["rs"]
-    I --> RT["rt"]
-```
-
-Each field has a fixed position and width.
-
-**An instruction is a structured bit pattern.**
-
-## Why fixed structure?
-
-<!-- Tree -->
-
-The hardware decodes the instruction in one cycle.
-
-Fixed field positions mean:
-
-- No searching
-- No ambiguity
-- Field bits connect directly to control logic
-
-The structure is a contract between instruction and hardware.
-
-## Concept 4 — Registers as state
-
-What do the fields refer to?
-
-- `rd`, `rs`, `rt` are not values — they are *names*
-- Names of registers: R0, R1, R2, ...
-- Registers hold the current state of the computation
-
-**Instructions operate on named stored values.**
-
-## The register file — abstract
-
-How does hardware store and select named registers?
-
-```mermaid
-flowchart LR
-    RS["rs (read addr A)"] --> RF["Register File"]
-    RT["rt (read addr B)"] --> RF
-    RD["rd (write addr)"] --> RF
-    WD["write data"] --> RF
-    WE["write enable"] --> RF
-    RF --> QA["data out A"]
-    RF --> QB["data out B"]
-```
-
-Two reads and one write per cycle.
-
-## The register file — in Issie
-
-<!-- Tree -->
-
-A 2-register file uses components you already know:
-
-- 2 × 16-bit registers
-- 1-bit address → 2:1 MUX for each read port
-- 1-bit address → 1:2 decoder for write enable
-
-**The instruction fields are the address and select lines.**
-
-*[Issie screenshot: annotated 2-register file]*
-
-## Concept 5 — Instructions encode operations
+Four groups *fields*:
 
 ```
 [ADD | 2 | 1 | 5]
@@ -149,25 +82,121 @@ A 2-register file uses components you already know:
 
 means: R2 := R1 + R5
 
-- `ADD` — operation to perform
+Each part of the meaning comes from a different group of bits
+
+## Instruction format
+
+CPUs impose a structure on instruction bits:
+
+- Each *field* has a fixed position and width.
+
+**An instruction is a structured bit pattern.**
+
+---
+
+```mermaid
+flowchart LR
+    I["16-bit instruction"] --> OP["opcode"]
+    I --> RC["rc"]
+    I --> RB["rb"]
+    I --> RA["ra"]
+```
+
+
+
+## Why fixed structure?
+
+
+
+The hardware decodes the instruction in one cycle.
+
+Fixed field positions mean:
+
+- Simpler decode logic
+- Field bits connect directly to control logic
+
+The structure defines how the instruction is interpreted by the hardware.
+
+## What do the fields mean?
+
+<!-- Tree -->
+
+- `ra`, `rb`, `rc` are not values — they are *names*
+   - e.g. 3 bits in field => $2^3=8$ different names
+- Names of registers: R0, R1, R2, ...
+- Registers hold the current state of the computation
+
+**Instructions operate on named stored values.**
+
+## The Register File
+
+How does hardware store and select named registers?
+
+The register file provides **indexed storage**
+
+This design allows two reads and one write per cycle.
+
+The register file stores multiple registers. Each cycle a selected 3 can be operated on.
+
+---
+
+```mermaid
+flowchart LR
+    RA["ra (read addr A)"] --> RF["Register File"]
+    RB["rb (read addr B)"] --> RF
+    RC["rc (write addr)"] --> RF
+    WD["write data (DIN)"] --> RF
+    WE["write enable (WEN)"] --> RF
+    RF --> QA["data out A "]
+    RF --> QB["data out B"]
+```
+
+
+
+## The register file — in Issie
+
+
+A 2-register file uses components you already know:
+
+- 2 × 16-bit registers
+- 1-bit address → 2:1 MUX for each **read port**
+- 1-bit address → 1:2 write decoder
+- $n$-bit address → $2^n$:1 MUX etc
+
+**The instruction fields are the address lines. They select registers**
+
+---
+
+![](figs_/slide_002.png)
+
+## Instructions encode operations
+
+```
+[ADD | 2 | 1 | 5]
+```
+
+means: R2 := R1 + R5
+
+- `ADD` — operation to perform: **opcode**
 - `2` — register to write
 - `1`, `5` — registers to read
 
-**An instruction encodes an operation and its operands.**
+**An instruction encodes:**
 
-## opcode and fields do different jobs
+- an operation: ADD
+- its operands: R2, R1, R5
 
-<!-- Tree -->
+## Opcode and operand fields do different jobs
 
 - **opcode** — selects *what* to compute
-- **rd** — selects *where* to write
-- **rs, rt** — select *what* to read
+- **rc** — selects *where* to write
+- **ra, rb** — select *what* to read
 
-Same hardware. Different instruction. Different behaviour.
+Same hardware. Fields determine specific behaviour.
 
-## Concept 6 — Assembler
+## Assembler
 
-<!-- Tree -->
+
 
 Writing binary is error-prone. We use a readable form:
 
@@ -183,7 +212,7 @@ is exactly equivalent to:
 
 **Assembler is the human-readable form of the instruction.**
 
-## Part 1a — summary
+## What is an instruction? Summary
 
 <!-- Tree -->
 
@@ -192,7 +221,7 @@ is exactly equivalent to:
 - Fields address the register file and select behaviour
 - The register file is indexed storage — fields are the addresses
 
----
+
 
 # Mid-slot break
 
@@ -211,7 +240,7 @@ Think first — then we will discuss.
 
 ---
 
-# Part 1b — What Does an Instruction Do?
+# Lecture 1 Part b — What Does an Instruction Do?
 
 ## Part 1b — where we are
 
@@ -235,18 +264,20 @@ ADD R3, R1, R2
 
 ## Concept 8 — Defining state
 
-<!-- Tree -->
+
 
 The *state* of the CPU is all register values:
 
-$$\text{state} = (R0,\; R1,\; R2,\; \ldots,\; Rn)$$
+$$\text{state} = (R0,\; R1,\; R2,\; \ldots,\; Rn-1)$$
 
 Before the instruction: one state.
 After: a new state.
 
-Most of the state is unchanged by any single instruction.
+We will extend this later to computer data memory etc.
 
 ## Concept 9 — Instruction as transformation
+
+<!-- Tree -->
 
 An instruction is a function on state:
 
@@ -260,9 +291,9 @@ $$\text{state}' = f_{\text{instruction}}(\text{state})$$
 
 ## Locality
 
-<!-- Tree -->
 
-Most instructions change only one register:
+
+Most instructions change **only one** register:
 
 ```
 ADD R3, R1, R2
@@ -272,11 +303,17 @@ ADD R3, R1, R2
 - R3: updated
 - everything else: untouched
 
-The transformation is *local*.
+The transformation is *local*. What does this remind you of?
 
 ## Concept 10 — Bits select behaviour
 
 How do instruction bits produce different behaviour?
+
+- opcode → ALU operation (e.g. 3 bits code 8 operations)
+- ra, rb → read addresses
+- rc → write address
+
+---
 
 ```mermaid
 flowchart LR
@@ -286,9 +323,7 @@ flowchart LR
     DEC --> RF2["write R3"]
 ```
 
-- opcode → ALU operation
-- rs, rt → read addresses
-- rd → write address
+
 
 ## Concept 11 — The datapath
 
@@ -306,7 +341,7 @@ Lecture 3 examines the datapath in detail.
 
 ## Concept 12 — A program is a sequence
 
-<!-- Tree -->
+
 
 One instruction transforms state once.
 
@@ -320,7 +355,7 @@ This is the pattern you are building in the transition lab.
 
 ## Concept 13 — The ISA
 
-<!-- Tree -->
+<!-- Tree treewidth = 25  -->
 
 We now have an abstract description of the machine:
 
@@ -336,7 +371,7 @@ We will return to this and sharpen it.
 
 ## Concept 14 — A CPU and FSMs
 
-<!-- Tree -->
+
 
 In Autumn: FSMs have hard-wired state transitions.
 
@@ -351,7 +386,7 @@ Mathematically a CPU is an FSM. Architecturally, who specifies the transitions �
 
 ## Concept 15 — Instruction memory
 
-<!-- Tree -->
+
 
 Instructions are stored in **instruction memory**.
 
@@ -359,9 +394,9 @@ The CPU fetches one instruction per cycle.
 
 EEP1 keeps instruction memory and data memory separate — the **Harvard architecture**.
 
-Lecture 4 covers how fetch works in detail.
+Lecture 4 covers how instruction memory fetch works in detail. 
 
-For now: instruction memory delivers one instruction per cycle.
+For now: **instruction memory delivers one instruction per cycle**.
 
 ## Part 1b — summary
 

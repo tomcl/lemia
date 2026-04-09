@@ -43,6 +43,22 @@ let private setProperty (target: obj) (name: string) (value: obj) =
 let private invokeMethod (target: obj) (name: string) (args: obj array) =
     target.GetType().InvokeMember(name, BindingFlags.InvokeMethod, null, target, args)
 
+let openPresentation (pptxPath: string) =
+    if not (File.Exists pptxPath) then
+        failwithf "Presentation not found: %s" pptxPath
+
+    let pptType = getPowerPointType ()
+    let app = Activator.CreateInstance pptType
+
+    setProperty app "Visible" (box -1)
+
+    let presentations = getProperty app "Presentations"
+    invokeMethod presentations "Open" [| box pptxPath; box false; box false; box true |]
+    |> ignore
+
+    GC.KeepAlive presentations
+    GC.KeepAlive app
+
 let private tryGetSlideNumber (path: string) =
     let name = Path.GetFileNameWithoutExtension path
     if startsWithIgnoreCase "Slide" name then

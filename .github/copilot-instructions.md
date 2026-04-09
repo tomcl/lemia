@@ -5,6 +5,7 @@
 - When multiple path values are needed, pass them as a single paths record argument and reference them inside function bodies via record fields rather than separate path parameters.
 - Defer path-structure cleanup until after dependency reduction and more real-world use; prioritize removing dependencies before improving tool discovery.
 - Use a trailing underscore for any derived subdirectory named after a file stem, reserving that suffix to avoid collisions with sibling source files; handle any source names that already end with '_' explicitly if needed.
+- For tree-slide shrinking in this repo, shrink every slide object except the tree background and objects lying wholly in the bottom strip of the slide, which represent footer, slide number, and datetime.
 
 ## Build Orchestration Guidelines
 - Prefer avoiding mutability in build orchestration; pass parsed args explicitly to the few targets that need them rather than capturing mutable build options.

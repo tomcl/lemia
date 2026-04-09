@@ -125,8 +125,10 @@ let checkBinariesExist (toolPaths: TransformSlides.ToolPaths) =
         printfn $"Pandoc not found at: {toolPaths.PandocExe}"
         failwithf "Please install Pandoc: https://pandoc.org/installing.html"
 
+let checkPowerPointExists () =
     if not <| PptFigureRendering.isPowerPointAvailable () then
-        failwith "PowerPoint COM automation is unavailable. Please install Microsoft PowerPoint."
+        printfn "Microsoft PowerPoint was not found."
+        failwith "Please install Microsoft PowerPoint."
 
 
 let setupDirs (paths: BuildPaths) =
@@ -150,6 +152,7 @@ let checkTemplateExists (paths: BuildPaths) =
 let setupAndCheck (paths: BuildPaths) (toolPaths: TransformSlides.ToolPaths) =
     setupDirs paths
     checkBinariesExist toolPaths
+    checkPowerPointExists ()
     checkTemplateExists paths
 
 let resolveTargetName (args: string[]) =
@@ -240,7 +243,15 @@ let configureTargets outputTempMd =
     )
 
     Target.create "BuildPresentations" (fun _ ->
-        TransformSlides.createPresentationFiles toolPaths presentationPaths projectSourceFiles outputTempMd
+        let rebuilt =
+            TransformSlides.createPresentationFiles toolPaths presentationPaths projectSourceFiles outputTempMd
+
+        match rebuilt with
+        | [| presentation |] ->
+            printfn "Opening rebuilt presentation in PowerPoint: %s" presentation
+            PptFigureRendering.openPresentation presentation
+        | _ ->
+            ()
     )
 
     Target.create "Rebuild" ignore

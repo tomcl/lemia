@@ -506,6 +506,7 @@ let generateImageAssets (paths: NamedImagePaths) (sharedDependencies: seq<string
 /// - `sharedDependencies` invalidate presentation outputs when newer.
 /// Output:
 /// - for each stale markdown file, writes a preprocessed temp markdown file and a corresponding `.pptx` in `paths.OutDir`.
+/// - returns the rebuilt presentation paths.
 let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (sharedDependencies: seq<string>) (outputTempMd: bool)=
     validateAssetCollisions paths.LecturesDir
     let slideImagePaths: PptxEditing.SlideImagePaths =
@@ -516,9 +517,9 @@ let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (s
     printfn $"Found {pictureFiles.Length} portrait images for slide backgrounds in {paths.PictureDir}." 
     let mdFiles = Directory.GetFiles(paths.LecturesDir, "*.md", SearchOption.AllDirectories)
 
-    let _ =
-        (SlideImageState.empty, mdFiles)
-        ||> Array.fold (fun state md ->
+    let _, rebuilt =
+        ((SlideImageState.empty, []), mdFiles)
+        ||> Array.fold (fun (state, rebuilt) md ->
         let relMd = relToLectures paths.LecturesDir md
         let relDir = Path.GetDirectoryName relMd
         let name = Path.GetFileNameWithoutExtension md
@@ -583,12 +584,13 @@ let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (s
                 PptxEditing.addSlideImagesInPlace slideImagePaths pictureFiles outPptx parseOutput state
             PptxEditing.zipPptx outPptx state.UnzipDirOpt |> ignore
             PptxEditing.validatePptx outPptx
-            { state with UnzipDirOpt = None }
+            { state with UnzipDirOpt = None }, outPptx :: rebuilt
         else
             printfn "Presentation up-to-date: %s" relMd
 
             let slideMetadata = Preprocess.getSlideMetadata md
-            PptxEditing.advanceSlideImageState state slideMetadata)
+            PptxEditing.advanceSlideImageState state slideMetadata, rebuilt)
 
 
     printfn "presentation build complete."
+    rebuilt |> List.rev |> List.toArray

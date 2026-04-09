@@ -152,6 +152,12 @@ let private isProbablyBackgroundPicture (slideWidthEmu: int64) (slideHeightEmu: 
     bounds.Cx >= (slideWidthEmu * 9L / 10L) &&
     bounds.Cy >= (slideHeightEmu * 9L / 10L)
 
+let private bottomStripPct = 12L
+
+let private isWhollyInBottomStrip (slideHeightEmu: int64) (bounds: ShapeBounds) =
+    let stripTop = slideHeightEmu * (100L - bottomStripPct) / 100L
+    bounds.Y >= stripTop && bounds.Y + bounds.Cy <= slideHeightEmu
+
 let private tryCreateShapeTransform (shape: XElement) (x: int64) (y: int64) (cx: int64) (cy: int64) =
     match shape.Name.LocalName with
     | "sp"
@@ -177,7 +183,50 @@ let private tryCreateShapeTransform (shape: XElement) (x: int64) (y: int64) (cx:
     | _ -> None
 
 let private placeholderInfosMatch wanted candidate =
-    wanted.Type = candidate.Type && wanted.Index = candidate.Index
+    let scorePart exactScore fallbackScore wantedValue candidateValue =
+        match wantedValue, candidateValue with
+        | Some wantedText, Some candidateText when wantedText = candidateText -> Some exactScore
+        | Some _, Some _ -> None
+        | None, None -> Some 0
+        | _ -> Some fallbackScore
+
+    match scorePart 4 1 wanted.Type candidate.Type, scorePart 2 1 wanted.Index candidate.Index with
+    | Some typeScore, Some indexScore when typeScore + indexScore > 0 -> Some(typeScore + indexScore)
+    | _ -> None
+
+let private tryGetOrCreateShapeProperties (shape: XElement) =
+    match shape.Name.LocalName with
+    | "sp" ->
+        let spPr = shape.Element(xname pNs "spPr")
+
+        if isNull spPr then
+            let created = XElement(xname pNs "spPr")
+            let nvSpPr = shape.Element(xname pNs "nvSpPr")
+
+            if isNull nvSpPr then
+                shape.AddFirst created
+            else
+                nvSpPr.AddAfterSelf created
+
+            Some created
+        else
+            Some spPr
+    | "pic" ->
+        let spPr = shape.Element(xname pNs "spPr")
+
+        if isNull spPr then
+            let created = XElement(xname pNs "spPr")
+            let nvPicPr = shape.Element(xname pNs "nvPicPr")
+
+            if isNull nvPicPr then
+                shape.AddFirst created
+            else
+                nvPicPr.AddAfterSelf created
+
+            Some created
+        else
+            Some spPr
+    | _ -> None
 
 let private getPartRelsPath (partPath: string) =
     let partDir = Path.GetDirectoryName partPath
@@ -214,16 +263,20 @@ let private getPlaceholderTransformSources (slidePath: string) : XDocument list 
 
 let private tryFindInheritedTransform (sourceDocs: XDocument list) placeholderInfo =
     sourceDocs
-    |> List.tryPick (fun doc ->
+    |> List.collect (fun doc ->
         doc.Descendants()
-        |> Seq.tryPick (fun el ->
+        |> Seq.choose (fun el ->
             match tryGetPlaceholderInfo el with
-            | Some info when placeholderInfosMatch placeholderInfo info ->
-                match tryGetTransform el with
-                | Some _ -> Some el
-                | None -> None
-            | _ -> None)
-        |> Option.bind tryGetTransform)
+            | Some info ->
+                match placeholderInfosMatch placeholderInfo info, tryGetTransform el with
+                | Some score, Some transform -> Some(score, transform)
+                | _ -> None
+            | None ->
+                None)
+        |> Seq.toList)
+    |> List.sortByDescending fst
+    |> List.tryHead
+    |> Option.map snd
 
 let private ensurePlaceholderTransformFromInheritance (sourceDocs: XDocument list) shape =
     match tryGetPlaceholderInfo shape, tryGetTransform shape with
@@ -258,27 +311,33 @@ let private tryGetMainShapeBounds (slideWidthEmu: int64) (slideHeightEmu: int64)
     | _ ->
         None
 
-let private adjustPlaceholderIntoRightRegion (leftTreePanelPct: int) (slideWidthEmu: int64) (shape: XElement) =
-    if not (shouldAdjustPlaceholder (tryGetPlaceholderInfo shape)) then
+let private tryGetBoundsForLeftTreeAdjustment
+    (slideWidthEmu: int64)
+    (slideHeightEmu: int64)
+    (inheritedTransformSources: XDocument list)
+    (shape: XElement) =
+
+    ensurePlaceholderTransformFromInheritance inheritedTransformSources shape |> ignore
+
+    match tryGetShapeBounds shape with
+    | Some bounds when isProbablyBackgroundPicture slideWidthEmu slideHeightEmu bounds -> None
+    | Some bounds when isWhollyInBottomStrip slideHeightEmu bounds -> None
+    | Some bounds -> Some bounds
+    | None -> None
+
+let private adjustShapeIntoRightRegion
+    (targetLeft: int64)
+    (slideWidth: int64)
+    (targetWidth: int64)
+    (bounds: ShapeBounds) =
+
+    let newLeft = targetLeft + (bounds.X * targetWidth / slideWidth)
+    let newWidth = max 1L (bounds.Cx * targetWidth / slideWidth)
+
+    if newLeft = bounds.X && newWidth = bounds.Cx then
         false
     else
-        match tryGetTransform shape with
-        | None -> false
-        | Some(off, ext) ->
-            match tryGetInt64Attr "x" off, tryGetInt64Attr "cx" ext with
-            | Some x, Some cx ->
-                let reservedLeftWidth = slideWidthEmu * int64 leftTreePanelPct / 100L
-                let remainingWidth = slideWidthEmu - reservedLeftWidth
-                let newLeft = reservedLeftWidth + (x * remainingWidth / slideWidthEmu)
-                let newWidth = max 1L (cx * remainingWidth / slideWidthEmu)
-
-                if newLeft = x && newWidth = cx then
-                    false
-                else
-                    off.SetAttributeValue(XName.Get "x", newLeft)
-                    ext.SetAttributeValue(XName.Get "cx", newWidth)
-                    true
-            | _ -> false
+        setShapeHorizontalBounds bounds.Shape newLeft newWidth
 
 let private getImageContentType (ext: string) =
     match ext.Trim().ToLowerInvariant() with
@@ -530,21 +589,32 @@ let private insertPictureIntoSlide (slidePath: string) (relationshipId: string) 
 
 let private adjustSlidePlaceholdersForLeftTree (leftTreePanelPct: int) (rootDir: string) (slidePath: string) =
     let slideDoc = XDocument.Load slidePath
-    let slideWidthEmu, _ = getSlideSizeEmu rootDir
+    let slideWidthEmu, slideHeightEmu = getSlideSizeEmu rootDir
     let inheritedTransformSources = getPlaceholderTransformSources slidePath
-    let slideShapes =
+    let reservedLeftWidth = slideWidthEmu * int64 leftTreePanelPct / 100L
+    let targetWidth = slideWidthEmu - reservedLeftWidth
+
+    let candidates =
         slideDoc.Descendants(xname pNs "spTree")
-        |> Seq.collect (fun spTree -> spTree.Elements())
+        |> Seq.collect (fun spTree -> spTree.Descendants())
+        |> Seq.filter (fun el ->
+            match el.Name.LocalName with
+            | "sp"
+            | "pic"
+            | "graphicFrame" -> true
+            | _ -> false)
+        |> Seq.choose (tryGetBoundsForLeftTreeAdjustment slideWidthEmu slideHeightEmu inheritedTransformSources)
         |> Seq.toList
 
     let changedCount =
-        slideShapes
-        |> Seq.filter (fun el -> shouldAdjustPlaceholder (tryGetPlaceholderInfo el))
-        |> Seq.sumBy (fun el ->
-            let inherited = ensurePlaceholderTransformFromInheritance inheritedTransformSources el
-            if adjustPlaceholderIntoRightRegion leftTreePanelPct slideWidthEmu el then 1
-            elif inherited then 0
-            else 0)
+        match candidates with
+        | [] ->
+            0
+        | _ ->
+            candidates
+            |> Seq.sumBy (fun bounds ->
+                if adjustShapeIntoRightRegion reservedLeftWidth slideWidthEmu targetWidth bounds then 1
+                else 0)
 
     if changedCount > 0 then
         slideDoc.Save slidePath
@@ -561,7 +631,13 @@ let private adjustMainPlaceholdersInSlide (leftPlaceholderWidthPct: int) (rootDi
 
     let candidates =
         slideDoc.Descendants(xname pNs "spTree")
-        |> Seq.collect (fun spTree -> spTree.Elements())
+        |> Seq.collect (fun spTree -> spTree.Descendants())
+        |> Seq.filter (fun el ->
+            match el.Name.LocalName with
+            | "sp"
+            | "pic"
+            | "graphicFrame" -> true
+            | _ -> false)
         |> Seq.choose (tryGetMainShapeBounds slideWidthEmu slideHeightEmu inheritedTransformSources)
         |> Seq.sortBy (fun bounds -> bounds.X)
         |> Seq.toList

@@ -1,18 +1,33 @@
 ---
-title: DECA Lecture 1
-subtitle: What is an instruction?
+title: DECA Part 2
+subtitle: Computer Architecture
 author: Thomas Clarke
 ---
 
-# Lecture 1a — What is an Instruction Made Of?
-<!-- Tree -->
+## This term: examine in detail the EEP1 CPU
+
+- What is EEP1?
+  - Digital hardware implemented in Issie
+  - EEP1 is A fully functional Computer Architecture
+
+
+---
+
+<!-- colwidth=35  -->
+
+![][EEP1-tree.png]
 
 ## What is computer architecture?
 
 - Provisional answer:
-  - hardware that executes instructions
-- Key question for this term:
+  - digital hardware that executes *instructions*
+- Key question for this lecture:
   - **what is an instruction?**
+
+# Lecture 1: What is an Instruction?
+<!-- Tree -->
+
+
 
 ## Bits have no inherent meaning
 
