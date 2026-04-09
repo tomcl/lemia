@@ -151,6 +151,26 @@ flowchart LR
     RF --> QB["data out B"]
 ```
 
+## Register File as indexed storage
+
+### READ Port function
+
+| AD2 | DOUT2 |
+|-----|-------|
+| k   | Rk    |
+
+- k = 0, 1, ..., n-1.
+- k indexes n registers: R0, ..., Rn-1
+
+---
+
+### WRITE Port function
+
+| WEN1 | AD1 | DIN1 | Effect    |
+|------|-----|------|-----------|
+| 0    | —   | —    | No change |
+| 1    | k   | d    | Rk ← d   |
+
 
 
 ## The register file — in Issie
@@ -250,7 +270,7 @@ We know what an instruction is made of.
 
 Now: what does executing an instruction *do*?
 
-## Concept 7 — Instructions change state
+## Instructions change state
 
 An instruction has an effect:
 
@@ -262,7 +282,7 @@ ADD R3, R1, R2
 
 **Instructions modify register values.**
 
-## Concept 8 — Defining state
+## Defining state
 
 
 
@@ -275,7 +295,7 @@ After: a new state.
 
 We will extend this later to computer data memory etc.
 
-## Concept 9 — Instruction as transformation
+## Instruction as transformation
 
 <!-- Tree -->
 
@@ -305,11 +325,11 @@ ADD R3, R1, R2
 
 The transformation is *local*. What does this remind you of?
 
-## Concept 10 — Bits select behaviour
+## Bits select behaviour
 
 How do instruction bits produce different behaviour?
 
-- opcode → ALU operation (e.g. 3 bits code 8 operations)
+- opcode → ALU operation `ADD` (e.g. 3 bits code 8 operations)
 - ra, rb → read addresses
 - rc → write address
 
@@ -325,7 +345,7 @@ flowchart LR
 
 
 
-## Concept 11 — The datapath
+## The Datapath
 
 <!-- Tree -->
 
@@ -339,7 +359,7 @@ $$f_{\text{instruction}}(\text{state}) = \text{state}'$$
 
 Lecture 3 examines the datapath in detail.
 
-## Concept 12 — A program is a sequence
+## A program is a sequence
 
 
 
@@ -353,7 +373,7 @@ The output of each instruction is the input to the next.
 
 This is the pattern you are building in the transition lab.
 
-## Concept 13 — The ISA
+## The Instruction Set Architecture (ISA)
 
 <!-- Tree treewidth = 25  -->
 
@@ -369,7 +389,7 @@ The ISA is a *contract* between programmer and hardware.
 
 We will return to this and sharpen it.
 
-## Concept 14 — A CPU and FSMs
+## A CPU and FSMs
 
 
 
@@ -384,7 +404,7 @@ The programmer specifies the transitions. The hardware executes them.
 
 Mathematically a CPU is an FSM. Architecturally, who specifies the transitions — and when — is completely different.
 
-## Concept 15 — Instruction memory
+## Instruction memory
 
 
 
@@ -398,7 +418,7 @@ Lecture 4 covers how instruction memory fetch works in detail.
 
 For now: **instruction memory delivers one instruction per cycle**.
 
-## Part 1b — summary
+## Lecture 1 Part 1b — summary
 
 <!-- Tree -->
 

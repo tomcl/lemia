@@ -154,6 +154,10 @@ let private isProbablyBackgroundPicture (slideWidthEmu: int64) (slideHeightEmu: 
 
 let private bottomStripPct = 12L
 
+/// Extra gap between the tree image panel and the content region,
+/// expressed as a percentage of the full slide width.
+let private treeGapPct = 2L
+
 let private isWhollyInBottomStrip (slideHeightEmu: int64) (bounds: ShapeBounds) =
     let stripTop = slideHeightEmu * (100L - bottomStripPct) / 100L
     bounds.Y >= stripTop && bounds.Y + bounds.Cy <= slideHeightEmu
@@ -591,7 +595,9 @@ let private adjustSlidePlaceholdersForLeftTree (leftTreePanelPct: int) (rootDir:
     let slideDoc = XDocument.Load slidePath
     let slideWidthEmu, slideHeightEmu = getSlideSizeEmu rootDir
     let inheritedTransformSources = getPlaceholderTransformSources slidePath
-    let reservedLeftWidth = slideWidthEmu * int64 leftTreePanelPct / 100L
+    let treeWidth = slideWidthEmu * int64 leftTreePanelPct / 100L
+    let gap = slideWidthEmu * treeGapPct / 100L
+    let reservedLeftWidth = treeWidth + gap
     let targetWidth = slideWidthEmu - reservedLeftWidth
 
     let candidates =

@@ -7,7 +7,8 @@ open Fake.IO.Globbing.Operators
 open Utilities
 
 
-/// make FAKE targets work in a standalone script without needing to be run via `fake run`
+
+/// make FAKE targets work in a standalone script without needing to be run via `fake run`.
 let initializeContext (args: string[]) =
     let execContext =
         Context.FakeExecutionContext.Create false "build.fs" (args |> Array.toList)
