@@ -17,6 +17,29 @@ type MermaidAssetPaths =
 
 let private imageReferencePattern = Regex("!\[(?<alt>[^\]]*)\]\((?<target>[^)]+)\)", RegexOptions.Compiled)
 
+let metaDataSyntax =
+    """Slide metadata syntax goes inside an HTML comment placed on a slide, for example:
+<!-- tree treeindex=3 treewidth=33 -->
+
+Supported metadata:
+- `tree` enables a left tree/image panel on the slide.
+- `treeindex=<n>` selects which source tree image index to use for that slide.
+- `treewidth=<n>` sets the tree panel width percentage.
+- `colwidth=<n>` adjusts the main two-column slide split so the left column gets `<n>` percent.
+- `startindex=<n>` resets the running tree image index from this slide onward.
+- `table<tableIndex>col<colIndex>=<n>` sets one table column width percentage, for example `table1col2=30`.
+
+Examples:
+- `<!-- tree -->`
+- `<!-- tree treewidth=40 -->`
+- `<!-- tree treeindex=2 treewidth=35 startindex=2 -->`
+- `<!-- colwidth=45 -->`
+- `<!-- table1col1=20 table1col2=50 table1col3=30 -->`
+- `<!-- table2col1=25 table2col2=75 -->`"""
+
+let private failMetadata fmt =
+    Printf.ksprintf (fun msg -> failwithf "%s%s%s" msg Environment.NewLine metaDataSyntax) fmt
+
 let normaliseNewlines (s: string) =
     s.Replace("\r\n", "\n").Replace("\r", "\n")
 
@@ -39,6 +62,42 @@ let (|MatchesNot|_|) (ch: char) (s: string) =
     elif s[0] <> ch then Some s[1..] 
     else None
 
+let private tryParseTableColKey (word: string) =
+    let m = Regex.Match(word, "^table(?<table>\d+)col(?<col>\d+)$")
+
+    if not m.Success then
+        None
+    else
+        let tableText = m.Groups["table"].Value
+        let colText = m.Groups["col"].Value
+
+        match Int32.TryParse tableText, Int32.TryParse colText with
+        | (true, tableIndex), (true, colIndex) when tableIndex > 0 && colIndex > 0 ->
+            Some(tableIndex, colIndex)
+        | _ ->
+            failMetadata "Invalid table/column selector '%s'. Table and column indexes must be positive integers." word
+
+let (|MatchTableCol|_|) (words: string list) : (TableCol * string list) option =
+    let pairs = List.pairwise words
+
+    pairs
+    |> List.tryFindIndex (fun (k, _) -> tryParseTableColKey k |> Option.isSome)
+    |> Option.map (fun idx ->
+        let key, valueText = pairs.[idx]
+        let tableIndex, colIndex =
+            tryParseTableColKey key
+            |> Option.defaultWith (fun () -> failMetadata "Invalid table column metadata key '%s'" key)
+
+        match Int32.TryParse valueText with
+        | true, colAdjust when colAdjust >= 0 && colAdjust <= 100 ->
+            { TableIndex = tableIndex
+              ColIndex = colIndex
+              ColAdjust = colAdjust }, words[0..idx - 1] @ words[idx + 2..]
+        | true, _ ->
+            failMetadata "Value for metadata key '%s' must be between 0 and 100 in: %A" key words
+        | _ ->
+            failMetadata "Invalid value for metadata key '%s': %s" key valueText)
+
 /// returns an int option from an optional key, which if it exists is removed with its following value from the list of words.
 /// the value must parse to a non-negative inetger, otherwise an exception is thrown.
 /// The key is case-sensitive (but by this time all keys should have been normalised to lowercase). 
@@ -51,7 +110,7 @@ let (|ProcessKey|_|) (alwaysMatch: bool) (maxKeyValue: int) (key: string) (words
     | 0, true -> Some (None, words)
     | 1, _ -> 
         if List.tryLast words = Some key then
-            failwithf "Metadata key '%s' found without value in: %A" key words
+            failMetadata "Metadata key '%s' found without value in: %A" key words
         else
             List.tryFindIndex (fun (k,_v) -> k = key) pairs
             |> Option.map (fun idx ->
@@ -60,9 +119,9 @@ let (|ProcessKey|_|) (alwaysMatch: bool) (maxKeyValue: int) (key: string) (words
                 | true, n when n >= 0 && n <= maxKeyValue -> 
                     // return the parsed int and the list of words with the key and value removed
                     Some n, words[0..idx-1] @ words[idx+2..]
-                | true, _ -> failwithf "Value for metadata key '%s' must be between 0 and %d in: %A" key maxKeyValue words
-                | _ -> failwithf "Invalid value for metadata key '%s': %s" k v)
-    | _ -> failwithf "Metadata key '%s' found multiple times in: %A" key words
+                | true, _ -> failMetadata "Value for metadata key '%s' must be between 0 and %d in: %A" key maxKeyValue words
+                | _ -> failMetadata "Invalid value for metadata key '%s': %s" k v)
+    | _ -> failMetadata "Metadata key '%s' found multiple times in: %A" key words
 
 /// Matches only if key exists in words, returning the list with the key removed. 
 let (|MatchBoolKey|_|) (key: string) (words : string  list) : string list option =
@@ -75,7 +134,7 @@ let (|MatchBoolKey|_|) (key: string) (words : string  list) : string list option
 let parseMetaLine  (line: string) : SlideMetadata =
     let failIfRepeated (key: string) (words: string list) =
         if (List.filter (fun w -> w = key) words).Length > 1 then
-            failwithf "Metadata key '%s' found multiple times in: %A" key words
+            failMetadata "Metadata key '%s' found multiple times in: %A" key words
 
     let failIfAnyRepeats (keys: string list) (words: string list) =
         keys |> List.iter (fun key -> failIfRepeated key words)
@@ -91,6 +150,11 @@ let parseMetaLine  (line: string) : SlideMetadata =
     let rec parse (acc: SlideMetadata) (words: string list) =
         match words with
         | [] -> acc
+        | MatchTableCol (tableCol, rest) ->
+            if acc.TableColAdjust |> List.exists (fun tc -> tc.TableIndex = tableCol.TableIndex && tc.ColIndex = tableCol.ColIndex) then
+                failMetadata "Metadata key 'table%dcol%d' found multiple times in: %A" tableCol.TableIndex tableCol.ColIndex words
+
+            parse { acc with TableColAdjust = acc.TableColAdjust @ [ tableCol ] } rest
         | MatchBoolKey "tree" (
             ProcessKey true Int32.MaxValue "treeindex" (index, 
                 ProcessKey true 100 "treewidth" (width,rest))) -> 
@@ -99,7 +163,7 @@ let parseMetaLine  (line: string) : SlideMetadata =
             parse {acc with StartIndex = Some v} rest
         | ProcessKey false 100 "colwidth" (Some v, rest) -> 
             parse {acc with ColAdjust = Some v} rest
-        | _ -> failwithf $"Unknown or malformed metadata `{words}` in line: `{line}`"
+        | _ -> failMetadata "Unknown or malformed metadata `%A` in line: `%s`" words line
 
     parse SlideMetadata.empty words
 

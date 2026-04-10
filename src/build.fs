@@ -204,6 +204,8 @@ let displayHelp() =
     printfn "  --backtrace, -b         Show full backtrace on errors"
     printfn "  --savetmp, -st          Save temporary markdown files for debugging"
     printfn "  --help, -h              Display this help message"
+    printfn ""
+    printfn "%s" Preprocess.metaDataSyntax
 
 let rec unwrapException (ex: exn) =
     match ex with

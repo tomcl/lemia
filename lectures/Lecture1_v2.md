@@ -309,7 +309,7 @@ Unchanged registers left blank.
 
 Each instruction reads the current state and writes one register.
 
-<!-- colwidth=40 -->
+<!-- colwidth=50 table1col1=50-->
 
 ---
 

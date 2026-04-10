@@ -5,16 +5,21 @@ type TreeSpec =
     { Index: int option
       WidthPct: int option }
 
-// old types for tree metadata support
+
+type TableCol =
+    { TableIndex: int
+      ColIndex: int
+      ColAdjust: int }
 
 type SlideMetadata = {
     Tree : TreeSpec option; 
     ColAdjust: int option
     StartIndex: int option
+    TableColAdjust: TableCol list
     }
 
 module SlideMetadata =
-    let empty: SlideMetadata = {Tree = None; ColAdjust = None; StartIndex = None}
+    let empty: SlideMetadata = {Tree = None; ColAdjust = None; StartIndex = None; TableColAdjust = []}
 
 type ParseOutput =
     | MDLine of string

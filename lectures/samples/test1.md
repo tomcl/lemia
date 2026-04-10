@@ -197,3 +197,13 @@ Some text first.
 :::
 :::
 
+## Table column metadata test
+
+<!-- table1col1=20 table1col2=50 table1col3=30 -->
+
+| Name | Description | Notes |
+| --- | --- | --- |
+| ALU | Arithmetic and logic unit | Long explanatory text to encourage a wider middle column |
+| RF | Register file | Short |
+| PC | Program counter | Medium length note |
+
