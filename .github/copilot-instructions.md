@@ -19,3 +19,4 @@
 
 ## Markdown Guidelines
 - Prefer generated markdown to use explicit absolute image paths instead of relying on Pandoc resource-path lookup for asset resolution.
+- For markdown vertical spacing in this repo, allow `@@*` anywhere rather than restricting it by context, to avoid user confusion. Use line-only syntax `@@f` and `@@f*`; do not model explicit `::: columns`, treat such markers as sole content for parsing and apply post-processing broadly if needed. `@@` markers sit on paragraph boundaries and mean spacing inserted between the surrounding paragraphs. Ignore `@@` markers around tables. Treat list blocks as paragraph-like boundaries for spacing before or after the list, but do not support spacing inside a list block; an `@@` line inside a list will break it into two blocks because it is replaced by a newline.

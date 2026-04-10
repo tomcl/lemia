@@ -6,6 +6,8 @@ author: Thomas Clarke
 
 ## What is computer architecture?
 
+@@1.5*
+
 - Practical answer: Examine in detail an Issie CPU 
 - Theoretical answer: a model of what CPU hardware does
 - For now: "digital hardware that executes instructions"
@@ -60,6 +62,9 @@ The bits do not change. The interpretation does.
 How can the same bits mean different things?
 
 Split 16 bits differently: each group can have its own meaning:
+@@0.5
+
+
 
 ```
 10110  010  00  110101
@@ -67,6 +72,7 @@ Split 16 bits differently: each group can have its own meaning:
 10110010 00110101
 ```
 
+@@0.5
 Structure = how we split bits into fields.
 
 **Structure determines meaning.**
@@ -251,6 +257,7 @@ is exactly equivalent to:
 
 <!-- Tree -->
 
+
 - Bits have no meaning without interpretation
 - Instructions are structured bit patterns
 - Fields address the register file and select behaviour
@@ -304,6 +311,7 @@ ADD R3, R1, R2
 **Instructions modify register values.**
 
 ## Tracing state through a program
+
 
 Unchanged registers left blank.
 

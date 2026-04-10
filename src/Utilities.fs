@@ -138,6 +138,24 @@ let writeUtf8NoBom (path: string) (text: string) =
     let enc = UTF8Encoding false
     File.WriteAllText(path, text, enc)
 
+let private isFileLockedIoException (ex: IOException) =
+    let sharingViolation = -2147024864
+    let lockViolation = -2147024863
+    ex.HResult = sharingViolation || ex.HResult = lockViolation
+
+let ensureFileIsUnlockedOrFail (path: string) =
+    if not (String.IsNullOrWhiteSpace path) && File.Exists path then
+        try
+            use _lockProbe = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)
+            ()
+        with
+        | :? IOException as ex when isFileLockedIoException ex ->
+            let displayPath = collapseParentSegmentsForDisplay path
+            eprintfn "Cannot write PowerPoint output because the file is locked by PowerPoint."
+            eprintfn "Close the presentation in PowerPoint and then run the build again."
+            eprintfn "Locked file: %s" displayPath
+            failwithf "%s is locked" displayPath
+
 let getFileHash256 (path: string) =
     use sha = SHA256.Create()
     use stream = File.OpenRead path

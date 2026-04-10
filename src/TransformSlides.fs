@@ -493,6 +493,38 @@ let generateImageAssets (paths: NamedImagePaths) (sharedDependencies: seq<string
         else
             printfn "Image asset up-to-date: %s" rel
 
+let private printMetaDebugging (relMd: string) (slideMetadata: (int * SlideMetadata) list) =
+    match slideMetadata with
+    | [] ->
+        ()
+    | _ ->
+        printfn "  metadata debug: %s" relMd
+        let treeNums = 
+            slideMetadata 
+            |> List.choose (fun (n,smd) -> smd.Tree |> Option.map (fun _ -> n))
+        printfn "    slides with trees: %A" treeNums
+        slideMetadata
+        |> List.filter (fun (n, smd) -> 
+            match smd with 
+            | {
+                Tree = Some {WidthPct=None}
+                ColAdjust=None
+                StartIndex=None
+                TableColAdjust=[]
+                ParagraphVSpace=[]
+                DefaultParagraphVSpace=None
+               } -> false
+            | _ -> true)
+        |> List.iter (fun (slideNumber, md) ->
+            let formattedMetadata =
+                (SlideMetadata.getMetaDebugging md).Split([| Environment.NewLine |], StringSplitOptions.None)
+                |> Array.toList
+                |> String.concat (Environment.NewLine + "      ")
+
+            printfn "    Slide %d" slideNumber
+            printfn "      %s" formattedMetadata
+            printfn "")
+
 
 /// Builds stale presentation files from markdown sources.
 /// Inputs:
@@ -507,7 +539,7 @@ let generateImageAssets (paths: NamedImagePaths) (sharedDependencies: seq<string
 /// Output:
 /// - for each stale markdown file, writes a preprocessed temp markdown file and a corresponding `.pptx` in `paths.OutDir`.
 /// - returns the rebuilt presentation paths.
-let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (sharedDependencies: seq<string>) (outputTempMd: bool)=
+let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (sharedDependencies: seq<string>) (outputTempMd: bool) (debugMeta: bool) =
     validateAssetCollisions paths.LecturesDir
     let slideImagePaths: PptxEditing.SlideImagePaths =
         { PictureDir = paths.PictureDir
@@ -567,6 +599,10 @@ let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (s
             |> List.iter (fun (assetType, count) ->
                 if count > 0 then
                     printfn "  %s: %d processed" assetType count)
+
+            if debugMeta then
+                printMetaDebugging relMd parseOutput.SlideMetadata
+
             //printfn $"Preprocessed markdown for: {relMd} is %1000A{parseOutput.SlideMetadata}"
             // run panDoc to convert preprocessed markdown to pptx, 
             // using reference template and with resource path set to include the 
@@ -575,6 +611,7 @@ let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (s
             writeUtf8NoBom tempMd parseOutput.Markdown
             if outputTempMd then writeUtf8NoBom out1md parseOutput.Markdown
             else if File.Exists out1md then File.Delete out1md
+            ensureFileIsUnlockedOrFail outPptx
             let args =
                 $""" "{tempMd}" -o "{outPptx}" --reference-doc="{paths.ReferenceTemplate}" --resource-path="{allAssetPaths}" """ 
             run toolPaths.PandocExe args
@@ -583,7 +620,9 @@ let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (s
                 PptxEditing.fixAllOverlappingTablePlaceholders outPptx state.UnzipDirOpt
                 |> (fun unzipDirOpt ->
                     let state = { state with UnzipDirOpt = unzipDirOpt }
-                    PptxEditing.addSlideImagesInPlace slideImagePaths pictureFiles outPptx parseOutput state)    
+                    let state = PptxEditing.addSlideImagesInPlace slideImagePaths pictureFiles outPptx parseOutput state
+                    let unzipDirOpt = PptxLineEditing.applyAllParagraphSpacingInPlace outPptx parseOutput.SlideMetadata state.UnzipDirOpt
+                    { state with UnzipDirOpt = unzipDirOpt })
             PptxEditing.zipPptx outPptx state.UnzipDirOpt |> ignore
             PptxEditing.validatePptx outPptx
             { state with UnzipDirOpt = None }, outPptx :: rebuilt

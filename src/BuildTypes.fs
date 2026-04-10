@@ -1,5 +1,7 @@
 module BuildTypes
 
+open System
+
 
 type TreeSpec =
     { Index: int option
@@ -11,21 +13,94 @@ type TableCol =
       ColIndex: int
       ColAdjust: int }
 
+
+type ContentRegion =
+    | Sole
+    | Left
+    | Right
+
+
+type ParagraphVSpace =
+    { BoundaryIndex: int
+      Region: ContentRegion
+      LineUnits: decimal }
+
 type SlideMetadata = {
     Tree : TreeSpec option; 
     ColAdjust: int option
     StartIndex: int option
     TableColAdjust: TableCol list
+    ParagraphVSpace: ParagraphVSpace list
+    DefaultParagraphVSpace: decimal option
     }
 
 module SlideMetadata =
-    let empty: SlideMetadata = {Tree = None; ColAdjust = None; StartIndex = None; TableColAdjust = []}
+    let empty: SlideMetadata =
+        { Tree = None
+          ColAdjust = None
+          StartIndex = None
+          TableColAdjust = []
+          ParagraphVSpace = []
+          DefaultParagraphVSpace = None }
+
+    let getMetaDebugging (md: SlideMetadata) =
+        let lines =
+            [
+                match md.Tree with
+                | Some tree ->
+                    let parts =
+                        [
+                            match tree.Index with
+                            | Some index -> yield sprintf "index=%d" index
+                            | None -> ()
+                            match tree.WidthPct with
+                            | Some width -> yield sprintf "width=%d%%" width
+                            | None -> ()
+                        ]
+                    let partsText = String.concat ", " parts
+
+                    match parts with
+                    | [] -> yield "tree: enabled"
+                    | _ -> yield sprintf "tree: %s" partsText
+                | None -> ()
+
+                match md.ColAdjust with
+                | Some width -> yield sprintf "column width: %d%%" width
+                | None -> ()
+
+                match md.StartIndex with
+                | Some index -> yield sprintf "start index: %d" index
+                | None -> ()
+
+                match md.DefaultParagraphVSpace with
+                | Some lineUnits -> yield sprintf "default paragraph spacing: %M line(s)" lineUnits
+                | None -> ()
+
+                match md.ParagraphVSpace with
+                | [] -> ()
+                | tweaks ->
+                    yield "paragraph spacing tweaks:"
+
+                    for tweak in tweaks do
+                        yield sprintf "  - boundary %d, region %A: %M line(s)" tweak.BoundaryIndex tweak.Region tweak.LineUnits
+
+                match md.TableColAdjust with
+                | [] -> ()
+                | cols ->
+                    yield "table column widths:"
+
+                    for col in cols do
+                        yield sprintf "  - table %d, column %d: %d%%" col.TableIndex col.ColIndex col.ColAdjust
+            ]
+
+        String.concat Environment.NewLine lines
 
 type ParseOutput =
     | MDLine of string
     | MDHeader of string
     | MDSection of string
     | MDRule
+    | VSpace of lineUnits: decimal * isDefault: bool
     | MermaidBlock of mermaidText: string * hash: string * paddingOpt: int option
     | MetaData of SlideMetadata
 

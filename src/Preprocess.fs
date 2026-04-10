@@ -1,5 +1,6 @@
 module Preprocess
 open System
+open System.Globalization
 open System.IO
 open System.Text
 open System.Text.RegularExpressions
@@ -16,6 +17,7 @@ type MermaidAssetPaths =
       AssetCacheDir: string }
 
 let private imageReferencePattern = Regex("!\[(?<alt>[^\]]*)\]\((?<target>[^)]+)\)", RegexOptions.Compiled)
+let private vSpacePattern = Regex("^@@(?<amount>\d+(?:\.\d+)?)(?<isDefault>\*)?$", RegexOptions.Compiled)
 
 let metaDataSyntax =
     """Slide metadata syntax goes inside an HTML comment placed on a slide, for example:
@@ -42,6 +44,19 @@ let private failMetadata fmt =
 
 let normaliseNewlines (s: string) =
     s.Replace("\r\n", "\n").Replace("\r", "\n")
+
+let private tryParseVSpaceLine (line: string) =
+    let trimmed = line.Trim()
+    let m = vSpacePattern.Match trimmed
+
+    if not m.Success then
+        None
+    else
+        match Decimal.TryParse(m.Groups["amount"].Value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture) with
+        | true, amount when amount >= 0m ->
+            Some(1m + amount, m.Groups["isDefault"].Success)
+        | _ ->
+            failwithf "Invalid vertical spacing marker: %s" line
 
 /// matches a string starting with a given prefix, returning the remainder of the string after the prefix if it matches.
 /// Case insensitive.
@@ -486,34 +501,52 @@ let parseMarkdown (src: string) : ParseOutput list =
         |> normaliseNewlines
         |> fun s -> s.Split('\n') |> Array.toList
     let parsed =
-        ({|InMermaid=false; Lines=[]|}, lines)
+        ({| Fence = None; Lines = [] |}, lines)
         ||> List.fold (fun state line ->
-                let state' = {|state with Lines = MDLine line :: state.Lines|}
-                if state.InMermaid then 
-                    if line.Trim() = "```" then {|state' with InMermaid = false|}
-                    else state' // stay in mermaid block, just add the line               
-                else
-                    match line.Trim() with
-                    | "---" -> {|state with Lines = MDRule :: state.Lines|}
-                    | StartsWith "```mermaid" s as trimmed -> 
-                        {|InMermaid=true; Lines = MermaidBlock(trimmed, "", None) :: state.Lines|}// placeholder, will be filled in the next step
-                    | StartsWith "#" (MatchesNot '#' _) -> 
-                        {|state with Lines = MDSection line :: state.Lines|}
-                    | StartsWith "##" (MatchesNot '#' _) -> 
-                        {|state with Lines = MDHeader line :: state.Lines|}                   
-                    | StartsWith "<!--" (EndsWith "-->" s) -> 
-                        {|state with Lines=(parseMetaLine s |> MetaData) :: state.Lines|}
-                    | _ -> state')
-    if parsed.InMermaid then failwith "Unterminated ```mermaid block in markdown."
+                let trimmed = line.Trim()
+                let addPlainLine nextFence =
+                    {| Fence = nextFence
+                       Lines = MDLine line :: state.Lines |}
+
+                match state.Fence with
+                | Some "mermaid" ->
+                    if trimmed = "```" then addPlainLine None
+                    else addPlainLine state.Fence
+                | Some _ ->
+                    if trimmed = "```" then addPlainLine None
+                    else addPlainLine state.Fence
+                | None ->
+                    match trimmed with
+                    | "---" -> {| state with Lines = MDRule :: state.Lines |}
+                    | StartsWith "```mermaid" _ as mermaidFence ->
+                        {| Fence = Some "mermaid"
+                           Lines = MermaidBlock(mermaidFence, "", None) :: state.Lines |}
+                    | StartsWith "```" _ ->
+                        addPlainLine (Some "code")
+                    | _ ->
+                        match tryParseVSpaceLine line with
+                        | Some(lineUnits, isDefault) ->
+                            {| state with Lines = VSpace(lineUnits, isDefault) :: state.Lines |}
+                        | None ->
+                            match trimmed with
+                            | StartsWith "#" (MatchesNot '#' _) ->
+                                {| state with Lines = MDSection line :: state.Lines |}
+                            | StartsWith "##" (MatchesNot '#' _) ->
+                                {| state with Lines = MDHeader line :: state.Lines |}
+                            | StartsWith "<!--" (EndsWith "-->" s) ->
+                                {| state with Lines = (parseMetaLine s |> MetaData) :: state.Lines |}
+                            | _ ->
+                                addPlainLine None)
+    if parsed.Fence = Some "mermaid" then failwith "Unterminated ```mermaid block in markdown."
     parsed.Lines
     |> List.rev
     |> processMermaidBlocks
     |> processSlideContent
 
-/// Extract slide metadata from the parsed markdown.
+/// Extract slide metadata comments from the parsed markdown.
 /// there should be at most one metadata comment per slide, and it should come after the header for the slide,
 /// In the special case of the first slide metadata is not allowed.
-let private slideMetadataFromParsed (parsed: ParseOutput list) : (int * SlideMetadata) list =
+let private slideCommentMetadataFromParsed (parsed: ParseOutput list) : (int * SlideMetadata) list =
     let folder (currentSlide, acc) item =
         match item with
         | MDHeader _ | MDSection _ ->
@@ -540,6 +573,205 @@ let private slideMetadataFromParsed (parsed: ParseOutput list) : (int * SlideMet
                                              | _ -> failwith "What? Expected MetaData")
     | (n,md) :: _ -> failwithf $"Multiple metadata comments found for slide {n}"
 
+type private SlideBlockItem =
+    | BlockText of string
+    | BlockOther
+
+type private SlideBlockKind =
+    | Eligible
+    | Table
+    | Ineligible
+
+type private SlideUnit =
+    | Block of SlideBlockKind
+    | Marker of lineUnits: decimal * isDefault: bool
+
+type private SlideBoundaryState =
+    { ActiveDefault: decimal option
+      PendingMarker: (decimal * bool) option
+      PrevKind: SlideBlockKind option
+      PrevEligibleIndex: int option
+      EligibleCount: int
+      Tweaks: ParagraphVSpace list }
+
+let private isColumnMarkerLine (line: string) =
+    let trimmed = line.Trim()
+    trimmed = ":::" || startsWithIgnoreCase "::: " trimmed
+
+let private tableSeparatorPattern =
+    Regex("^\|?(?:\s*:?-{3,}:?\s*\|)+\s*:?-{3,}:?\s*\|?$", RegexOptions.Compiled)
+
+let private isTableBlock (lines: string list) =
+    let nonBlank = lines |> List.map _.Trim() |> List.filter ((<>) "")
+
+    match nonBlank with
+    | header :: separator :: _ when header.Contains "|" && tableSeparatorPattern.IsMatch separator ->
+        true
+    | _ ->
+        false
+
+let private classifySlideBlock (items: SlideBlockItem list) =
+    match items with
+    | [] ->
+        Ineligible
+    | _ when items |> List.exists (function | BlockOther -> true | _ -> false) ->
+        Eligible
+    | _ ->
+        let lines =
+            items
+            |> List.choose (function | BlockText line -> Some line | BlockOther -> None)
+
+        if lines |> List.forall isColumnMarkerLine then Ineligible
+        elif isTableBlock lines then Table
+        else Eligible
+
+let private slideItemsByNumber (parsed: ParseOutput list) =
+    let folder (currentSlide, acc) item =
+        match item with
+        | MDHeader _ | MDSection _ ->
+            let nextSlide = currentSlide + 1
+            nextSlide, (nextSlide, item) :: acc
+        | _ ->
+            let slideNumber = max 1 currentSlide
+            slideNumber, (slideNumber, item) :: acc
+
+    ((0, []), parsed)
+    ||> List.fold folder
+    |> snd
+    |> List.rev
+    |> List.groupBy fst
+    |> List.map (fun (slideNumber, items) -> slideNumber, items |> List.map snd)
+
+let private slideUnitsFromItems (items: ParseOutput list) =
+    let flushBlock current acc =
+        match current with
+        | [] -> acc
+        | _ -> Block(classifySlideBlock (List.rev current)) :: acc
+
+    let rec loop current acc remaining =
+        match remaining with
+        | [] ->
+            flushBlock current acc |> List.rev
+        | VSpace(lineUnits, isDefault) :: rest ->
+            loop [] (Marker(lineUnits, isDefault) :: flushBlock current acc) rest
+        | MDLine line :: rest when String.IsNullOrWhiteSpace line ->
+            loop [] (flushBlock current acc) rest
+        | MDLine line :: rest ->
+            loop (BlockText line :: current) acc rest
+        | MermaidBlock _ :: rest ->
+            loop (BlockOther :: current) acc rest
+        | MDRule :: rest ->
+            loop [] (Block Ineligible :: flushBlock current acc) rest
+        | MDHeader _ :: rest
+        | MDSection _ :: rest
+        | MetaData _ :: rest ->
+            loop [] (flushBlock current acc) rest
+
+    loop [] [] items
+
+let private slideVSpaceFromItems (items: ParseOutput list) =
+    let initialState =
+        { ActiveDefault = None
+          PendingMarker = None
+          PrevKind = None
+          PrevEligibleIndex = None
+          EligibleCount = 0
+          Tweaks = [] }
+
+    let folder state unit =
+        match unit with
+        | Marker(lineUnits, isDefault) ->
+            { state with PendingMarker = Some(lineUnits, isDefault) }
+        | Block kind ->
+            let nextEligibleCount =
+                match kind with
+                | Eligible -> state.EligibleCount + 1
+                | _ -> state.EligibleCount
+
+            let effectiveLineUnits =
+                match state.PendingMarker with
+                | Some(lineUnits, _) -> Some lineUnits
+                | None -> state.ActiveDefault
+
+            let tweaks =
+                match state.PrevKind, state.PrevEligibleIndex, kind, effectiveLineUnits with
+                | Some Eligible, Some boundaryIndex, Eligible, Some lineUnits ->
+                    { BoundaryIndex = boundaryIndex
+                      Region = Sole
+                      LineUnits = lineUnits }
+                    :: state.Tweaks
+                | _ ->
+                    state.Tweaks
+
+            let activeDefault =
+                match state.PendingMarker, state.PrevKind with
+                | Some(lineUnits, true), Some _ -> Some lineUnits
+                | _ -> state.ActiveDefault
+
+            let prevEligibleIndex =
+                match kind with
+                | Eligible -> Some nextEligibleCount
+                | _ -> None
+
+            { ActiveDefault = activeDefault
+              PendingMarker = None
+              PrevKind = Some kind
+              PrevEligibleIndex = prevEligibleIndex
+              EligibleCount = nextEligibleCount
+              Tweaks = tweaks }
+
+    let finalState =
+        items
+        |> slideUnitsFromItems
+        |> List.fold folder initialState
+
+    List.rev finalState.Tweaks, finalState.ActiveDefault
+
+let private slideVSpaceFromParsed (parsed: ParseOutput list) =
+    slideItemsByNumber parsed
+    |> List.choose (fun (slideNumber, items) ->
+        let tweaks, defaultLineUnits = slideVSpaceFromItems items
+
+        if tweaks.IsEmpty && defaultLineUnits.IsNone then None
+        else
+            Some(slideNumber, tweaks, defaultLineUnits))
+
+let private slideMetadataFromParsed (parsed: ParseOutput list) : (int * SlideMetadata) list =
+    let commentMetadata =
+        slideCommentMetadataFromParsed parsed
+        |> Map.ofList
+
+    let spacingMetadata =
+        slideVSpaceFromParsed parsed
+        |> List.map (fun (slideNumber, tweaks, defaultLineUnits) ->
+            slideNumber, (tweaks, defaultLineUnits))
+        |> Map.ofList
+
+    [ commentMetadata |> Map.keys
+      spacingMetadata |> Map.keys ]
+    |> Seq.concat
+    |> Seq.distinct
+    |> Seq.sort
+    |> Seq.choose (fun slideNumber ->
+        let baseMetadata =
+            commentMetadata
+            |> Map.tryFind slideNumber
+            |> Option.defaultValue SlideMetadata.empty
+
+        let tweaks, defaultLineUnits =
+            spacingMetadata
+            |> Map.tryFind slideNumber
+            |> Option.defaultValue ([], None)
+
+        let slideMetadata =
+            { baseMetadata with
+                ParagraphVSpace = tweaks
+                DefaultParagraphVSpace = defaultLineUnits }
+
+        if slideMetadata = SlideMetadata.empty then None
+        else Some(slideNumber, slideMetadata))
+    |> Seq.toList
+
 let getMarkdownImageReferences (parsed: ParseOutput list) =
     parsed
     |> List.collect (function
@@ -547,6 +779,7 @@ let getMarkdownImageReferences (parsed: ParseOutput list) =
         | MDHeader line -> getImageReferenceTargets line
         | MDSection line -> getImageReferenceTargets line
         | MDRule
+        | VSpace _
         | MermaidBlock _
         | MetaData _ -> [])
 
@@ -580,6 +813,7 @@ let updateMermaidAssets
             | MDHeader line -> mermaidIndex, Some(rewriteImageReferences paths line) :: acc
             | MDSection line -> mermaidIndex, Some(rewriteImageReferences paths line) :: acc
             | MDRule -> mermaidIndex, Some "---" :: acc
+            | VSpace _ -> mermaidIndex, Some "" :: acc
             | MetaData _ -> mermaidIndex, None :: acc)
 
     let markdown =

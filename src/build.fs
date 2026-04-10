@@ -191,6 +191,10 @@ let shouldSaveTempMD (args: string[]) =
     args
     |> Array.exists (fun arg -> equalsIgnoreCase arg "--savetmp" || equalsIgnoreCase arg "-st")
 
+let shouldDebugMeta (args: string[]) =
+    args
+    |> Array.exists (fun arg -> equalsIgnoreCase arg "--debugmeta" || equalsIgnoreCase arg "-dm")
+
 let shouldDisplayHelp (args: string[]) =
     args
     |> Array.exists (fun arg -> equalsIgnoreCase arg "--help" || equalsIgnoreCase arg "-h")
@@ -203,6 +207,7 @@ let displayHelp() =
     printfn "  --target, -t <target>   Specify the target to run (default: Default)"
     printfn "  --backtrace, -b         Show full backtrace on errors"
     printfn "  --savetmp, -st          Save temporary markdown files for debugging"
+    printfn "  --debugmeta, -dm        Print readable per-slide metadata for slides that have metadata"
     printfn "  --help, -h              Display this help message"
     printfn ""
     printfn "%s" Preprocess.metaDataSyntax
@@ -223,7 +228,7 @@ let printBuildFailure showBacktrace (ex: exn) =
     else
         eprintfn "Build failed: %s" ex.Message
 
-let configureTargets outputTempMd =
+let configureTargets outputTempMd debugMeta =
     Target.create "Clean" (fun _ ->
         Shell.cleanDirs [ paths.OutDir; paths.TempDir ]
     )
@@ -247,7 +252,7 @@ let configureTargets outputTempMd =
 
     Target.create "BuildPresentations" (fun _ ->
         let rebuilt =
-            TransformSlides.createPresentationFiles toolPaths presentationPaths projectSourceFiles outputTempMd
+            TransformSlides.createPresentationFiles toolPaths presentationPaths projectSourceFiles outputTempMd debugMeta
 
         match rebuilt with
         | [| presentation |] ->
@@ -274,6 +279,7 @@ let configureTargets outputTempMd =
 let main args =
     let showBacktrace = shouldShowBacktrace args
     let outputTemp = shouldSaveTempMD args
+    let debugMeta = shouldDebugMeta args
     let help = shouldDisplayHelp args
 
     if help then
@@ -283,7 +289,7 @@ let main args =
         try
             match resolveTargetName args with
             | Ok targetName ->
-                configureTargets outputTemp
+                configureTargets outputTemp debugMeta
                 Target.runOrDefault targetName
                 0
             | Error message ->
