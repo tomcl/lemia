@@ -10,11 +10,10 @@ author: Thomas Clarke
 - Theoretical answer: a model of what CPU hardware does
 - For now: "digital hardware that executes instructions"
 
-
   ---
 
 
-  <!-- colwidth=35  -->
+  <!-- colwidth=45  -->
 
 ![](figs_/slide_001.png)
 
@@ -74,7 +73,7 @@ Structure = how we split bits into fields.
 
 ## Example
 
-Four groups *fields*:
+Four groups (*fields*) of bits:
 
 ```
 [ADD | 2 | 1 | 5]
@@ -159,6 +158,7 @@ flowchart LR
 |-----|-------|
 | k   | Rk    |
 
+
 - k = 0, 1, ..., n-1.
 - k indexes n registers: R0, ..., Rn-1
 
@@ -191,28 +191,43 @@ A 2-register file uses components you already know:
 
 ## Instructions encode operations
 
-```
-[ADD | 2 | 1 | 5]
-```
-
-means: R2 := R1 + R5
+<!-- colwidth=60 -->
 
 - `ADD` — operation to perform: **opcode**
 - `2` — register to write
 - `1`, `5` — registers to read
+
+
 
 **An instruction encodes:**
 
 - an operation: ADD
 - its operands: R2, R1, R5
 
+---
+
+```
+[ADD | 2 | 1 | 5]
+```
+
+- means: R2 := R1 + R5
+
 ## Opcode and operand fields do different jobs
+
+
 
 - **opcode** — selects *what* to compute
 - **rc** — selects *where* to write
 - **ra, rb** — select *what* to read
 
 Same hardware. Fields determine specific behaviour.
+
+---
+
+| Opcode | rc | rb | Ra   |
+|------|-----|------|-----------|
+|  SUB  | 3 | 2  | 1 |
+| 001  | 011 | 010  | 001   |
 
 ## Assembler
 
@@ -242,7 +257,6 @@ is exactly equivalent to:
 - The register file is indexed storage — fields are the addresses
 
 
-
 # Mid-slot break
 
 ---
@@ -258,7 +272,12 @@ is exactly equivalent to:
 
 Think first — then we will discuss.
 
----
+## What if...
+
+- We wanted 32 registers? (More registers is better).
+- We still have only 16 bits per instruction.
+- How many different operations would then be possible?
+
 
 # Lecture 1 Part b — What Does an Instruction Do?
 
@@ -276,11 +295,32 @@ An instruction has an effect:
 
 ```
 R1 = 5,  R2 = 7
+
 ADD R3, R1, R2
+
 →  R3 = 12
 ```
 
 **Instructions modify register values.**
+
+## Tracing state through a program
+
+Unchanged registers left blank.
+
+Each instruction reads the current state and writes one register.
+
+<!-- colwidth=40 -->
+
+---
+
+|                          | R0 | R1 | R2 | R3 |
+|--------------------------|----|----|----|----|
+| Initially:             | 3  | 5  | 4  | 1  |
+| `ADD R1, R0, R3`          |    | 4  |    |    |
+| `SUB R3, R2, R1`          |    |    |    | 0  |
+| `ADD R2, R3, R0`           |    |    | 3  |    |
+
+
 
 ## Defining state
 
@@ -427,8 +467,6 @@ For now: **instruction memory delivers one instruction per cycle**.
 - A program is a sequence of transformations
 - The ISA is the contract describing this abstractly
 - EEP1 is Harvard: separate instruction and data memory
-
----
 
 ## Mentimeter 2
 

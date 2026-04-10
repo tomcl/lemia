@@ -135,6 +135,14 @@ let private setShapeHorizontalBounds (shape: XElement) (x: int64) (cx: int64) =
         true
     | None -> false
 
+let private setShapeVerticalBounds (shape: XElement) (y: int64) (cy: int64) =
+    match tryGetTransform shape with
+    | Some(off, ext) ->
+        off.SetAttributeValue(XName.Get "y", y)
+        ext.SetAttributeValue(XName.Get "cy", cy)
+        true
+    | None -> false
+
 let private isMainContentPlaceholder placeholderInfo =
     match placeholderInfo with
     | Some { Type = Some "title" }
@@ -191,8 +199,9 @@ let private placeholderInfosMatch wanted candidate =
         match wantedValue, candidateValue with
         | Some wantedText, Some candidateText when wantedText = candidateText -> Some exactScore
         | Some _, Some _ -> None
-        | None, None -> Some 0
-        | _ -> Some fallbackScore
+        | None, None -> Some fallbackScore
+        | Some _, None -> Some fallbackScore
+        | None, Some _ -> Some 0
 
     match scorePart 4 1 wanted.Type candidate.Type, scorePart 2 1 wanted.Index candidate.Index with
     | Some typeScore, Some indexScore when typeScore + indexScore > 0 -> Some(typeScore + indexScore)
@@ -693,6 +702,143 @@ let private adjustMainPlaceholdersInSlide (leftPlaceholderWidthPct: int) (rootDi
     | None ->
         ()
 
+/// Returns true if a graphicFrame element contains an a:tbl (i.e. it is a table).
+let private isTableGraphicFrame (shape: XElement) =
+    shape.Name.LocalName = "graphicFrame" &&
+    shape.Descendants(xname aNs "tbl") |> Seq.isEmpty |> not
+
+/// Returns true if two bounds overlap vertically by at least minOverlap EMUs.
+let private verticallyOverlaps (minOverlap: int64) (a: ShapeBounds) (b: ShapeBounds) =
+    let overlapTop = max a.Y b.Y
+    let overlapBot = min (a.Y + a.Cy) (b.Y + b.Cy)
+    overlapBot - overlapTop >= minOverlap
+
+/// Returns true if two bounds overlap horizontally (their X ranges intersect substantially).
+let private horizontallyAligned (a: ShapeBounds) (b: ShapeBounds) =
+    let overlapLeft = max a.X b.X
+    let overlapRight = min (a.X + a.Cx) (b.X + b.Cx)
+    let overlap = overlapRight - overlapLeft
+    let minWidth = min a.Cx b.Cx
+    // Require at least 50% of the narrower shape's width to overlap
+    minWidth > 0L && overlap * 2L >= minWidth
+
+/// Gap between a table repositioned above and the text placeholder moved below, as EMUs.
+let private tableTextGapEmu = 72000L // ~0.08 inches
+
+let private autoTableRowLineHeightEmu = 228600L
+let private autoTableRowPaddingEmu = 90000L
+
+let private estimateTableRowHeightEmu (row: XElement) =
+    match tryGetInt64Attr "h" row with
+    | Some h when h > 0L ->
+        h
+    | _ ->
+        let paragraphCount =
+            row.Elements(xname aNs "tc")
+            |> Seq.map (fun cell ->
+                cell.Descendants(xname aNs "p")
+                |> Seq.length
+                |> max 1)
+            |> Seq.fold max 1
+
+        int64 paragraphCount * autoTableRowLineHeightEmu + 2L * autoTableRowPaddingEmu
+
+let private effectiveTableBottomEmu (shape: XElement) (bounds: ShapeBounds) =
+    let tableHeight =
+        shape.Descendants(xname aNs "tr")
+        |> Seq.map estimateTableRowHeightEmu
+        |> Seq.sum
+
+    let effectiveHeight =
+        if tableHeight > 0L then min tableHeight bounds.Cy else bounds.Cy
+
+    bounds.Y + effectiveHeight
+
+let private isMovableContentPlaceholder ph =
+    match ph with
+    | Some { Type = Some "title" }
+    | Some { Type = Some "ctrTitle" }
+    | Some { Type = Some "subTitle" }
+    | Some { Type = Some "ftr" }
+    | Some { Type = Some "sldNum" }
+    | Some { Type = Some "dt" } -> false
+    | Some _ -> true
+    | None -> false
+
+/// Fix overlapping table and text placeholders on a single slide.
+/// When Pandoc generates a Comparison or Content-with-Caption layout, it sometimes
+/// places an orphan graphicFrame (table) that overlaps a body/caption placeholder.
+/// This function detects such collisions and moves the non-table placeholder below the table.
+let private fixOverlappingTablePlaceholders (rootDir: string) (slidePath: string) =
+    let slideDoc = XDocument.Load slidePath
+    let slideWidthEmu, slideHeightEmu = getSlideSizeEmu rootDir
+    let inheritedTransformSources = getPlaceholderTransformSources slidePath
+
+    // Collect all shape-like elements with their bounds
+    let allShapes =
+        slideDoc.Descendants(xname pNs "spTree")
+        |> Seq.collect (fun spTree -> spTree.Descendants())
+        |> Seq.filter (fun el ->
+            match el.Name.LocalName with
+            | "sp" | "graphicFrame" -> true
+            | _ -> false)
+        |> Seq.toList
+
+    // For each shape, get bounds (ensuring inherited transforms are materialised for placeholders)
+    let shapesWithBounds =
+        allShapes
+        |> List.choose (fun shape ->
+            ensurePlaceholderTransformFromInheritance inheritedTransformSources shape |> ignore
+            tryGetShapeBounds shape
+            |> Option.map (fun bounds -> shape, bounds))
+
+    // Identify generated tables that overlap content placeholders.
+    // Pandoc may still leave placeholder metadata on these table frames,
+    // so placeholder presence alone is not enough to exclude them.
+    let tables =
+        shapesWithBounds
+        |> List.filter (fun (shape, bounds) ->
+            isTableGraphicFrame shape &&
+            not (isProbablyBackgroundPicture slideWidthEmu slideHeightEmu bounds) &&
+            not (isWhollyInBottomStrip slideHeightEmu bounds))
+
+    // Identify slide text/content placeholders that might need moving.
+    let spCandidates =
+        shapesWithBounds
+        |> List.filter (fun (shape, _) ->
+            shape.Name.LocalName = "sp" &&
+            isMovableContentPlaceholder (tryGetPlaceholderInfo shape))
+
+    let mutable changed = false
+
+    for (tableShape, tableBounds) in tables do
+        let overlaps =
+            spCandidates
+            |> List.filter (fun (textShape, textBounds) ->
+                horizontallyAligned tableBounds textBounds
+                && verticallyOverlaps 1L tableBounds textBounds)
+
+        match overlaps |> List.sortByDescending (fun (_, bounds) -> bounds.Y + bounds.Cy) with
+        | [] ->
+            ()
+        | (textShape, textBounds) :: _ ->
+            // Move the deepest overlapping text placeholder below the table,
+            // shrinking it so its bottom edge stays fixed.
+            let tableBottom = effectiveTableBottomEmu tableShape tableBounds
+            let newTextY = tableBottom + tableTextGapEmu
+            let maxBottom = slideHeightEmu * (100L - bottomStripPct) / 100L
+            let textBottom = min (textBounds.Y + textBounds.Cy) maxBottom
+            let newTextCy = max 1L (textBottom - newTextY)
+
+            if newTextY < textBottom then
+                setShapeVerticalBounds textShape newTextY newTextCy |> ignore
+                changed <- true
+
+    if changed then
+        slideDoc.Save slidePath
+
+    changed
+
 let private unzipPptx (pptxPath: string) (unzipDirOpt: string option) =
     if not (File.Exists pptxPath) then
         failwithf "PPTX file not found: %s" pptxPath
@@ -793,6 +939,40 @@ let shrinkSlidePlaceholdersForLeftTreeInPlace (pptxPath: string) (slideNumber: i
     updateSlideInPlace pptxPath slideNumber (fun rootDir slidePath _ ->
         adjustSlidePlaceholdersForLeftTree leftTreePanelPct rootDir slidePath |> ignore
     ) unzipDirOpt
+
+/// Fix overlapping table/text placeholders on a slide caused by Pandoc's PPTX writer.
+let fixOverlappingTablePlaceholdersInPlace (pptxPath: string) (slideNumber: int) (unzipDirOpt: string option) : string option =
+    updateSlideInPlace pptxPath slideNumber (fun rootDir slidePath _ ->
+        fixOverlappingTablePlaceholders rootDir slidePath |> ignore
+    ) unzipDirOpt
+
+/// Fix overlapping table/text placeholders on all slides in a PPTX.
+let fixAllOverlappingTablePlaceholders (pptxPath: string) (unzipDirOpt: string option) : string option =
+    let unzipDir = unzipPptx pptxPath unzipDirOpt
+    let slidesDir = Path.Combine(unzipDir, "ppt", "slides")
+
+    if Directory.Exists slidesDir then
+        let slideFiles =
+            Directory.GetFiles(slidesDir, "slide*.xml", SearchOption.TopDirectoryOnly)
+            |> Array.choose (fun path ->
+                let name = Path.GetFileNameWithoutExtension path
+                if startsWithIgnoreCase "slide" name then
+                    match Int32.TryParse(name.Substring("slide".Length)) with
+                    | true, n -> Some n
+                    | _ -> None
+                else
+                    None)
+            |> Array.sort
+
+        let mutable anyFixed = false
+        for slideNum in slideFiles do
+            let slidePath = getSlidePath unzipDir slideNum
+            if File.Exists slidePath then
+                if fixOverlappingTablePlaceholders unzipDir slidePath then
+                    printfn "Fixed overlapping table placeholders on slide %d" slideNum
+                    anyFixed <- true
+
+    Some unzipDir
 
 /// Ensures a PPTX is extracted, then adjusts the two main placeholders on a slide so the vertical boundary between them moves.
 /// The outside vertical edges stay the same, and the gap between the inner vertical edges also stays the same.

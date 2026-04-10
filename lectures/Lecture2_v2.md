@@ -6,6 +6,7 @@ author: "Thomas Clarke"
 
 # Part 2a — From Instruction Fields to Behaviour
 
+
 ## Where we are
 
 <!-- Tree -->
@@ -53,6 +54,12 @@ The hardware must *choose* between behaviours each cycle.
 
 How can one circuit produce different outputs?
 
+$$\text{out} = \text{select} \;?\; A : B$$
+
+**MUXes select between combinational paths — and therefore between behaviours.**
+
+---
+
 ```mermaid
 flowchart LR
     A["A"] --> MUX
@@ -61,15 +68,25 @@ flowchart LR
     MUX --> OUT["out"]
 ```
 
-$$\text{out} = \text{select} \;?\; A : B$$
 
-**MUXes select between combinational paths — and therefore between behaviours.**
 
 ## Concept 15 — The ALU
+
+<!-- colwidth=60 -->
 
 The ALU is a functional block with selectable behaviour:
 
 $$\text{OUT} = f(A,\; B,\; \text{control})$$
+
+
+- control = 00 → ADD
+- control = 01 → SUB
+- control = 10 → AND
+
+**One block, many functions.**
+
+---
+
 
 ```mermaid
 flowchart LR
@@ -79,15 +96,9 @@ flowchart LR
     ALU --> OUT
 ```
 
-- control = 00 → ADD
-- control = 01 → SUB
-- control = 10 → AND
-
-**One block, many functions.**
-
 ## Concept 16 — Register file addressing
 
-<!-- Tree -->
+
 
 Instruction fields are addresses into the register file:
 
@@ -98,6 +109,28 @@ Instruction fields are addresses into the register file:
 The fields do not contain values.
 
 **They select which values to use.**
+
+## Not all fields are addresses (preview lecture 3)
+
+
+
+So far:
+
+- `ra`, `rb`, `rc` select **registers**
+- fields act as **addresses into the register file**
+
+But some instructions include **data directly**:
+
+`ADD R2, R1, #5`
+
+- `R1` → register value
+- `5` → **value stored in the instruction**
+
+**Not all instruction fields are addresses — some are data.**
+
+We will see how this works in Lecture 3.
+
+
 
 ## Concept 17 — Fields drive control
 
@@ -131,6 +164,16 @@ No software. Wires and gates.
 
 ## Concept 18 — Datapath implements the function
 
+
+$$\text{state}' = f_{\text{instruction}}(\text{state})$$
+
+- Registers supply state
+- ALU computes the function
+- Result writes back
+
+---
+
+
 ```mermaid
 flowchart LR
     RF["Register File"] --> ALU
@@ -138,12 +181,6 @@ flowchart LR
     ALU --> RES["result"]
     RES --> RF
 ```
-
-$$\text{state}' = f_{\text{instruction}}(\text{state})$$
-
-- Registers supply state
-- ALU computes the function
-- Result writes back
 
 ## Part 2a — summary
 
@@ -154,7 +191,7 @@ $$\text{state}' = f_{\text{instruction}}(\text{state})$$
 - Register file fields are addresses, not values
 - The datapath is the physical realisation of f(state) = state'
 
----
+
 
 # Mid-slot break
 
@@ -172,7 +209,6 @@ What is identical?
 
 Think first — then we will discuss.
 
----
 
 # Part 2b — Execution Over Time
 
@@ -231,6 +267,14 @@ Lecture 4 covers the PC in full.
 
 ## Concept 22 — Putting it together
 
+
+- Instruction memory stores the program
+- PC selects the current instruction
+- Datapath executes it
+
+---
+
+
 ```mermaid
 flowchart LR
     PC["Program Counter"] --> IM["Instruction Memory"]
@@ -240,10 +284,6 @@ flowchart LR
     RF --> ALU
     ALU --> RF
 ```
-
-- Instruction memory stores the program
-- PC selects the current instruction
-- Datapath executes it
 
 ## Harvard architecture
 
@@ -264,6 +304,14 @@ Von Neumann uses one memory — more flexible, more complex.
 
 Every cycle, the same sequence:
 
+
+**Fetch → Decode → Execute → Update → repeat.**
+
+One pass = one instruction = one cycle.
+
+---
+
+
 ```mermaid
 flowchart LR
     F["Fetch"] --> D["Decode"]
@@ -271,10 +319,6 @@ flowchart LR
     EX --> UP["Update state"]
     UP --> F
 ```
-
-**Fetch → Decode → Execute → Update → repeat.**
-
-One pass = one instruction = one cycle.
 
 ## EEP1 is one cycle per instruction
 

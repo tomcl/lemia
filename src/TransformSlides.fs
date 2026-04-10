@@ -578,10 +578,12 @@ let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (s
             let args =
                 $""" "{tempMd}" -o "{outPptx}" --reference-doc="{paths.ReferenceTemplate}" --resource-path="{allAssetPaths}" """ 
             run toolPaths.PandocExe args
-
-            //----------------Post-processing of pptx file to add slide background images----------------
+            //----Post-processing of pptx file to add slide background images & transform placeholders---
             let state =
-                PptxEditing.addSlideImagesInPlace slideImagePaths pictureFiles outPptx parseOutput state
+                PptxEditing.fixAllOverlappingTablePlaceholders outPptx state.UnzipDirOpt
+                |> (fun unzipDirOpt ->
+                    let state = { state with UnzipDirOpt = unzipDirOpt }
+                    PptxEditing.addSlideImagesInPlace slideImagePaths pictureFiles outPptx parseOutput state)    
             PptxEditing.zipPptx outPptx state.UnzipDirOpt |> ignore
             PptxEditing.validatePptx outPptx
             { state with UnzipDirOpt = None }, outPptx :: rebuilt
