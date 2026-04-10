@@ -696,8 +696,13 @@ let private slideVSpaceFromItems (items: ParseOutput list) =
                 | None -> state.ActiveDefault
 
             let tweaks =
-                match state.PrevKind, state.PrevEligibleIndex, kind, effectiveLineUnits with
-                | Some Eligible, Some boundaryIndex, Eligible, Some lineUnits ->
+                match state.PrevKind, state.PrevEligibleIndex, kind, state.PendingMarker, effectiveLineUnits with
+                | prevKind, None, Eligible, Some(lineUnits, _), _ when prevKind <> Some Table ->
+                    { BoundaryIndex = 0
+                      Region = Sole
+                      LineUnits = lineUnits }
+                    :: state.Tweaks
+                | Some Eligible, Some boundaryIndex, Eligible, _, Some lineUnits ->
                     { BoundaryIndex = boundaryIndex
                       Region = Sole
                       LineUnits = lineUnits }

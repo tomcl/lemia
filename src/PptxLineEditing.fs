@@ -233,6 +233,9 @@ let private makeSpacerParagraph (lineUnits: decimal) =
 let private insertSpacerParagraphAfter (lineUnits: decimal) (paragraph: XElement) =
     paragraph.AddAfterSelf(makeSpacerParagraph lineUnits)
 
+let private insertSpacerParagraphBefore (lineUnits: decimal) (paragraph: XElement) =
+    paragraph.AddBeforeSelf(makeSpacerParagraph lineUnits)
+
 let private applySlideParagraphSpacing (rootDir: string) (slidePath: string) (slideMetadata: SlideMetadata) =
     match slideMetadata.ParagraphVSpace with
     | [] ->
@@ -245,10 +248,15 @@ let private applySlideParagraphSpacing (rootDir: string) (slidePath: string) (sl
         tweaks
         |> List.sortBy _.BoundaryIndex
         |> List.iter (fun tweak ->
-            if tweak.Region = Sole && tweak.BoundaryIndex > 0 && tweak.BoundaryIndex < blocks.Length then
-                let paragraph = blocks.[tweak.BoundaryIndex - 1].Paragraphs |> List.last
-                insertSpacerParagraphAfter tweak.LineUnits paragraph
-                changed <- true)
+            if tweak.Region = Sole then
+                if tweak.BoundaryIndex = 0 && blocks.Length > 0 then
+                    let paragraph = blocks.[0].Paragraphs |> List.head
+                    insertSpacerParagraphBefore tweak.LineUnits paragraph
+                    changed <- true
+                elif tweak.BoundaryIndex > 0 && tweak.BoundaryIndex < blocks.Length then
+                    let paragraph = blocks.[tweak.BoundaryIndex - 1].Paragraphs |> List.last
+                    insertSpacerParagraphAfter tweak.LineUnits paragraph
+                    changed <- true)
 
         if changed then
             slideDoc.Save slidePath

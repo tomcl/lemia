@@ -6,8 +6,8 @@ author: Thomas Clarke
 
 ## What is computer architecture?
 
-@@1.5*
 
+@@3
 - Practical answer: Examine in detail an Issie CPU 
 - Theoretical answer: a model of what CPU hardware does
 - For now: "digital hardware that executes instructions"
@@ -62,7 +62,7 @@ The bits do not change. The interpretation does.
 How can the same bits mean different things?
 
 Split 16 bits differently: each group can have its own meaning:
-@@0.5
+@@1
 
 
 ```
