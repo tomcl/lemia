@@ -210,6 +210,8 @@ let displayHelp() =
     printfn "  --debugmeta, -dm        Print readable per-slide metadata for slides that have metadata"
     printfn "  --help, -h              Display this help message"
     printfn ""
+    printfn "Markdown vertical spacing: use standalone @@f or @@f* markers, e.g. @@0.5 or @@1.5*"
+    printfn ""
     printfn "%s" Preprocess.metaDataSyntax
 
 let rec unwrapException (ex: exn) =

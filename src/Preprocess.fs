@@ -54,7 +54,9 @@ let private tryParseVSpaceLine (line: string) =
     else
         match Decimal.TryParse(m.Groups["amount"].Value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture) with
         | true, amount when amount >= 0m ->
-            Some(1m + amount, m.Groups["isDefault"].Success)
+            let isDefault = m.Groups["isDefault"].Success
+            let lineUnits = if isDefault then 1m + amount else amount
+            Some(lineUnits, isDefault)
         | _ ->
             failwithf "Invalid vertical spacing marker: %s" line
 

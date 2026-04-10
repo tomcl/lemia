@@ -65,14 +65,13 @@ Split 16 bits differently: each group can have its own meaning:
 @@0.5
 
 
-
 ```
 10110  010  00  110101
 10  1100  1000  110101
 10110010 00110101
 ```
 
-@@0.5
+@@1
 Structure = how we split bits into fields.
 
 **Structure determines meaning.**

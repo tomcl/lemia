@@ -76,6 +76,30 @@ Examples:
 - `<!-- table1col1=20 table1col2=50 table1col3=30 -->`
 - `<!-- table2col1=25 table2col2=75 -->`
 
+## Vertical spacing markers
+
+Standalone `@@` markers can be used in markdown to add extra vertical space between paragraph-like blocks.
+
+Syntax:
+
+- `@@f` adds `f` extra line units at that one paragraph boundary
+- `@@f*` updates the running default paragraph spacing baseline from that point onward to `1 + f` line units
+
+Rules:
+
+- the marker line must contain only the marker, apart from surrounding whitespace
+- markers are replaced by blank lines in emitted markdown
+- markers apply between the nearest eligible blocks on either side
+- markers around tables are ignored
+- markers inside fenced code and mermaid blocks are ignored as spacing syntax
+- spacing inside a list block is not supported; a marker inside a list will split the list
+
+Examples:
+
+- `@@0.5`
+- `@@1`
+- `@@1.5*`
+
 ## Notes
 
 - Slides are generated via Pandoc and then post-processed as Open XML

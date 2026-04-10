@@ -472,7 +472,7 @@ let addSlideImagesInPlace
         let imagePath = pictureFiles.[index % pictureFiles.Length]
         let unzipDirOpt = shrinkSlidePlaceholdersForLeftTreeInPlace pptxPath slideNumber leftTreePanelPct unzipDirOpt
         let treePng = SlideImageRendering.getCachedLeftPanelSlidePng treePaths imagePath leftTreePanelPct
-        printfn "Adding image %s to slide %d" imagePath slideNumber
+        // printfn "Adding image %s to slide %d" imagePath slideNumber
         addImageToSlideInPlace pptxPath treePng slideNumber unzipDirOpt
 
     let state =

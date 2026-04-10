@@ -1,15 +1,24 @@
 module PptxLineEditing
 
 open System
+open System.IO
 open System.Xml.Linq
 open BuildTypes
 open PptxHelpers
+open Utilities
 
 let private textShapeNames =
     set [ "sp" ]
 
 type private ParagraphBlock =
     { Paragraphs: XElement list }
+
+type private ParagraphKind =
+    | Ordinary
+    | Bullet of key: string
+    | SpecialBlock of key: string
+
+let private approxLineSpacingPts = 18m
 
 let private hasVisibleText (paragraph: XElement) =
     paragraph.Descendants(xname aNs "t")
@@ -37,6 +46,77 @@ let private isBulletParagraph (paragraph: XElement) =
         let hasNoBullet = not (isNull (pPr.Element(xname aNs "buNone")))
         (hasBulletChild || hasLevel) && not hasNoBullet
 
+let private tryGetAttrValue (name: string) (el: XElement) =
+    let attr = el.Attribute(XName.Get name)
+    if isNull attr then None else Some attr.Value
+
+let private paragraphPropKey (paragraph: XElement) =
+    let pPr = paragraph.Element(xname aNs "pPr")
+
+    if isNull pPr then
+        ""
+    else
+        let attrs =
+            pPr.Attributes()
+            |> Seq.map (fun attr -> attr.Name.LocalName + "=" + attr.Value)
+            |> Seq.sort
+
+        let children =
+            pPr.Elements()
+            |> Seq.map (fun el ->
+                let attrText =
+                    el.Attributes()
+                    |> Seq.map (fun attr -> attr.Name.LocalName + "=" + attr.Value)
+                    |> Seq.sort
+                    |> String.concat ";"
+
+                if String.IsNullOrWhiteSpace attrText then el.Name.LocalName
+                else el.Name.LocalName + "[" + attrText + "]")
+            |> Seq.sort
+
+        Seq.append attrs children |> String.concat "|"
+
+let private paragraphTypefaceKey (paragraph: XElement) =
+    paragraph.Descendants(xname aNs "rPr")
+    |> Seq.choose (fun rPr ->
+        let latin = rPr.Element(xname aNs "latin")
+        if isNull latin then None else tryGetAttrValue "typeface" latin)
+    |> Seq.distinct
+    |> Seq.sort
+    |> String.concat ","
+
+let private isSpecialBlockParagraph (paragraph: XElement) =
+    let pPr = paragraph.Element(xname aNs "pPr")
+
+    let hasNonDefaultIndentation =
+        if isNull pPr then
+            false
+        else
+            let attrDiffersFromZero name =
+                match tryGetAttrValue name pPr with
+                | Some value when value <> "0" -> true
+                | _ -> false
+
+            attrDiffersFromZero "marL"
+            || attrDiffersFromZero "indent"
+            || attrDiffersFromZero "lvl"
+
+    let hasMonospaceTypeface =
+        let faces = paragraphTypefaceKey paragraph
+        not (String.IsNullOrWhiteSpace faces)
+        && (faces.Contains("Courier", StringComparison.OrdinalIgnoreCase)
+            || faces.Contains("Consolas", StringComparison.OrdinalIgnoreCase))
+
+    hasNonDefaultIndentation || hasMonospaceTypeface
+
+let private paragraphKind (paragraph: XElement) =
+    if isBulletParagraph paragraph then
+        Bullet(paragraphPropKey paragraph)
+    elif isSpecialBlockParagraph paragraph then
+        SpecialBlock(paragraphPropKey paragraph + "|font=" + paragraphTypefaceKey paragraph)
+    else
+        Ordinary
+
 let private paragraphBlocksFromShape (shape: XElement) =
     let txBody = shape.Element(xname pNs "txBody")
 
@@ -48,25 +128,25 @@ let private paragraphBlocksFromShape (shape: XElement) =
             |> Seq.filter hasVisibleText
             |> Seq.toList
 
-        let rec loop currentIsBullet currentParas acc remaining =
+        let rec loop currentKind currentParas acc remaining =
             match remaining with
             | [] ->
                 match currentParas with
                 | [] -> List.rev acc
                 | _ -> List.rev ({ Paragraphs = List.rev currentParas } :: acc)
             | paragraph :: rest ->
-                let isBullet = isBulletParagraph paragraph
+                let kind = paragraphKind paragraph
 
                 match currentParas with
                 | [] ->
-                    loop isBullet [ paragraph ] acc rest
-                | _ when currentIsBullet && isBullet ->
-                    loop true (paragraph :: currentParas) acc rest
+                    loop kind [ paragraph ] acc rest
+                | _ when currentKind = kind && kind <> Ordinary ->
+                    loop kind (paragraph :: currentParas) acc rest
                 | _ ->
                     let acc = { Paragraphs = List.rev currentParas } :: acc
-                    loop isBullet [ paragraph ] acc rest
+                    loop kind [ paragraph ] acc rest
 
-        loop false [] [] paragraphs
+        loop Ordinary [] [] paragraphs
 
 let private collectParagraphBlocks (rootDir: string) (slidePath: string) (slideDoc: XDocument) =
     let slideWidthEmu, slideHeightEmu = getSlideSizeEmu rootDir
@@ -128,21 +208,30 @@ let private addParagraphPropInSchemaOrder (pPr: XElement) (child: XElement) =
     | None ->
         pPr.Add child
 
-let private setParagraphSpaceAfter (lineUnits: decimal) (paragraph: XElement) =
-    let spacingValue = int (Math.Round(float (lineUnits * 100000m), MidpointRounding.AwayFromZero))
-    let pPr = getOrCreateParagraphProps paragraph
+let private makeSpacerParagraph (lineUnits: decimal) =
+    let spacingValue = int (Math.Round(float (lineUnits * approxLineSpacingPts * 100m), MidpointRounding.AwayFromZero))
 
-    pPr.Elements(xname aNs "spcAft") |> Seq.toList |> List.iter _.Remove()
-
-    addParagraphPropInSchemaOrder pPr (
+    XElement(
+        xname aNs "p",
         XElement(
-            xname aNs "spcAft",
+            xname aNs "pPr",
             XElement(
-                xname aNs "spcPct",
-                XAttribute(XName.Get "val", spacingValue)
-            )
+                xname aNs "spcAft",
+                XElement(
+                    xname aNs "spcPts",
+                    XAttribute(XName.Get "val", spacingValue)
+                )
+            ),
+            XElement(xname aNs "buNone")
+        ),
+        XElement(
+            xname aNs "endParaRPr",
+            XAttribute(XName.Get "sz", 100)
         )
     )
+
+let private insertSpacerParagraphAfter (lineUnits: decimal) (paragraph: XElement) =
+    paragraph.AddAfterSelf(makeSpacerParagraph lineUnits)
 
 let private applySlideParagraphSpacing (rootDir: string) (slidePath: string) (slideMetadata: SlideMetadata) =
     match slideMetadata.ParagraphVSpace with
@@ -158,7 +247,7 @@ let private applySlideParagraphSpacing (rootDir: string) (slidePath: string) (sl
         |> List.iter (fun tweak ->
             if tweak.Region = Sole && tweak.BoundaryIndex > 0 && tweak.BoundaryIndex < blocks.Length then
                 let paragraph = blocks.[tweak.BoundaryIndex - 1].Paragraphs |> List.last
-                setParagraphSpaceAfter tweak.LineUnits paragraph
+                insertSpacerParagraphAfter tweak.LineUnits paragraph
                 changed <- true)
 
         if changed then
