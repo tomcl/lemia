@@ -52,6 +52,31 @@ Generated outputs mirror lecture-relative paths where practical:
 - Mermaid PNGs are cached in `assetCache/` and copied into the required asset locations as needed
 - PPTX post-processing runs after Pandoc generation to add tree images, adjust placeholders, and apply table column metadata
 
+## Notes
+
+- Slides are generated via Pandoc and then post-processed as Open XML
+- Layout is controlled primarily by the PowerPoint template plus post-processing passes
+- Mermaid diagrams are rendered automatically
+- Table column width adjustment is controlled explicitly per column via metadata
+
+# Markdown syntax
+
+Markdown is Pandoc Markdown with embedded Mermaid and the extensions documented below.
+
+Typically Pandoc slides consist of two columns mapped to "two contents placeholder" or "one contnet placeholder" layouts. Typically:
+
+- LH textbox, RH image
+- single textbox
+- single image.
+
+## Columns
+
+Two columns are supported by a single `---` line delimiter. `::: Columns` syntax is not expected to be used.
+
+## Trees
+
+Any slide can be tagged with a "tree". In that case a nature picture will occupy whole height the LH 33% of the slide. the rest of the layout will be shrunk to fit the smaller space.
+
 ## Slide metadata
 
 Slide metadata is written as an HTML comment on a slide, for example:
@@ -100,9 +125,4 @@ Examples:
 - `@@1`
 - `@@1.5*`
 
-## Notes
 
-- Slides are generated via Pandoc and then post-processed as Open XML
-- Layout is controlled primarily by the PowerPoint template plus post-processing passes
-- Mermaid diagrams are rendered automatically
-- Table column width adjustment is controlled explicitly per column via metadata
