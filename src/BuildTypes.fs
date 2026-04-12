@@ -129,6 +129,7 @@ type PreprocessResult =
     { Markdown: string
       SlidePositions: (int * SlidePosition) list
       SlideMetadata: (int * SlideMetadata) list
+      FooterText: string option
       AssetSummaries: (string * int) list }
 
 type SlideImageState =

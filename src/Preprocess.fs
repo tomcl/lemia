@@ -494,6 +494,56 @@ let private writeMermaidAsset
 
     toMarkdownAbsolutePath assetPath
 
+let private tryGetYamlFrontMatterLines (src: string) =
+    let lines =
+        src
+        |> normaliseNewlines
+        |> fun s -> s.Split('\n') |> Array.toList
+
+    match lines with
+    | first :: rest when first.Trim() = "---" ->
+        let rec loop (acc: string list) (remaining: string list) =
+            match remaining with
+            | [] ->
+                None
+            | line :: tail when line.Trim() = "---" ->
+                Some(List.rev acc)
+            | line :: tail ->
+                loop (line :: acc) tail
+
+        loop [] rest
+    | _ ->
+        None
+
+let private tryGetYamlFooterText (src: string) =
+    let stripQuotes (text: string) =
+        let trimmed = text.Trim()
+
+        if trimmed.Length >= 2 then
+            let first = trimmed.[0]
+            let last = trimmed.[trimmed.Length - 1]
+
+            if (first = '"' && last = '"') || (first = '\'' && last = '\'') then
+                trimmed.Substring(1, trimmed.Length - 2)
+            else
+                trimmed
+        else
+            trimmed
+
+    src
+    |> tryGetYamlFrontMatterLines
+    |> Option.bind (fun lines ->
+        lines
+        |> List.tryPick (fun line ->
+            let m = Regex.Match(line, "^\s*footer\s*:\s*(?<value>.*)$")
+
+            if not m.Success then
+                None
+            else
+                let value = m.Groups["value"].Value |> stripQuotes
+
+                if String.IsNullOrWhiteSpace value then None else Some value))
+
 /// Parse markdown into a sequence of ParseOutput.
 /// Lines are individually parsed as metadata, headings, mermaid block starts, or normal lines.
 /// Mermaid blocks are then recognised as: start line (```mermaid with optional attributes), content lines, end line (```).
@@ -882,10 +932,12 @@ let preprocessMarkdownWithMermaid
         (paths: MermaidAssetPaths)
         (inputMdPath: string)
     : PreprocessResult =
-    
+
+    let src = File.ReadAllText(inputMdPath, Encoding.UTF8)
+    let footerText = tryGetYamlFooterText src
 
     let parsed =
-        File.ReadAllText(inputMdPath, Encoding.UTF8)
+        src
         |> parseMarkdown
 
     let markdown, assetSummaries = updateMermaidAssets run mmdcCmd paths parsed
@@ -897,6 +949,7 @@ let preprocessMarkdownWithMermaid
     { Markdown = markdown
       SlidePositions = slidePositions
       SlideMetadata = slideMetadata
+      FooterText = footerText
       AssetSummaries = assetSummaries }
 
 

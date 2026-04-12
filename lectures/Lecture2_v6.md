@@ -2,6 +2,7 @@
 title: DECA Part 2 - Computer Architecture
 subtitle: From Fixed Function to Programmable Machine
 author: Thomas Clarke
+footer: DECA2 Lecture 2
 ---
 
 ## Where we are

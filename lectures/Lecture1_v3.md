@@ -2,6 +2,7 @@
 title: DECA Part 2 - Computer Architecture
 subtitle: Lecture 1 - What Is An Instruction?
 author: Thomas Clarke
+footer: DECA2 Lecture 1
 ---
 
 ## Introduction

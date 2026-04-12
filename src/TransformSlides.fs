@@ -819,6 +819,7 @@ let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (s
             //----Post-processing of pptx file to add slide background images & transform placeholders---
             let state, parseOutput =
                 let unzipDirOpt = PptxMath.wrapTableMathForPowerPointInAllSlides outPptx state.UnzipDirOpt
+                let unzipDirOpt = PptxFooter.applyDeckFooterInAllSlides outPptx parseOutput.FooterText unzipDirOpt
                 let unzipDirOpt, parseOutput = resolveOutputSlideMetadata outPptx parseOutput unzipDirOpt
                 { state with UnzipDirOpt = unzipDirOpt }, parseOutput
 

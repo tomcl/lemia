@@ -11,6 +11,7 @@
     <Compile Include="src\SlideImageRendering.fs" />
     <Compile Include="src\PptFigureRendering.fs" />
     <Compile Include="src\PptxHelpers.fs" />
+    <Compile Include="src\PptxFooter.fs" />
     <Compile Include="src\PptxMath.fs" />
     <Compile Include="src\PptxAlign.fs" />
     <Compile Include="src\PptxLineEditing.fs" />
