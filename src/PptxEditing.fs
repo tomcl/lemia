@@ -11,10 +11,6 @@ type SlideImagePaths =
     { PictureDir: string
       TreeCacheDir: string }
 
-type TableOverlapFixResult =
-    { UnzipDir: string
-      AdjustedSlides: Set<int> }
-
 let private contentShapeNames =
     set [ "sp"; "pic"; "graphicFrame" ]
 
@@ -578,8 +574,8 @@ let fixOverlappingTablePlaceholdersInPlace (pptxPath: string) (slideNumber: int)
     ) unzipDirOpt
 
 /// Fix overlapping table/text placeholders on all slides in a PPTX.
-let fixAllOverlappingTablePlaceholders (unzipDir: string) : TableOverlapFixResult =
-    let slidesDir = Path.Combine(unzipDir, "ppt", "slides")
+let fixAllOverlappingTablePlaceholders (state: PresentationPostProcessState) =
+    let slidesDir = Path.Combine(state.UnzipDir, "ppt", "slides")
     let mutable adjustedSlides = Set.empty
 
     if Directory.Exists slidesDir then
@@ -596,14 +592,13 @@ let fixAllOverlappingTablePlaceholders (unzipDir: string) : TableOverlapFixResul
             |> Array.sort
 
         for slideNum in slideFiles do
-            let slidePath = getSlidePath unzipDir slideNum
+            let slidePath = getSlidePath state.UnzipDir slideNum
             if File.Exists slidePath then
-                if fixOverlappingTablePlaceholders unzipDir slidePath then
+                if fixOverlappingTablePlaceholders state.UnzipDir slidePath then
                     adjustedSlides <- adjustedSlides.Add slideNum
                     printfn "Fixed overlapping table placeholders on slide %d" slideNum
 
-    { UnzipDir = unzipDir
-      AdjustedSlides = adjustedSlides }
+    { state with AdjustedSlides = adjustedSlides }
 
 /// Ensures a PPTX is extracted, then adjusts the two main placeholders on a slide so the vertical boundary between them moves.
 /// The outside vertical edges stay the same, and the gap between the inner vertical edges also stays the same.
@@ -633,13 +628,12 @@ let advanceSlideImageState (state: SlideImageState) (slideMetadata: (int * Slide
         | Some _ ->
             { state with TreeIndex = treeIndex + 1 })
 
+/// Applies slide-image, table-column, and column-width metadata across the current unzipped PPTX deck.
 let addSlideImagesInPlace 
         (paths: SlideImagePaths) 
         (pictureFiles: string array) 
         (pptxPath: string)  
-        (res: PreprocessResult)
-        (state: SlideImageState)
-        (unzipDir: string) : SlideImageState * string =
+        (state: PresentationPostProcessState) =
     let treePaths: SlideImageRendering.TreeImagePaths =
         { CacheDir = paths.TreeCacheDir }
 
@@ -656,8 +650,8 @@ let addSlideImagesInPlace
         addImageToSlideInPlace pptxPath treePng slideNumber (Some unzipDir)
         |> Option.defaultValue unzipDir
 
-    let state =
-        ({| UnzipDir = unzipDir; TreeIndex = state.TreeIndex |}, res.SlideMetadata)
+    let slideImageState =
+        ({| UnzipDir = state.UnzipDir; TreeIndex = state.SlideImageState.TreeIndex |}, state.ParseOutput.SlideMetadata)
         ||> List.fold (fun state (slideNumber, md) ->
             let treeIndex = md.StartIndex |> Option.defaultValue state.TreeIndex
 
@@ -686,4 +680,6 @@ let addSlideImagesInPlace
 
             {| UnzipDir = unzipDir; TreeIndex = nextTreeIndex |})
 
-    { TreeIndex = state.TreeIndex }, state.UnzipDir
+    { state with
+        UnzipDir = slideImageState.UnzipDir
+        SlideImageState = { TreeIndex = slideImageState.TreeIndex } }

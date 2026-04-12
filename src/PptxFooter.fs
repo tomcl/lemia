@@ -3,6 +3,7 @@ module PptxFooter
 open System
 open System.IO
 open System.Xml.Linq
+open BuildTypes
 open PptxHelpers
 open Utilities
 
@@ -76,10 +77,10 @@ let private applyDeckFooterInSlide (slidePath: string) (footerText: string) =
     changed
 
 /// Applies a deck-level footer string to standard PowerPoint footer placeholders on all slides.
-let applyDeckFooterInAllSlides (footerTextOpt: string option) (unzipDir: string) : string =
-    match footerTextOpt with
+let applyDeckFooterInAllSlides (state: PresentationPostProcessState) =
+    match state.ParseOutput.FooterText with
     | Some footerText when not (String.IsNullOrWhiteSpace footerText) ->
-        let slidesDir = Path.Combine(unzipDir, "ppt", "slides")
+        let slidesDir = Path.Combine(state.UnzipDir, "ppt", "slides")
 
         if Directory.Exists slidesDir then
             let slideFiles =
@@ -99,6 +100,6 @@ let applyDeckFooterInAllSlides (footerTextOpt: string option) (unzipDir: string)
                 if applyDeckFooterInSlide slidePath footerText then
                     printfn "Applied deck footer on slide %d" slideNum
 
-        unzipDir
+        state
     | _ ->
-        unzipDir
+        state

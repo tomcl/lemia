@@ -138,6 +138,12 @@ type SlideImageState =
 module SlideImageState =
     let empty =
         { TreeIndex = 0 }
+
+type PresentationPostProcessState =
+    { ParseOutput: PreprocessResult
+      UnzipDir: string
+      AdjustedSlides: Set<int>
+      SlideImageState: SlideImageState }
 //-------------------- Low level type-related functions and constants ---------------------//
 
 let defaultTreeWidthPct = 33

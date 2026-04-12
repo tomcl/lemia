@@ -3,6 +3,7 @@ module PptxMath
 open System
 open System.IO
 open System.Xml.Linq
+open BuildTypes
 open PptxHelpers
 open Utilities
 
@@ -100,8 +101,8 @@ let private wrapTableMathForPowerPointInSlide (slidePath: string) =
         true
 
 /// Wraps Pandoc-generated table shapes that contain Office Math in PowerPoint compatibility markup.
-let wrapTableMathForPowerPointInAllSlides (unzipDir: string) : string =
-    let slidesDir = Path.Combine(unzipDir, "ppt", "slides")
+let wrapTableMathForPowerPointInAllSlides (state: PresentationPostProcessState) =
+    let slidesDir = Path.Combine(state.UnzipDir, "ppt", "slides")
 
     if Directory.Exists slidesDir then
         let slideFiles =
@@ -121,4 +122,4 @@ let wrapTableMathForPowerPointInAllSlides (unzipDir: string) : string =
             if wrapTableMathForPowerPointInSlide slidePath then
                 printfn "Wrapped table math for PowerPoint compatibility on slide %d" slideNum
 
-    unzipDir
+    state

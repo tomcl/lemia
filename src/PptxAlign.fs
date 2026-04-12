@@ -99,8 +99,9 @@ let private alignImageWithAdjacentTextInSlide (rootDir: string) (slidePath: stri
     | _ ->
         false
 
-let alignImagesWithAdjacentTextInAllSlides (skipSlides: Set<int>) (unzipDir: string) : string =
-    let slidesDir = Path.Combine(unzipDir, "ppt", "slides")
+/// Aligns eligible images with adjacent text across all slides, skipping slides already adjusted by table-overlap correction.
+let alignImagesWithAdjacentTextInAllSlides (state: PresentationPostProcessState) =
+    let slidesDir = Path.Combine(state.UnzipDir, "ppt", "slides")
 
     if Directory.Exists slidesDir then
         let slideFiles =
@@ -117,10 +118,10 @@ let alignImagesWithAdjacentTextInAllSlides (skipSlides: Set<int>) (unzipDir: str
             |> Array.sort
 
         for slideNum in slideFiles do
-            if not (skipSlides.Contains slideNum) then
-                let slidePath = getSlidePath unzipDir slideNum
+            if not (state.AdjustedSlides.Contains slideNum) then
+                let slidePath = getSlidePath state.UnzipDir slideNum
                 if File.Exists slidePath then
-                    if alignImageWithAdjacentTextInSlide unzipDir slidePath then
+                    if alignImageWithAdjacentTextInSlide state.UnzipDir slidePath then
                         printfn "Aligned adjacent image with text on slide %d" slideNum
 
-    unzipDir
+    state

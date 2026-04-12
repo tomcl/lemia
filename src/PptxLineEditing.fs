@@ -269,10 +269,14 @@ let applyParagraphSpacingInPlace (pptxPath: string) (slideNumber: int) (slideMet
     ) (Some unzipDir)
     |> Option.defaultValue unzipDir
 
-let applyAllParagraphSpacingInPlace (pptxPath: string) (slideMetadata: (int * SlideMetadata) list) (unzipDir: string) : string =
-    (unzipDir, slideMetadata)
-    ||> List.fold (fun unzipDir (slideNumber, metadata) ->
+/// Applies paragraph-spacing metadata across all slides in the current unzipped PPTX deck.
+let applyAllParagraphSpacingInPlace (pptxPath: string) (state: PresentationPostProcessState) =
+    let unzipDir =
+        (state.UnzipDir, state.ParseOutput.SlideMetadata)
+        ||> List.fold (fun unzipDir (slideNumber, metadata) ->
         if metadata.ParagraphVSpace.IsEmpty then
             unzipDir
         else
             applyParagraphSpacingInPlace pptxPath slideNumber metadata unzipDir)
+
+    { state with UnzipDir = unzipDir }

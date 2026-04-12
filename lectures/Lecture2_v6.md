@@ -5,6 +5,7 @@ author: Thomas Clarke
 footer: DECA2 Lecture 2
 ---
 
+
 ## Where we are
 
 
