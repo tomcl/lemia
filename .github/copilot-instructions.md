@@ -6,9 +6,11 @@
 - Defer path-structure cleanup until after dependency reduction and more real-world use; prioritize removing dependencies before improving tool discovery.
 - Use a trailing underscore for any derived subdirectory named after a file stem, reserving that suffix to avoid collisions with sibling source files; handle any source names that already end with '_' explicitly if needed.
 - For tree-slide shrinking in this repo, shrink every slide object except the tree background and objects lying wholly in the bottom strip of the slide, which represent footer, slide number, and datetime.
+- For horizontal placeholder/tree resizing in this repo, table graphicFrames should be treated like text: resize them horizontally, proportionally scale their internal column widths, determine left/right membership for colwidth by horizontal center, do not vertically scale them, and do not top-align them.
 - For PPTX table column width adjustment in this repo, prefer per-column manual metadata control if PowerPoint smart adjustment is not practical or reliable.
 - For PPTX paragraph-spacing in this repo, a separate spacer paragraph is considered the safest approach for boundaries around code/quote blocks.
 - New post-processing for Pandoc PPTX image alignment should live in a separate module `PptxAlign` and run after table-overlap correction, skipping slides where table-overlap correction made adjustments.
+- For placeholder width-driven image height adjustment in this repo, when there is no non-image placeholder to cap against (including the two-image case), use the fixed 9.43cm constant height cap rather than peer image height.
 
 ## Build Orchestration Guidelines
 - Prefer avoiding mutability in build orchestration; pass parsed args explicitly to the few targets that need them rather than capturing mutable build options.

@@ -1,12 +1,18 @@
 ---
-title: DECA Part 2
-subtitle: Computer Architecture
+title: DECA Part 2 - Computer Architecture
+subtitle: Lecture 1 - What Is An Instruction?
 author: Thomas Clarke
 ---
 
+## Introduction
+
+- This Term we will build on last Term's Digital Electronics
+- Studying Computer Architecture practices three new skills:
+  - Analyse and design larger digital systems: e.g. CPUs
+  - See how software is implemented by hardware
+  - Work with systems when some components are not fully specified
+
 ## What is computer architecture?
-
-
 
 - Practical answer: Examine in detail an Issie CPU 
   - Labs
@@ -24,6 +30,7 @@ author: Thomas Clarke
 ## "Hardware that executes instructions"
 
 <!-- Tree -->
+- Computer architecture is the CPU hardware that executes instructions
 - *Executes* - we will return to this
 - Key question for now:
   - **what is an instruction?**

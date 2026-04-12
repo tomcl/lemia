@@ -12,7 +12,7 @@ Last week:
 
 * An instruction is a structured bit pattern
 * Fields select registers and operations
-* state' = f_instr(state)
+* $\text{state}' = f_\text{instr}(\text{state})$
 
 In the transition lab:
 
@@ -157,7 +157,7 @@ $\text{state}' = f_\text{instr}(\text{state})$
 | Level | Content |
 |-------|---------|
 | **Assembler** | `ADD R3, R1, R2` |
-| **Machine word** | `[ADD \| 3 \| 1 \| 2]` — bits split into fields |
+| **Machine word** | `[ADD | 3 | 1 | 2]` — bits split into fields |
 | **Control signals** | opcode → ALU:ADD, ra → read R1, rb → read R2, rc → write R3 |
 | **State change** | R1=5, R2=7 → ALU computes 12 → R3 := 12 |
 
@@ -170,7 +170,7 @@ $\text{state}' = f_\text{instr}(\text{state})$
 | Level | Content |
 |-------|---------|
 | **Assembler** | `SUB R3, R1, R2` |
-| **Machine word** | `[SUB \| 3 \| 1 \| 2]` |
+| **Machine word** | `[SUB | 3 | 1 | 2]` |
 | **Control signals** | opcode → ALU:SUB, ra → read R1, rb → read R2, rc → write R3 |
 | **State change** | R1=5, R2=7 → ALU computes −2 → R3 := −2 |
 
@@ -278,7 +278,7 @@ We will trace this cycle by cycle, across all four levels.
 | | Detail |
 |---|---|
 | **PC** | 0 |
-| **Fetched instruction** | `[ADD \| 3 \| 0 \| 1]` |
+| **Fetched instruction** | `[ADD | 3 | 0 | 1]` |
 | **Control signals** | ALU: ADD, read R0 and R1, write R3 |
 | **Computation** | 3 + 5 = 8 |
 | **State after** | R0=3, R1=5, R2=4, **R3=8**, PC=1 |
@@ -288,7 +288,7 @@ We will trace this cycle by cycle, across all four levels.
 | | Detail |
 |---|---|
 | **PC** | 1 |
-| **Fetched instruction** | `[SUB \| 1 \| 2 \| 3]` |
+| **Fetched instruction** | `[SUB | 1 | 2 | 3]` |
 | **Control signals** | ALU: SUB, read R2 and R3, write R1 |
 | **Computation** | 4 − 8 = −4 |
 | **State after** | R0=3, **R1=−4**, R2=4, R3=8, PC=2 |
@@ -302,7 +302,7 @@ The output of each instruction is available as input to the next.
 | | Detail |
 |---|---|
 | **PC** | 2 |
-| **Fetched instruction** | `[ADD \| 2 \| 1 \| 0]` |
+| **Fetched instruction** | `[ADD\| 2 | 1 | 0]` |
 | **Control signals** | ALU: ADD, read R1 and R0, write R2 |
 | **Computation** | −4 + 3 = −1 |
 | **State after** | R0=3, R1=−4, **R2=−1**, R3=8, PC=3 |
@@ -356,12 +356,12 @@ Next week (L3): we go below the ISA and look inside the datapath.
 
 ## Part 2b summary
 
-<!-- tree -->
 
-* The PC sequences through instruction memory: PC_next = PC + 1
-* Each cycle: Fetch → Decode → Execute → Update
+<!-- tree treewidth=25 -->
+* The PC sequences through instruction memory: $PC_\text{next} = PC + 1$
+* Each cycle: *Fetch → Decode → Execute → Update*
 * One cycle = one instruction = one state transformation
-* A program is a sequence of transformations: state_{n+1} = f_{instr[n]}(state_n)
+* A program is a sequence of transformations: $\text{state}_{n+1} = f_\text{instr}[n](\text{state}_n)$
 * You can trace execution across levels using component interfaces, without knowing every internal detail
 
 ## Mentimeter 2

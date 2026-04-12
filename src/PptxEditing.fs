@@ -24,6 +24,132 @@ let private tableFixShapeNames =
 let private tableShapeNames =
     set [ "graphicFrame" ]
 
+let private singleImageTreeHeightEmu = 3394800L // 9.43cm
+
+let private isImageShape (shape: XElement) =
+    shape.Name.LocalName = "pic"
+
+let private isTableGraphicFrameShape (shape: XElement) =
+    shape.Name.LocalName = "graphicFrame"
+    && shape.Descendants(xname aNs "tbl") |> Seq.isEmpty |> not
+
+let private tryMaxOrNone (values: seq<int64>) =
+    values
+    |> Seq.fold (fun acc value ->
+        match acc with
+        | None -> Some value
+        | Some current -> Some(max current value)) None
+
+let private maxNonImageHeightForCandidates (candidates: ShapeBounds list) =
+    candidates
+    |> Seq.filter (fun bounds -> not (isImageShape bounds.Shape))
+    |> Seq.map _.Cy
+    |> tryMaxOrNone
+
+let private maxHeightCapForCandidates (candidates: ShapeBounds list) =
+    match maxNonImageHeightForCandidates candidates with
+    | Some _ as maxHeightOpt ->
+        maxHeightOpt
+    | None ->
+        Some singleImageTreeHeightEmu
+
+let private maxHeightCapForPair (otherBounds: ShapeBounds) =
+    if isImageShape otherBounds.Shape then
+        singleImageTreeHeightEmu
+    else
+        otherBounds.Cy
+
+let private adjustImageHeightAroundMidpoint (bounds: ShapeBounds) (newWidth: int64) (maxHeightOpt: int64 option) =
+    if bounds.Cx <= 0L then
+        false
+    else
+        let scaledHeight = max 1L (bounds.Cy * newWidth / bounds.Cx)
+        let newHeight =
+            match maxHeightOpt with
+            | Some maxHeight -> min scaledHeight maxHeight
+            | None -> scaledHeight
+
+        let newY = bounds.Y + ((bounds.Cy - newHeight) / 2L)
+
+        if newY = bounds.Y && newHeight = bounds.Cy then
+            false
+        else
+            setShapeVerticalBounds bounds.Shape newY newHeight
+
+let private tryGetTableGridCols (tableShape: XElement) =
+    tableShape.Descendants(xname aNs "tbl")
+    |> Seq.tryHead
+    |> Option.bind (fun tbl -> tbl.Element(xname aNs "tblGrid") |> Option.ofObj)
+    |> Option.map (fun tableGrid -> tableGrid.Elements(xname aNs "gridCol") |> Seq.toArray)
+    |> Option.filter (fun cols -> cols.Length > 0)
+
+let private setGridColumnWidths (gridCols: XElement array) (widths: int64 array) =
+    let mutable changed = false
+
+    Array.zip gridCols widths
+    |> Array.iter (fun (col, width) ->
+        let currentWidth = tryGetInt64Attr "w" col |> Option.defaultValue 0L
+        if currentWidth <> width then
+            col.SetAttributeValue(XName.Get "w", width)
+            changed <- true)
+
+    changed
+
+let private scaleTableColumnsForWidthChange (tableShape: XElement) (oldWidth: int64) (newWidth: int64) =
+    if oldWidth <= 0L || newWidth <= 0L then
+        false
+    else
+        match tryGetTableGridCols tableShape with
+        | None ->
+            false
+        | Some gridCols ->
+            let currentWidths =
+                gridCols
+                |> Array.map (fun col -> tryGetInt64Attr "w" col |> Option.defaultValue 0L)
+
+            let currentTotal =
+                match Array.sum currentWidths with
+                | total when total > 0L -> total
+                | _ -> int64 gridCols.Length
+
+            let targetTotal =
+                max 1L (int64 (Math.Round(decimal currentTotal * decimal newWidth / decimal oldWidth, MidpointRounding.AwayFromZero)))
+
+            let rawWidths = currentWidths |> Array.map (fun width -> decimal width * decimal targetTotal / decimal currentTotal)
+            let baseWidths = rawWidths |> Array.map (fun raw -> int64 (Math.Floor raw))
+            let remainder = int (targetTotal - Array.sum baseWidths)
+            let widths = Array.copy baseWidths
+
+            rawWidths
+            |> Array.mapi (fun i raw -> i, raw - decimal baseWidths.[i])
+            |> Array.sortByDescending snd
+            |> Array.truncate remainder
+            |> Array.iter (fun (i, _) -> widths.[i] <- widths.[i] + 1L)
+
+            setGridColumnWidths gridCols widths
+
+let private horizontalCenter (bounds: ShapeBounds) =
+    bounds.X + bounds.Cx / 2L
+
+let private adjustShapeIntoColumn (bounds: ShapeBounds) (oldX: int64) (oldWidth: int64) (newX: int64) (newWidth: int64) =
+    if oldWidth <= 0L || newWidth <= 0L then
+        false
+    else
+        let nextX = newX + ((bounds.X - oldX) * newWidth / oldWidth)
+        let nextWidth = max 1L (bounds.Cx * newWidth / oldWidth)
+
+        let horizontalChanged =
+            if nextX = bounds.X && nextWidth = bounds.Cx then false
+            else setShapeHorizontalBounds bounds.Shape nextX nextWidth
+
+        let tableChanged =
+            if isTableGraphicFrameShape bounds.Shape then
+                scaleTableColumnsForWidthChange bounds.Shape bounds.Cx nextWidth
+            else
+                false
+
+        horizontalChanged || tableChanged
+
 let private tryGetMainShapeBounds
     (slideWidthEmu: int64)
     (slideHeightEmu: int64)
@@ -36,9 +162,10 @@ let private tryGetMainShapeBounds
         tryGetShapeBounds shape
     | Some _ ->
         None
-    | None when shape.Name.LocalName = "pic" ->
+    | None when shape.Name.LocalName = "pic" || isTableGraphicFrameShape shape ->
         match tryGetShapeBounds shape with
-        | Some bounds when not (isProbablyBackgroundPicture slideWidthEmu slideHeightEmu bounds) -> Some bounds
+        | Some bounds when not (isProbablyBackgroundPicture slideWidthEmu slideHeightEmu bounds)
+                           && not (isWhollyInBottomStrip slideHeightEmu bounds) -> Some bounds
         | _ -> None
     | _ ->
         None
@@ -71,6 +198,8 @@ let private adjustSlidePlaceholdersForLeftTree (leftTreePanelPct: int) (rootDir:
         |> Seq.choose (tryGetBoundsForLeftTreeAdjustment slideWidthEmu slideHeightEmu inheritedTransformSources)
         |> Seq.toList
 
+    let maxPeerHeightOpt = maxHeightCapForCandidates candidates
+
     let changedCount =
         match candidates with
         | [] ->
@@ -78,8 +207,32 @@ let private adjustSlidePlaceholdersForLeftTree (leftTreePanelPct: int) (rootDir:
         | _ ->
             candidates
             |> Seq.sumBy (fun bounds ->
-                if adjustShapeIntoRightRegion reservedLeftWidth slideWidthEmu targetWidth bounds then 1
-                else 0)
+                let newLeft = reservedLeftWidth + (bounds.X * targetWidth / slideWidthEmu)
+                let newWidth = max 1L (bounds.Cx * targetWidth / slideWidthEmu)
+
+                let horizontalChanged =
+                    if newLeft = bounds.X && newWidth = bounds.Cx then false
+                    else setShapeHorizontalBounds bounds.Shape newLeft newWidth
+
+                let tableChanged =
+                    if isTableGraphicFrameShape bounds.Shape then
+                        scaleTableColumnsForWidthChange bounds.Shape bounds.Cx newWidth
+                    else
+                        false
+
+                let verticalChanged =
+                    if isImageShape bounds.Shape then
+                        let maxHeightOpt =
+                            match maxPeerHeightOpt with
+                            | Some maxHeight -> Some maxHeight
+                            | None when candidates.Length = 1 -> Some singleImageTreeHeightEmu
+                            | None -> None
+
+                        adjustImageHeightAroundMidpoint bounds newWidth maxHeightOpt
+                    else
+                        false
+
+                if horizontalChanged || tableChanged || verticalChanged then 1 else 0)
 
     if changedCount > 0 then
         slideDoc.Save slidePath
@@ -131,6 +284,14 @@ let private adjustMainPlaceholdersInSlide (leftPlaceholderWidthPct: int) (rootDi
             let newLeftWidth = rawLeftWidth |> max 1L |> min (combinedWidth - 1L)
             let newRightX = outerLeft + newLeftWidth + gap
             let newRightWidth = outerRight - newRightX
+            let oldDivider = left.X + left.Cx + gap / 2L
+
+            let extraTables =
+                candidates
+                |> List.filter (fun bounds ->
+                    isTableGraphicFrameShape bounds.Shape
+                    && not (obj.ReferenceEquals(bounds.Shape, left.Shape))
+                    && not (obj.ReferenceEquals(bounds.Shape, right.Shape)))
 
             let leftChanged =
                 left.X <> outerLeft || left.Cx <> newLeftWidth
@@ -141,14 +302,35 @@ let private adjustMainPlaceholdersInSlide (leftPlaceholderWidthPct: int) (rootDi
             if leftChanged || rightChanged then
                 setShapeHorizontalBounds left.Shape outerLeft newLeftWidth |> ignore
                 setShapeHorizontalBounds right.Shape newRightX newRightWidth |> ignore
+
+                if isTableGraphicFrameShape left.Shape then
+                    scaleTableColumnsForWidthChange left.Shape left.Cx newLeftWidth |> ignore
+
+                if isTableGraphicFrameShape right.Shape then
+                    scaleTableColumnsForWidthChange right.Shape right.Cx newRightWidth |> ignore
+
+                if isImageShape left.Shape then
+                    let maxHeight = maxHeightCapForPair right
+                    adjustImageHeightAroundMidpoint left newLeftWidth (Some maxHeight) |> ignore
+
+                if isImageShape right.Shape then
+                    let maxHeight = maxHeightCapForPair left
+                    adjustImageHeightAroundMidpoint right newRightWidth (Some maxHeight) |> ignore
+
+                extraTables
+                |> List.iter (fun tableBounds ->
+                    if horizontalCenter tableBounds < oldDivider then
+                        adjustShapeIntoColumn tableBounds left.X left.Cx outerLeft newLeftWidth |> ignore
+                    else
+                        adjustShapeIntoColumn tableBounds right.X right.Cx newRightX newRightWidth |> ignore)
+
                 slideDoc.Save slidePath
     | None ->
         ()
 
 /// Returns true if a graphicFrame element contains an a:tbl (i.e. it is a table).
 let private isTableGraphicFrame (shape: XElement) =
-    shape.Name.LocalName = "graphicFrame"
-    && shape.Descendants(xname aNs "tbl") |> Seq.isEmpty |> not
+    isTableGraphicFrameShape shape
 
 /// Returns true if two bounds overlap vertically by at least minOverlap EMUs.
 let private verticallyOverlaps (minOverlap: int64) (a: ShapeBounds) (b: ShapeBounds) =
@@ -202,17 +384,9 @@ let private setTableColumnWidths (tableShape: XElement) (tableCols: TableCol lis
         |> Seq.tryHead
         |> Option.defaultWith (fun () -> failwith "Expected a:tbl inside table graphicFrame.")
 
-    let tableGrid =
-        table.Element(xname aNs "tblGrid")
-        |> Option.ofObj
-        |> Option.defaultWith (fun () -> failwith "Expected a:tblGrid inside a:tbl.")
-
     let gridCols =
-        tableGrid.Elements(xname aNs "gridCol")
-        |> Seq.toArray
-
-    if gridCols.Length = 0 then
-        failwith "Expected at least one a:gridCol inside a:tblGrid."
+        tryGetTableGridCols tableShape
+        |> Option.defaultWith (fun () -> failwith "Expected at least one a:gridCol inside a:tblGrid.")
 
     let duplicateCols =
         tableCols
@@ -276,16 +450,7 @@ let private setTableColumnWidths (tableShape: XElement) (tableCols: TableCol lis
     |> Array.truncate remainder
     |> Array.iter (fun (i, _) -> widths.[i] <- widths.[i] + 1L)
 
-    let mutable changed = false
-
-    Array.zip gridCols widths
-    |> Array.iter (fun (col, width) ->
-        let currentWidth = tryGetInt64Attr "w" col |> Option.defaultValue 0L
-        if currentWidth <> width then
-            col.SetAttributeValue(XName.Get "w", width)
-            changed <- true)
-
-    changed
+    setGridColumnWidths gridCols widths
 
 let private adjustTableColumnsInSlide (tableCols: TableCol list) (slidePath: string) =
     match tableCols with
