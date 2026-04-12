@@ -25,6 +25,10 @@ type ParagraphVSpace =
       Region: ContentRegion
       LineUnits: decimal }
 
+type SlidePosition =
+    { SectionslidesBefore: int
+      TitleText: string option }
+
 type SlideMetadata = {
     Tree : TreeSpec option; 
     ColAdjust: int option
@@ -32,16 +36,30 @@ type SlideMetadata = {
     TableColAdjust: TableCol list
     ParagraphVSpace: ParagraphVSpace list
     DefaultParagraphVSpace: decimal option
+    SlidePosition: SlidePosition
     }
 
 module SlideMetadata =
+    let emptyPosition: SlidePosition =
+        { SectionslidesBefore = 0
+          TitleText = None }
+
     let empty: SlideMetadata =
         { Tree = None
           ColAdjust = None
           StartIndex = None
           TableColAdjust = []
           ParagraphVSpace = []
-          DefaultParagraphVSpace = None }
+          DefaultParagraphVSpace = None
+          SlidePosition = emptyPosition }
+
+    let isEmpty (md: SlideMetadata) =
+        md.Tree.IsNone
+        && md.ColAdjust.IsNone
+        && md.StartIndex.IsNone
+        && md.TableColAdjust.IsEmpty
+        && md.ParagraphVSpace.IsEmpty
+        && md.DefaultParagraphVSpace.IsNone
 
     let getMetaDebugging (md: SlideMetadata) =
         let lines =
@@ -109,6 +127,7 @@ with member this.IsHeader = match this with | MDHeader _ | MDSection _ -> true |
 
 type PreprocessResult =
     { Markdown: string
+      SlidePositions: (int * SlidePosition) list
       SlideMetadata: (int * SlideMetadata) list
       AssetSummaries: (string * int) list }
 

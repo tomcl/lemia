@@ -558,8 +558,8 @@ let private slideCommentMetadataFromParsed (parsed: ParseOutput list) : (int * S
             failwith "Metadata comments are not allowed before the first slide header."
         | MetaData _ ->
             currentSlide, (currentSlide, item) :: acc
-        | _ -> // lines before the first header create slide 1 there.
-            max 1 currentSlide, acc
+        | _ ->
+            currentSlide, acc
 
     let slideLines =
         ((0,[]), parsed)
@@ -634,8 +634,10 @@ let private slideItemsByNumber (parsed: ParseOutput list) =
             let nextSlide = currentSlide + 1
             nextSlide, (nextSlide, item) :: acc
         | _ ->
-            let slideNumber = max 1 currentSlide
-            slideNumber, (slideNumber, item) :: acc
+            if currentSlide = 0 then
+                currentSlide, acc
+            else
+                currentSlide, (currentSlide, item) :: acc
 
     ((0, []), parsed)
     ||> List.fold folder
@@ -743,6 +745,33 @@ let private slideVSpaceFromParsed (parsed: ParseOutput list) =
         else
             Some(slideNumber, tweaks, defaultLineUnits))
 
+let private headingTitleText (line: string) =
+    line.Trim().TrimStart('#').Trim()
+
+let private slidePositionsFromParsed (parsed: ParseOutput list) : (int * SlidePosition) list =
+    let folder (currentSlide, sectionsBefore, acc) item =
+        match item with
+        | MDSection _ ->
+            let nextSlide = currentSlide + 1
+            let pos =
+                { SectionslidesBefore = sectionsBefore
+                  TitleText = None }
+
+            nextSlide, sectionsBefore + 1, (nextSlide, pos) :: acc
+        | MDHeader line ->
+            let nextSlide = currentSlide + 1
+            let pos =
+                { SectionslidesBefore = sectionsBefore
+                  TitleText = Some(headingTitleText line) }
+
+            nextSlide, sectionsBefore, (nextSlide, pos) :: acc
+        | _ ->
+            currentSlide, sectionsBefore, acc
+
+    ((0, 0, []), parsed)
+    ||> List.fold folder
+    |> fun (_, _, positions) -> List.rev positions
+
 let private slideMetadataFromParsed (parsed: ParseOutput list) : (int * SlideMetadata) list =
     let commentMetadata =
         slideCommentMetadataFromParsed parsed
@@ -752,6 +781,10 @@ let private slideMetadataFromParsed (parsed: ParseOutput list) : (int * SlideMet
         slideVSpaceFromParsed parsed
         |> List.map (fun (slideNumber, tweaks, defaultLineUnits) ->
             slideNumber, (tweaks, defaultLineUnits))
+        |> Map.ofList
+
+    let slidePositions =
+        slidePositionsFromParsed parsed
         |> Map.ofList
 
     [ commentMetadata |> Map.keys
@@ -773,9 +806,10 @@ let private slideMetadataFromParsed (parsed: ParseOutput list) : (int * SlideMet
         let slideMetadata =
             { baseMetadata with
                 ParagraphVSpace = tweaks
-                DefaultParagraphVSpace = defaultLineUnits }
+                DefaultParagraphVSpace = defaultLineUnits
+                SlidePosition = slidePositions |> Map.tryFind slideNumber |> Option.defaultValue SlideMetadata.emptyPosition }
 
-        if slideMetadata = SlideMetadata.empty then None
+        if SlideMetadata.isEmpty slideMetadata then None
         else Some(slideNumber, slideMetadata))
     |> Seq.toList
 
@@ -855,11 +889,13 @@ let preprocessMarkdownWithMermaid
         |> parseMarkdown
 
     let markdown, assetSummaries = updateMermaidAssets run mmdcCmd paths parsed
+    let slidePositions = slidePositionsFromParsed parsed
     let slideMetadata = slideMetadataFromParsed parsed
 
     
 
     { Markdown = markdown
+      SlidePositions = slidePositions
       SlideMetadata = slideMetadata
       AssetSummaries = assetSummaries }
 

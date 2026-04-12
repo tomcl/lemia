@@ -493,6 +493,205 @@ let generateImageAssets (paths: NamedImagePaths) (sharedDependencies: seq<string
         else
             printfn "Image asset up-to-date: %s" rel
 
+type private OutputSlideInfo =
+    { SlideNumber: int
+      TitleText: string option }
+
+let private normalizeTitleText (text: string) =
+    text
+        .Replace("\u2018", "'")
+        .Replace("\u2019", "'")
+        .Replace("\u201C", "\"")
+        .Replace("\u201D", "\"")
+        .Replace("\u2013", "-")
+        .Replace("\u2014", "-")
+        .Replace("\u2026", "...")
+        .Replace("\u00A0", " ")
+        .Split([| ' '; '\t'; '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries)
+    |> String.concat " "
+
+let private tryGetOutputSlideTitleText (slidePath: string) =
+    let slideDoc = System.Xml.Linq.XDocument.Load slidePath
+    let titleTypes = set [ "title"; "ctrTitle"; "subTitle" ]
+
+    PptxHelpers.slideShapeElements (set [ "sp" ]) slideDoc
+    |> Seq.tryPick (fun shape ->
+        match PptxHelpers.tryGetPlaceholderInfo shape with
+        | Some ph when ph.Type |> Option.exists titleTypes.Contains ->
+            let text =
+                shape.Descendants(PptxHelpers.xname PptxHelpers.aNs "t")
+                |> Seq.map _.Value
+                |> String.concat " "
+                |> normalizeTitleText
+
+            if String.IsNullOrWhiteSpace text then None else Some text
+        | _ ->
+            None)
+
+let private getOutputSlides (unzipDir: string) =
+    let slidesDir = Path.Combine(unzipDir, "ppt", "slides")
+
+    if Directory.Exists slidesDir then
+        Directory.GetFiles(slidesDir, "slide*.xml", SearchOption.TopDirectoryOnly)
+        |> Array.choose (fun path ->
+            let name = Path.GetFileNameWithoutExtension path
+
+            if startsWithIgnoreCase "slide" name then
+                let suffix = name.Substring("slide".Length)
+
+                match Int32.TryParse suffix with
+                | true, slideNumber when slideNumber > 0 ->
+                    Some
+                        { SlideNumber = slideNumber
+                          TitleText = tryGetOutputSlideTitleText path }
+                | _ ->
+                    None
+            else
+                None)
+        |> Array.sortBy _.SlideNumber
+        |> Array.toList
+    else
+        []
+
+let rec private takeLeadingUntitledLogicalSlides acc (remaining: (int * SlidePosition) list) =
+    match remaining with
+    | (_, (pos: SlidePosition)) as slide :: rest when pos.TitleText.IsNone ->
+        takeLeadingUntitledLogicalSlides (slide :: acc) rest
+    | _ ->
+        List.rev acc, remaining
+
+let private tryFindMatchingTitledOutputSlide (expectedTitle: string) (slides: OutputSlideInfo list) =
+    let expectedTitle = normalizeTitleText expectedTitle
+
+    let rec loop skipped remaining =
+        match remaining with
+        | [] ->
+            None
+        | slide :: rest ->
+            match slide.TitleText with
+            | Some title when normalizeTitleText title = expectedTitle ->
+                Some(List.rev skipped, slide, rest)
+            | _ ->
+                loop (slide :: skipped) rest
+
+    loop [] slides
+
+let private trimInitialOutputSlidesForLogicalDeck (logicalSlides: (int * SlidePosition) list) (outputSlides: OutputSlideInfo list) =
+    let leadingSectionSlides, restLogical = takeLeadingUntitledLogicalSlides [] logicalSlides
+    let sectionCount = leadingSectionSlides.Length
+
+    match restLogical with
+    | [] ->
+        if outputSlides.Length <= sectionCount then
+            outputSlides
+        else
+            outputSlides |> List.skip (outputSlides.Length - sectionCount)
+    | (_, pos) :: _ ->
+        let nextTitle =
+            pos.TitleText
+            |> Option.defaultWith (fun () -> failwith "Expected titled logical slide after leading section slides.")
+
+        match tryFindMatchingTitledOutputSlide nextTitle outputSlides with
+        | None ->
+            outputSlides
+        | Some(skipped, matched, restOutput) ->
+            if skipped.Length < sectionCount then
+                failwithf "Could not map %d section slide(s) before titled slide '%s'." sectionCount nextTitle
+
+            let keptSkipped =
+                skipped
+                |> List.skip (skipped.Length - sectionCount)
+
+            keptSkipped @ (matched :: restOutput)
+
+let private resolveLogicalSlidesToOutputSlides (slidePositions: (int * SlidePosition) list) (outputSlides: OutputSlideInfo list) : (int * int) list =
+    let failMapping fmt =
+        Printf.ksprintf failwith fmt
+
+    let rec loop sectionsBefore (remainingLogical: (int * SlidePosition) list) (remainingOutput: OutputSlideInfo list) acc =
+        match remainingLogical with
+        | [] ->
+            List.rev acc
+        | (_, (pos: SlidePosition)) :: _ when pos.TitleText.IsNone ->
+            let sectionSlides, restLogical = takeLeadingUntitledLogicalSlides [] remainingLogical
+            let sectionCount = sectionSlides.Length
+
+            let chosenSlides, nextOutput =
+                match restLogical with
+                | [] ->
+                    let untitledOutput = remainingOutput |> List.filter (fun slide -> slide.TitleText.IsNone)
+
+                    if untitledOutput.Length < sectionCount then
+                        failMapping "Could not map %d section slide(s) at end of deck." sectionCount
+
+                    untitledOutput |> List.skip (untitledOutput.Length - sectionCount), []
+                | (_, nextPos) :: _ ->
+                    let nextTitle = nextPos.TitleText |> Option.defaultWith (fun () -> failMapping "Expected titled slide after section slides.")
+
+                    match tryFindMatchingTitledOutputSlide nextTitle remainingOutput with
+                    | None ->
+                        failMapping "Could not find output slide with title '%s'." nextTitle
+                    | Some(skipped, matched, restOutput) ->
+                        if skipped.Length < sectionCount then
+                            failMapping "Could not map %d section slide(s) before titled slide '%s'." sectionCount nextTitle
+
+                        skipped |> List.skip (skipped.Length - sectionCount), matched :: restOutput
+
+            let mappedSections =
+                (sectionSlides, chosenSlides)
+                ||> List.mapi2 (fun index (logicalSlide, pos) outputSlide ->
+                    let outputPosition: SlidePosition =
+                        { SectionslidesBefore = sectionsBefore
+                          + index
+                          TitleText = outputSlide.TitleText }
+
+                    if outputPosition.SectionslidesBefore <> pos.SectionslidesBefore then
+                        failMapping "Section slide mapping mismatch for logical slide %d." logicalSlide
+
+                    logicalSlide, outputSlide.SlideNumber)
+
+            loop (sectionsBefore + sectionCount) restLogical nextOutput (List.rev mappedSections @ acc)
+        | (logicalSlide, (pos: SlidePosition)) :: restLogical ->
+            let title = pos.TitleText |> Option.defaultWith (fun () -> failMapping "Expected titled logical slide %d." logicalSlide)
+
+            match tryFindMatchingTitledOutputSlide title remainingOutput with
+            | None ->
+                failMapping "Could not find output slide for logical slide %d with title '%s'." logicalSlide title
+            | Some(skipped, matched, restOutput) ->
+                if skipped |> List.exists (fun slide -> slide.TitleText.IsSome) then
+                    failMapping "Unexpected titled output slide encountered before logical slide %d titled '%s'." logicalSlide title
+
+                let outputPosition: SlidePosition =
+                    { SectionslidesBefore = sectionsBefore
+                      TitleText = matched.TitleText }
+
+                let expectedTitle = pos.TitleText |> Option.map normalizeTitleText
+                let actualTitle = outputPosition.TitleText |> Option.map normalizeTitleText
+
+                if outputPosition.SectionslidesBefore <> pos.SectionslidesBefore || actualTitle <> expectedTitle then
+                    failMapping "Titled slide mapping mismatch for logical slide %d. Expected title '%s'." logicalSlide title
+
+                loop sectionsBefore restLogical restOutput ((logicalSlide, matched.SlideNumber) :: acc)
+
+    loop 0 slidePositions outputSlides []
+
+let private resolveOutputSlideMetadata (pptxPath: string) (res: PreprocessResult) (unzipDirOpt: string option) =
+    let unzipDir = PptxHelpers.unzipPptx pptxPath unzipDirOpt
+    let outputSlides = getOutputSlides unzipDir |> trimInitialOutputSlidesForLogicalDeck res.SlidePositions
+    let slideNumberMap = resolveLogicalSlidesToOutputSlides res.SlidePositions outputSlides |> Map.ofList
+
+    let resolvedSlideMetadata =
+        res.SlideMetadata
+        |> List.map (fun (logicalSlide, md) ->
+            let outputSlide =
+                slideNumberMap
+                |> Map.tryFind logicalSlide
+                |> Option.defaultWith (fun () -> failwithf "Could not resolve output slide for logical slide %d." logicalSlide)
+
+            outputSlide, md)
+
+    Some unzipDir, { res with SlideMetadata = resolvedSlideMetadata }
+
 let private printMetaDebugging (relMd: string) (slideMetadata: (int * SlideMetadata) list) =
     match slideMetadata with
     | [] ->
@@ -513,6 +712,7 @@ let private printMetaDebugging (relMd: string) (slideMetadata: (int * SlideMetad
                 TableColAdjust=[]
                 ParagraphVSpace=[]
                 DefaultParagraphVSpace=None
+                SlidePosition=_
                } -> false
             | _ -> true)
         |> List.iter (fun (slideNumber, md) ->
@@ -617,7 +817,8 @@ let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (s
             run toolPaths.PandocExe args
             //----Post-processing of pptx file to add slide background images & transform placeholders---
             let state =
-                let overlapFix = PptxEditing.fixAllOverlappingTablePlaceholders outPptx state.UnzipDirOpt
+                let unzipDirOpt, parseOutput = resolveOutputSlideMetadata outPptx parseOutput state.UnzipDirOpt
+                let overlapFix = PptxEditing.fixAllOverlappingTablePlaceholders outPptx unzipDirOpt
                 let unzipDirOpt = PptxAlign.alignImagesWithAdjacentTextInAllSlides outPptx overlapFix.AdjustedSlides overlapFix.UnzipDirOpt
                 { state with UnzipDirOpt = unzipDirOpt }
                 |> (fun state ->

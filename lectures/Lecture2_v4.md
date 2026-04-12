@@ -141,6 +141,8 @@ The hardware does step 1 (fixed wiring). The instruction format defines step 2.
 
 ## Five-level trace: one instruction
 
+<!-- colwidth=60 table1col1=20-->
+
 | Level | Content |
 |-------|---------|
 | **Assembler** | `ADD R3, R1, R2` |
@@ -155,7 +157,7 @@ The hardware does step 1 (fixed wiring). The instruction format defines step 2.
 
 ## The same trace for SUB
 
-Now consider `SUB R3, R1, R2` with the same register values.
+<!-- colwidth=60 table1col1=20-->
 
 | Level | ADD | SUB |
 |-------|-----|-----|
@@ -163,6 +165,10 @@ Now consider `SUB R3, R1, R2` with the same register values.
 | **Fields interpreted** | opcode = ADD | opcode = SUB |
 | **Control signals** | ALU control: ADD | ALU control: SUB |
 | **State change** | R3 := 12 | R3 := −2 |
+
+---
+
+Now consider `SUB R3, R1, R2` with the same register values.
 
 Only the opcode bits changed → only the ALU control line changed → only the result changed.
 
