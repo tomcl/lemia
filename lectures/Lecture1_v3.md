@@ -176,7 +176,9 @@ flowchart LR
 
 
 
-## The Register File
+
+
+## A Register File implementation
 
 
 A small register file can be built from components you already know:
@@ -201,7 +203,7 @@ You can see the components implementing aRead port, and a write port.
 
 The instruction controls hardware.
 
-## Opcode and operand fields encode differnet things
+## Opcode and operand fields encode different things
 
 - **opcode** — selects *what* to compute
 - **rc** — selects *where* to write
@@ -326,6 +328,8 @@ After execution: a new state.
 
 ## Instruction as transformation
 
+<!-- tree -->
+
 ```text
 state' = f_instruction(state)
 ```
@@ -357,6 +361,8 @@ Each instruction reads the current state and writes one register.
 
 ## Locality
 
+<!-- tree treewidth=28 -->
+
 Most instructions change only a small part of the state.
 
 ```text
@@ -371,25 +377,6 @@ This is surprisingly restrictive.
 
 **Later we ask: can architectures do more per instruction?**
 
-
-
-
-
-## Locality
-
-
-
-Most instructions change **only one** register:
-
-```
-ADD R3, R1, R2
-```
-
-- R1, R2: read, unchanged
-- R3: updated
-- everything else: untouched
-
-The transformation is *local*. What does this remind you of?
 
 
 ## Bits select behaviour
@@ -410,11 +397,8 @@ flowchart LR
     DEC --> RF2["write R3"]
 ```
 
-
-
 ## The datapath
 
-<!-- Tree -->
 
 The hardware that computes new state from old state is the **datapath**:
 
@@ -424,9 +408,7 @@ Physical hardware realises the transformation.
 
 Lecture 3 will examine a concrete datapath in detail.
 
-## A program is a sequence
-
-
+## Executing multiple instructions: a program
 
 One instruction transforms state once.
 
@@ -453,7 +435,7 @@ What software sees:
 
 Different hardware designs can implement the same ISA.
 
----
+
 
 ## ISA = contract
 
@@ -462,6 +444,14 @@ Different hardware designs can implement the same ISA.
 Programs rely on the ISA.
 
 Hardware must preserve it.
+
+---
+
+Programmer: what does this instruction mean?
+
+[ADD | 3  | 1 | 2 ]
+
+Hardware: what hardware blocks are needed to implement it?
 
 
 ## Instruction memory

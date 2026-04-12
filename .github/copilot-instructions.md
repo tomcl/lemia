@@ -8,6 +8,7 @@
 - For tree-slide shrinking in this repo, shrink every slide object except the tree background and objects lying wholly in the bottom strip of the slide, which represent footer, slide number, and datetime.
 - For PPTX table column width adjustment in this repo, prefer per-column manual metadata control if PowerPoint smart adjustment is not practical or reliable.
 - For PPTX paragraph-spacing in this repo, a separate spacer paragraph is considered the safest approach for boundaries around code/quote blocks.
+- New post-processing for Pandoc PPTX image alignment should live in a separate module `PptxAlign` and run after table-overlap correction, skipping slides where table-overlap correction made adjustments.
 
 ## Build Orchestration Guidelines
 - Prefer avoiding mutability in build orchestration; pass parsed args explicitly to the few targets that need them rather than capturing mutable build options.

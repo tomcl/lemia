@@ -617,9 +617,10 @@ let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (s
             run toolPaths.PandocExe args
             //----Post-processing of pptx file to add slide background images & transform placeholders---
             let state =
-                PptxEditing.fixAllOverlappingTablePlaceholders outPptx state.UnzipDirOpt
-                |> (fun unzipDirOpt ->
-                    let state = { state with UnzipDirOpt = unzipDirOpt }
+                let overlapFix = PptxEditing.fixAllOverlappingTablePlaceholders outPptx state.UnzipDirOpt
+                let unzipDirOpt = PptxAlign.alignImagesWithAdjacentTextInAllSlides outPptx overlapFix.AdjustedSlides overlapFix.UnzipDirOpt
+                { state with UnzipDirOpt = unzipDirOpt }
+                |> (fun state ->
                     let state = PptxEditing.addSlideImagesInPlace slideImagePaths pictureFiles outPptx parseOutput state
                     let unzipDirOpt = PptxLineEditing.applyAllParagraphSpacingInPlace outPptx parseOutput.SlideMetadata state.UnzipDirOpt
                     { state with UnzipDirOpt = unzipDirOpt })

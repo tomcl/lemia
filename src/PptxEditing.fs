@@ -11,6 +11,10 @@ type SlideImagePaths =
     { PictureDir: string
       TreeCacheDir: string }
 
+type TableOverlapFixResult =
+    { UnzipDirOpt: string option
+      AdjustedSlides: Set<int> }
+
 let private contentShapeNames =
     set [ "sp"; "pic"; "graphicFrame" ]
 
@@ -403,9 +407,10 @@ let fixOverlappingTablePlaceholdersInPlace (pptxPath: string) (slideNumber: int)
     ) unzipDirOpt
 
 /// Fix overlapping table/text placeholders on all slides in a PPTX.
-let fixAllOverlappingTablePlaceholders (pptxPath: string) (unzipDirOpt: string option) : string option =
+let fixAllOverlappingTablePlaceholders (pptxPath: string) (unzipDirOpt: string option) : TableOverlapFixResult =
     let unzipDir = unzipPptx pptxPath unzipDirOpt
     let slidesDir = Path.Combine(unzipDir, "ppt", "slides")
+    let mutable adjustedSlides = Set.empty
 
     if Directory.Exists slidesDir then
         let slideFiles =
@@ -424,9 +429,11 @@ let fixAllOverlappingTablePlaceholders (pptxPath: string) (unzipDirOpt: string o
             let slidePath = getSlidePath unzipDir slideNum
             if File.Exists slidePath then
                 if fixOverlappingTablePlaceholders unzipDir slidePath then
+                    adjustedSlides <- adjustedSlides.Add slideNum
                     printfn "Fixed overlapping table placeholders on slide %d" slideNum
 
-    Some unzipDir
+    { UnzipDirOpt = Some unzipDir
+      AdjustedSlides = adjustedSlides }
 
 /// Ensures a PPTX is extracted, then adjusts the two main placeholders on a slide so the vertical boundary between them moves.
 /// The outside vertical edges stay the same, and the gap between the inner vertical edges also stays the same.
