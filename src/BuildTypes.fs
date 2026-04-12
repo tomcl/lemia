@@ -133,13 +133,11 @@ type PreprocessResult =
       AssetSummaries: (string * int) list }
 
 type SlideImageState =
-    { UnzipDirOpt: string option
-      TreeIndex: int }
+    { TreeIndex: int }
 
 module SlideImageState =
     let empty =
-        { UnzipDirOpt = None
-          TreeIndex = 0 }
+        { TreeIndex = 0 }
 //-------------------- Low level type-related functions and constants ---------------------//
 
 let defaultTreeWidthPct = 33

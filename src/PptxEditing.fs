@@ -12,7 +12,7 @@ type SlideImagePaths =
       TreeCacheDir: string }
 
 type TableOverlapFixResult =
-    { UnzipDirOpt: string option
+    { UnzipDir: string
       AdjustedSlides: Set<int> }
 
 let private contentShapeNames =
@@ -542,11 +542,11 @@ let private fixOverlappingTablePlaceholders (rootDir: string) (slidePath: string
     changed
 
 /// Re-zips a previously extracted PPTX archive when post-processing is complete.
-let zipPptx (pptxPath: string) (unzipDirOpt: string option) : string option =
-    zipExpandedPptx pptxPath unzipDirOpt
+let zipPptx (pptxPath: string) (unzipDir: string) =
+    zipExpandedPptx pptxPath (Some unzipDir) |> ignore
 
-let discardExpandedPptx (unzipDirOpt: string option) : string option =
-    PptxHelpers.discardExpandedPptx unzipDirOpt
+let discardExpandedPptx (unzipDir: string) =
+    PptxHelpers.discardExpandedPptx (Some unzipDir) |> ignore
 
 let deleteStaleExpandedPptxDirs (pptxPath: string) =
     PptxHelpers.deleteStaleExpandedPptxDirs pptxPath
@@ -578,8 +578,7 @@ let fixOverlappingTablePlaceholdersInPlace (pptxPath: string) (slideNumber: int)
     ) unzipDirOpt
 
 /// Fix overlapping table/text placeholders on all slides in a PPTX.
-let fixAllOverlappingTablePlaceholders (pptxPath: string) (unzipDirOpt: string option) : TableOverlapFixResult =
-    let unzipDir = unzipPptx pptxPath unzipDirOpt
+let fixAllOverlappingTablePlaceholders (unzipDir: string) : TableOverlapFixResult =
     let slidesDir = Path.Combine(unzipDir, "ppt", "slides")
     let mutable adjustedSlides = Set.empty
 
@@ -603,7 +602,7 @@ let fixAllOverlappingTablePlaceholders (pptxPath: string) (unzipDirOpt: string o
                     adjustedSlides <- adjustedSlides.Add slideNum
                     printfn "Fixed overlapping table placeholders on slide %d" slideNum
 
-    { UnzipDirOpt = Some unzipDir
+    { UnzipDir = unzipDir
       AdjustedSlides = adjustedSlides }
 
 /// Ensures a PPTX is extracted, then adjusts the two main placeholders on a slide so the vertical boundary between them moves.
@@ -639,47 +638,52 @@ let addSlideImagesInPlace
         (pictureFiles: string array) 
         (pptxPath: string)  
         (res: PreprocessResult)
-        (state: SlideImageState) : SlideImageState =
+        (state: SlideImageState)
+        (unzipDir: string) : SlideImageState * string =
     let treePaths: SlideImageRendering.TreeImagePaths =
         { CacheDir = paths.TreeCacheDir }
 
-    let addImage (index: int) (slideNumber: int) (leftTreePanelPct: int) (unzipDirOpt: string option) =
+    let addImage (index: int) (slideNumber: int) (leftTreePanelPct: int) (unzipDir: string) =
         if pictureFiles.Length = 0 then
             failwithf $"No JPG files found in directory: {paths.PictureDir}. Please add some JPG images to this directory to make backgrounds and try again."
 
         let imagePath = pictureFiles.[index % pictureFiles.Length]
-        let unzipDirOpt = shrinkSlidePlaceholdersForLeftTreeInPlace pptxPath slideNumber leftTreePanelPct unzipDirOpt
+        let unzipDir =
+            shrinkSlidePlaceholdersForLeftTreeInPlace pptxPath slideNumber leftTreePanelPct (Some unzipDir)
+            |> Option.defaultValue unzipDir
         let treePng = SlideImageRendering.getCachedLeftPanelSlidePng treePaths imagePath leftTreePanelPct
         // printfn "Adding image %s to slide %d" imagePath slideNumber
-        addImageToSlideInPlace pptxPath treePng slideNumber unzipDirOpt
+        addImageToSlideInPlace pptxPath treePng slideNumber (Some unzipDir)
+        |> Option.defaultValue unzipDir
 
     let state =
-        ({| UnzipDirOpt = state.UnzipDirOpt; TreeIndex = state.TreeIndex |}, res.SlideMetadata)
+        ({| UnzipDir = unzipDir; TreeIndex = state.TreeIndex |}, res.SlideMetadata)
         ||> List.fold (fun state (slideNumber, md) ->
             let treeIndex = md.StartIndex |> Option.defaultValue state.TreeIndex
 
-            let unzipDirOpt, nextTreeIndex =
+            let unzipDir, nextTreeIndex =
                 match md.Tree with
                 | None ->
-                    state.UnzipDirOpt, treeIndex
+                    state.UnzipDir, treeIndex
                 | Some tree ->
                     let imageIndex = tree.Index |> Option.defaultValue treeIndex
-                    let unzipDirOpt = addImage imageIndex slideNumber (getWidthPct tree) state.UnzipDirOpt
-                    unzipDirOpt, treeIndex + 1
+                    let unzipDir = addImage imageIndex slideNumber (getWidthPct tree) state.UnzipDir
+                    unzipDir, treeIndex + 1
 
-            let unzipDirOpt =
+            let unzipDir =
                 if md.TableColAdjust.IsEmpty then
-                    unzipDirOpt
+                    unzipDir
                 else
-                    adjustTableColumnsInPlace pptxPath slideNumber md.TableColAdjust unzipDirOpt
+                    adjustTableColumnsInPlace pptxPath slideNumber md.TableColAdjust (Some unzipDir)
+                    |> Option.defaultValue unzipDir
 
-            let unzipDirOpt =
+            let unzipDir =
                 match md.ColAdjust with
-                | None -> unzipDirOpt
+                | None -> unzipDir
                 | Some colAdjust ->
-                    adjustMainPlaceholders pptxPath slideNumber colAdjust unzipDirOpt
+                    adjustMainPlaceholders pptxPath slideNumber colAdjust (Some unzipDir)
+                    |> Option.defaultValue unzipDir
 
-            {| UnzipDirOpt = unzipDirOpt; TreeIndex = nextTreeIndex |})
+            {| UnzipDir = unzipDir; TreeIndex = nextTreeIndex |})
 
-    { UnzipDirOpt = state.UnzipDirOpt
-      TreeIndex = state.TreeIndex }
+    { TreeIndex = state.TreeIndex }, state.UnzipDir

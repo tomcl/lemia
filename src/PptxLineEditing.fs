@@ -263,15 +263,16 @@ let private applySlideParagraphSpacing (rootDir: string) (slidePath: string) (sl
 
         changed
 
-let applyParagraphSpacingInPlace (pptxPath: string) (slideNumber: int) (slideMetadata: SlideMetadata) (unzipDirOpt: string option) : string option =
+let applyParagraphSpacingInPlace (pptxPath: string) (slideNumber: int) (slideMetadata: SlideMetadata) (unzipDir: string) : string =
     updateSlideInPlace pptxPath slideNumber (fun rootDir slidePath _ ->
         applySlideParagraphSpacing rootDir slidePath slideMetadata |> ignore
-    ) unzipDirOpt
+    ) (Some unzipDir)
+    |> Option.defaultValue unzipDir
 
-let applyAllParagraphSpacingInPlace (pptxPath: string) (slideMetadata: (int * SlideMetadata) list) (unzipDirOpt: string option) : string option =
-    (unzipDirOpt, slideMetadata)
-    ||> List.fold (fun unzipDirOpt (slideNumber, metadata) ->
+let applyAllParagraphSpacingInPlace (pptxPath: string) (slideMetadata: (int * SlideMetadata) list) (unzipDir: string) : string =
+    (unzipDir, slideMetadata)
+    ||> List.fold (fun unzipDir (slideNumber, metadata) ->
         if metadata.ParagraphVSpace.IsEmpty then
-            unzipDirOpt
+            unzipDir
         else
-            applyParagraphSpacingInPlace pptxPath slideNumber metadata unzipDirOpt)
+            applyParagraphSpacingInPlace pptxPath slideNumber metadata unzipDir)

@@ -99,8 +99,7 @@ let private alignImageWithAdjacentTextInSlide (rootDir: string) (slidePath: stri
     | _ ->
         false
 
-let alignImagesWithAdjacentTextInAllSlides (pptxPath: string) (skipSlides: Set<int>) (unzipDirOpt: string option) : string option =
-    let unzipDir = unzipPptx pptxPath unzipDirOpt
+let alignImagesWithAdjacentTextInAllSlides (skipSlides: Set<int>) (unzipDir: string) : string =
     let slidesDir = Path.Combine(unzipDir, "ppt", "slides")
 
     if Directory.Exists slidesDir then
@@ -124,4 +123,4 @@ let alignImagesWithAdjacentTextInAllSlides (pptxPath: string) (skipSlides: Set<i
                     if alignImageWithAdjacentTextInSlide unzipDir slidePath then
                         printfn "Aligned adjacent image with text on slide %d" slideNum
 
-    Some unzipDir
+    unzipDir

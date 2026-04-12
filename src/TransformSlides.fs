@@ -675,8 +675,13 @@ let private resolveLogicalSlidesToOutputSlides (slidePositions: (int * SlidePosi
 
     loop 0 slidePositions outputSlides []
 
-let private resolveOutputSlideMetadata (pptxPath: string) (res: PreprocessResult) (unzipDirOpt: string option) =
-    let unzipDir = PptxHelpers.unzipPptx pptxPath unzipDirOpt
+type private PresentationPostProcessState =
+    { ParseOutput: PreprocessResult
+      UnzipDir: string
+      AdjustedSlides: Set<int>
+      SlideImageState: SlideImageState }
+
+let private resolveOutputSlideMetadata (res: PreprocessResult) (unzipDir: string) =
     let outputSlides = getOutputSlides unzipDir |> trimInitialOutputSlidesForLogicalDeck res.SlidePositions
     let slideNumberMap = resolveLogicalSlidesToOutputSlides res.SlidePositions outputSlides |> Map.ofList
 
@@ -690,7 +695,33 @@ let private resolveOutputSlideMetadata (pptxPath: string) (res: PreprocessResult
 
             outputSlide, md)
 
-    Some unzipDir, { res with SlideMetadata = resolvedSlideMetadata }
+    unzipDir, { res with SlideMetadata = resolvedSlideMetadata }
+
+let private wrapTableMath state =
+    { state with UnzipDir = PptxMath.wrapTableMathForPowerPointInAllSlides state.UnzipDir }
+
+let private applyDeckFooter state =
+    { state with UnzipDir = PptxFooter.applyDeckFooterInAllSlides state.ParseOutput.FooterText state.UnzipDir }
+
+let private resolveSlideMetadata state =
+    let unzipDir, parseOutput = resolveOutputSlideMetadata state.ParseOutput state.UnzipDir
+    { state with UnzipDir = unzipDir; ParseOutput = parseOutput }
+
+let private fixTableOverlap state =
+    let overlapFix = PptxEditing.fixAllOverlappingTablePlaceholders state.UnzipDir
+    { state with UnzipDir = overlapFix.UnzipDir; AdjustedSlides = overlapFix.AdjustedSlides }
+
+let private alignImages state =
+    { state with UnzipDir = PptxAlign.alignImagesWithAdjacentTextInAllSlides state.AdjustedSlides state.UnzipDir }
+
+let private addSlideImages (slideImagePaths: PptxEditing.SlideImagePaths) (pictureFiles: string array) (pptxPath: string) state =
+    let slideImageState, unzipDir =
+        PptxEditing.addSlideImagesInPlace slideImagePaths pictureFiles pptxPath state.ParseOutput state.SlideImageState state.UnzipDir
+
+    { state with UnzipDir = unzipDir; SlideImageState = slideImageState }
+
+let private applyParagraphSpacing (pptxPath: string) state =
+    { state with UnzipDir = PptxLineEditing.applyAllParagraphSpacingInPlace pptxPath state.ParseOutput.SlideMetadata state.UnzipDir }
 
 let private printMetaDebugging (relMd: string) (slideMetadata: (int * SlideMetadata) list) =
     match slideMetadata with
@@ -817,27 +848,27 @@ let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (s
                 $""" "{tempMd}" -o "{outPptx}" --reference-doc="{paths.ReferenceTemplate}" --resource-path="{allAssetPaths}" """ 
             run toolPaths.PandocExe args
             //----Post-processing of pptx file to add slide background images & transform placeholders---
-            let state, parseOutput =
-                let unzipDirOpt = PptxMath.wrapTableMathForPowerPointInAllSlides outPptx state.UnzipDirOpt
-                let unzipDirOpt = PptxFooter.applyDeckFooterInAllSlides outPptx parseOutput.FooterText unzipDirOpt
-                let unzipDirOpt, parseOutput = resolveOutputSlideMetadata outPptx parseOutput unzipDirOpt
-                { state with UnzipDirOpt = unzipDirOpt }, parseOutput
+            let unzipDir = PptxHelpers.unzipPptx outPptx None
 
             try
-                let state =
-                    let overlapFix = PptxEditing.fixAllOverlappingTablePlaceholders outPptx state.UnzipDirOpt
-                    let unzipDirOpt = PptxAlign.alignImagesWithAdjacentTextInAllSlides outPptx overlapFix.AdjustedSlides overlapFix.UnzipDirOpt
-                    { state with UnzipDirOpt = unzipDirOpt }
-                    |> (fun state ->
-                        let state = PptxEditing.addSlideImagesInPlace slideImagePaths pictureFiles outPptx parseOutput state
-                        let unzipDirOpt = PptxLineEditing.applyAllParagraphSpacingInPlace outPptx parseOutput.SlideMetadata state.UnzipDirOpt
-                        { state with UnzipDirOpt = unzipDirOpt })
 
-                PptxEditing.zipPptx outPptx state.UnzipDirOpt |> ignore
-                PptxEditing.validatePptx outPptx
-                { state with UnzipDirOpt = None }, outPptx :: rebuilt
+                { ParseOutput = parseOutput
+                  UnzipDir = unzipDir
+                  AdjustedSlides = Set.empty
+                  SlideImageState = state }
+                |> wrapTableMath
+                |> applyDeckFooter
+                |> resolveSlideMetadata
+                |> fixTableOverlap
+                |> alignImages
+                |> addSlideImages slideImagePaths pictureFiles outPptx
+                |> applyParagraphSpacing outPptx
+                |> (fun state ->
+                    PptxEditing.zipPptx outPptx state.UnzipDir
+                    PptxEditing.validatePptx outPptx
+                    state.SlideImageState, outPptx :: rebuilt)
             with _ ->
-                PptxEditing.discardExpandedPptx state.UnzipDirOpt |> ignore
+                PptxEditing.discardExpandedPptx unzipDir
                 PptxEditing.deleteStaleExpandedPptxDirs outPptx
                 reraise ()
         else

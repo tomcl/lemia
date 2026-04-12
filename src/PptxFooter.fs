@@ -76,10 +76,9 @@ let private applyDeckFooterInSlide (slidePath: string) (footerText: string) =
     changed
 
 /// Applies a deck-level footer string to standard PowerPoint footer placeholders on all slides.
-let applyDeckFooterInAllSlides (pptxPath: string) (footerTextOpt: string option) (unzipDirOpt: string option) : string option =
+let applyDeckFooterInAllSlides (footerTextOpt: string option) (unzipDir: string) : string =
     match footerTextOpt with
     | Some footerText when not (String.IsNullOrWhiteSpace footerText) ->
-        let unzipDir = unzipPptx pptxPath unzipDirOpt
         let slidesDir = Path.Combine(unzipDir, "ppt", "slides")
 
         if Directory.Exists slidesDir then
@@ -100,6 +99,6 @@ let applyDeckFooterInAllSlides (pptxPath: string) (footerTextOpt: string option)
                 if applyDeckFooterInSlide slidePath footerText then
                     printfn "Applied deck footer on slide %d" slideNum
 
-        Some unzipDir
+        unzipDir
     | _ ->
-        unzipDirOpt
+        unzipDir
