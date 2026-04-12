@@ -107,6 +107,8 @@ Fixed field positions mean:
 * faster decoding
 * fields can connect directly to control circuitry
 
+The structure is not arbitrary - it is dictated by wiring.
+
 **CPUs impose structure on instruction bits.**
 
 

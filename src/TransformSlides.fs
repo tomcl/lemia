@@ -812,22 +812,33 @@ let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (s
             if outputTempMd then writeUtf8NoBom out1md parseOutput.Markdown
             else if File.Exists out1md then File.Delete out1md
             ensureFileIsUnlockedOrFail outPptx
+            PptxEditing.deleteStaleExpandedPptxDirs outPptx
             let args =
                 $""" "{tempMd}" -o "{outPptx}" --reference-doc="{paths.ReferenceTemplate}" --resource-path="{allAssetPaths}" """ 
             run toolPaths.PandocExe args
             //----Post-processing of pptx file to add slide background images & transform placeholders---
-            let state =
-                let unzipDirOpt, parseOutput = resolveOutputSlideMetadata outPptx parseOutput state.UnzipDirOpt
-                let overlapFix = PptxEditing.fixAllOverlappingTablePlaceholders outPptx unzipDirOpt
-                let unzipDirOpt = PptxAlign.alignImagesWithAdjacentTextInAllSlides outPptx overlapFix.AdjustedSlides overlapFix.UnzipDirOpt
-                { state with UnzipDirOpt = unzipDirOpt }
-                |> (fun state ->
-                    let state = PptxEditing.addSlideImagesInPlace slideImagePaths pictureFiles outPptx parseOutput state
-                    let unzipDirOpt = PptxLineEditing.applyAllParagraphSpacingInPlace outPptx parseOutput.SlideMetadata state.UnzipDirOpt
-                    { state with UnzipDirOpt = unzipDirOpt })
-            PptxEditing.zipPptx outPptx state.UnzipDirOpt |> ignore
-            PptxEditing.validatePptx outPptx
-            { state with UnzipDirOpt = None }, outPptx :: rebuilt
+            let state, parseOutput =
+                let unzipDirOpt = PptxMath.wrapTableMathForPowerPointInAllSlides outPptx state.UnzipDirOpt
+                let unzipDirOpt, parseOutput = resolveOutputSlideMetadata outPptx parseOutput unzipDirOpt
+                { state with UnzipDirOpt = unzipDirOpt }, parseOutput
+
+            try
+                let state =
+                    let overlapFix = PptxEditing.fixAllOverlappingTablePlaceholders outPptx state.UnzipDirOpt
+                    let unzipDirOpt = PptxAlign.alignImagesWithAdjacentTextInAllSlides outPptx overlapFix.AdjustedSlides overlapFix.UnzipDirOpt
+                    { state with UnzipDirOpt = unzipDirOpt }
+                    |> (fun state ->
+                        let state = PptxEditing.addSlideImagesInPlace slideImagePaths pictureFiles outPptx parseOutput state
+                        let unzipDirOpt = PptxLineEditing.applyAllParagraphSpacingInPlace outPptx parseOutput.SlideMetadata state.UnzipDirOpt
+                        { state with UnzipDirOpt = unzipDirOpt })
+
+                PptxEditing.zipPptx outPptx state.UnzipDirOpt |> ignore
+                PptxEditing.validatePptx outPptx
+                { state with UnzipDirOpt = None }, outPptx :: rebuilt
+            with _ ->
+                PptxEditing.discardExpandedPptx state.UnzipDirOpt |> ignore
+                PptxEditing.deleteStaleExpandedPptxDirs outPptx
+                reraise ()
         else
             printfn "Presentation up-to-date: %s" relMd
 

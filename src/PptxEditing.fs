@@ -545,6 +545,12 @@ let private fixOverlappingTablePlaceholders (rootDir: string) (slidePath: string
 let zipPptx (pptxPath: string) (unzipDirOpt: string option) : string option =
     zipExpandedPptx pptxPath unzipDirOpt
 
+let discardExpandedPptx (unzipDirOpt: string option) : string option =
+    PptxHelpers.discardExpandedPptx unzipDirOpt
+
+let deleteStaleExpandedPptxDirs (pptxPath: string) =
+    PptxHelpers.deleteStaleExpandedPptxDirs pptxPath
+
 /// Validates a generated PPTX against the Open XML schema and fails with a concise summary when invalid.
 let validatePptx (pptxPath: string) =
     validatePptxFile pptxPath

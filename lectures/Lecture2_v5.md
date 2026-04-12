@@ -23,7 +23,7 @@ This week: how do these connect?
 ## Your transition lab circuit
 
 ```mermaid
-graph LR
+graph TD
     RQ["R (current state)"] --> F["Combinational logic: ×13"]
     F --> RD["R.D (next state)"]
     RD --> |"clock edge"| RQ
@@ -98,9 +98,9 @@ $$\text{OUT} = f(A, B, \text{control})$$
 
 The opcode field selects the operation, just as the select line chose ×13 or ×7.
 
+
 ## How do we choose the codes?
 
-<!-- tree -->
 
 Why does 00 mean ADD and 01 mean SUB?
 
@@ -115,10 +115,11 @@ EEP1 uses a decode block. We will see why in L3.
 
 ## The datapath: fields as control signals
 
-<!-- colwidth=60 -->
+<!-- colwidth=40 -->
 
 ```mermaid
-graph LR
+%%{init: {'themeVariables': { 'fontSize': '40px' }, 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 120 }}}%%
+graph TB
     INSTR["Instruction word"] --> |"opcode"| ALU_CTRL["ALU control"]
     INSTR --> |"ra"| RF_RA["RF read addr A"]
     INSTR --> |"rb"| RF_RB["RF read addr B"]
@@ -141,7 +142,7 @@ The ALU's **interface** is: A in, B in, control in, result out. That is all we n
 
 ## From bits to meaning
 
-<!-- tree -->
+
 
 In L1 we said: bits require interpretation.
 
@@ -156,6 +157,10 @@ The field boundaries are fixed by wiring. The interpretation depends on what sit
 
 We can now describe any instruction at five levels, from what the programmer writes down to what the hardware does:
 
+**Five levels of description. Same instruction. Each level answers a different question.**
+
+---
+
 | Level | Content |
 |-------|---------|
 | **Assembler** | `ADD R3, R1, R2` |
@@ -164,13 +169,16 @@ We can now describe any instruction at five levels, from what the programmer wri
 | **Control signals** | ALU control: ADD, read port A: R1, read port B: R2, write addr: R3 |
 | **State change** | R1=5, R2=7 → ALU computes 12 → R3 := 12 |
 
----
-
-**Five levels of description. Same instruction. Each level answers a different question.**
 
 ## The same trace for SUB
 
 Now consider `SUB R3, R1, R2` with the same register values.
+
+Only the opcode encoding changed → only the ALU control line changed → only the result changed.
+
+Everything else — register reads, write address, data flow — identical.
+
+---
 
 | Level | ADD | SUB |
 |-------|-----|-----|
@@ -179,9 +187,7 @@ Now consider `SUB R3, R1, R2` with the same register values.
 | **Control signals** | ALU control: ADD | ALU control: SUB |
 | **State change** | R3 := 12 | R3 := −2 |
 
-Only the opcode encoding changed → only the ALU control line changed → only the result changed.
 
-Everything else — register reads, write address, data flow — identical.
 
 ## Part 2a summary
 
@@ -264,6 +270,7 @@ We will trace this cycle by cycle, across all five levels.
 | Level | Detail |
 |---|---|
 | **PC** | 0 |
+| **Assembler** | ADD R3, R0, R1 |
 | **Encoding** | opcode = 00, rc = 011, ra = 000, rb = 001 |
 | **Fields** | `[00 | 011 | 000 | 001]` |
 | **Control signals** | ALU: ADD, read R0 and R1, write R3 |
@@ -275,21 +282,29 @@ We will trace this cycle by cycle, across all five levels.
 | Level | Detail |
 |---|---|
 | **PC** | 1 |
+| **Assembler** | SUB R1, R3, R2|
 | **Encoding** | opcode = 01, rc = 001, ra = 011, rb = 010 |
 | **Fields** | `[01 | 001 | 011 | 010]` |
 | **Control signals** | ALU: SUB, read R3 and R2, write R1 |
 | **Computation** | 8 − 7 = 1 |
 | **State after** | R0=3, **R1=1**, R2=7, R3=8, PC=2 |
 
-Notice: R3 was written last cycle. This cycle, we read the new value.
+
+
+## Cycle 3: ADD R2, R1, R0
+
+Notice: R1 was written last cycle. This cycle, we read the new value.
 
 The output of each instruction is available as input to the next.
 
-## Cycle 3: ADD R2, R1, R0
+<!-- table1col1=30 colwidth=30 -->
+
+---
 
 | Level | Detail |
 |---|---|
 | **PC** | 2 |
+| **Assembler** | ADD R2, R1, R0 |
 | **Encoding** | opcode = 00, rc = 010, ra = 001, rb = 000 |
 | **Fields** | `[00 | 010 | 001 | 000]` |
 | **Control signals** | ALU: ADD, read R1 and R0, write R2 |
@@ -317,7 +332,7 @@ This is the locality property from L1 — and it is what makes sequential reason
 
 ## What we did not need
 
-<!-- tree -->
+
 
 We traced three instructions through the machine using five levels.
 
@@ -344,27 +359,40 @@ You do not know how XOR is computed inside the ALU.
 
 <!-- tree -->
 
-## Five levels and a boundary
+## Five levels revisited
 
-<!-- tree -->
 
 Look at the five-level trace again.
 
-The **ISA** is the contract at the boundary: given this encoding, these are the guaranteed effects on state.
+Remember: $f_\text{instr}(\text{state})$?
+
+We now replace $\text{instr}$ by $\iota$ which represents an arbitrary instruction so that: 
+
+- $\text{enc}_\iota$ is the binary machine code encoding of $\iota$
+- $f_\iota$ defines the effect of instruction $\iota$ on state: $\text{state}'=f_\iota(\text{state})$
 
 ---
 
-| Level | Who cares? |
-|-------|------------|
-| **Assembler** | programmer |
-| **Encoding** | programmer and hardware |
-| **Fields** | hardware |
-| **Control signals** | hardware |
-| **State change** | programmer and hardware |
+| Level | Comments |
+|-------|--------|
+| **Assembler** | human-readable form of $\iota$ — designed to suggest what $f_\iota$ does |
+| **Machine code** | **ISA specification:** encoding map: $\text{enc}_\iota$ |
+| **Decode** | hardware implementation |
+| **Control signals** | hardware implementation |
+| **State change** | determined by $f_\iota$, produced by hardware |
 
+## Defining the ISA
 
+The **ISA** is a specification. It defines for all instructions $\iota$:
+
+* an encoding map: $\iota \leftrightarrow \text{enc}_\iota$
+* a semantic map: $\iota \rightarrow f_\iota$
+
+Assembler notation is designed so that the mnemonic and operands tell you what $f_\iota$ does. The hardware must produce the state change that $f_\iota$ requires. How it gets there — levels 3 and 4 — is implementation.
 
 ## Above and below the ISA
+
+<!-- colwidth=30 -->
 
 ```mermaid
 graph TB
@@ -374,17 +402,19 @@ graph TB
 
 ---
 
-Everything above sees instructions and state.
+The ISA also specifies (implicitly) what the state is: the programmer-visible registers and PC.
 
-Everything below sees gates, wires, and clock edges.
+Everything above the ISA works in terms of instructions and their effects on state.
 
-The programmer relies on the ISA. The hardware must preserve it.
+Everything below implements the specification in gates, wires, and clock edges.
+
+The programmer relies on the ISA as a specification. The hardware must correctly implement it.
 
 ## What the ISA specifies
 
-* The set of instructions and their encodings
-* The registers visible to the programmer
-* The effect of each instruction on state
+* The encoding map: $\iota \leftrightarrow \text{enc}_\iota$ between instructions and bit patterns
+* The semantic map: $\iota \rightarrow f_\iota$
+* The programmer-visible state: registers, PC
 * The rule for sequencing: $PC_\text{next} = PC + 1$ (for now)
 
 What the ISA does **not** specify: how the ALU works, how the register file is built, how fast the clock runs, how many gates are used.
@@ -396,10 +426,11 @@ Next week (L3): we go below the ISA and look inside the datapath.
 <!-- tree -->
 
 * The five-level trace reveals a natural boundary
-* The ISA sits at that boundary: encoding and state change are the contract
-* Above the ISA: what the instruction means
-* Below the ISA: how the hardware implements it
+* The ISA specifies encoding $\text{enc}_\iota$ and semantics $f_\iota$ — these are **the contract**
+* The hardware must produce the state change that $f_\iota$ requires
+* How it does so (decode, control signals) is implementation
 * Different hardware can implement the same ISA
+
 
 ## Mentimeter 2
 

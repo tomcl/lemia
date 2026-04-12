@@ -553,6 +553,24 @@ let updateSlideInPlace (pptxPath: string) (slideNumber: int) (update: string -> 
     update unzipDir slidePath relsPath
     Some unzipDir
 
+let discardExpandedPptx (unzipDirOpt: string option) : string option =
+    match unzipDirOpt with
+    | Some unzipDir when Directory.Exists unzipDir ->
+        ensureDeletedDir unzipDir
+        None
+    | _ ->
+        None
+
+let deleteStaleExpandedPptxDirs (pptxPath: string) =
+    let fullPptxPath = Path.GetFullPath pptxPath
+    let outDir = Path.GetDirectoryName fullPptxPath
+
+    if not (String.IsNullOrWhiteSpace outDir) && Directory.Exists outDir then
+        let prefix = ".pptx_edit_" + Path.GetFileNameWithoutExtension fullPptxPath + "_"
+
+        Directory.GetDirectories(outDir, prefix + "*", SearchOption.TopDirectoryOnly)
+        |> Array.iter ensureDeletedDir
+
 let zipExpandedPptx (pptxPath: string) (unzipDirOpt: string option) : string option =
     match unzipDirOpt with
     | None ->
