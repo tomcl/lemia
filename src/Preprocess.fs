@@ -502,9 +502,10 @@ let private writeMermaidAsset
 /// Pandoc presentationa can start with a YAML block, which we allow to contain global metadata for the presentation. 
 /// the blokc has  simplified syntax. it is delimited by `---` lines, and the content inside is parsed per line.
 /// each line is expected to be a simple key: value pair, where the key is a single word 
-/// and the value is the rest of the line after the first colon.
+/// and the value is the rest of the line after the first colon, trimmed.
 /// This function extracts the lines of that block, if it exists, as a map of keys/values, without the delimiters.
-let private getYamlFrontMatterLines (src: string) : Map<string,string> =
+/// All keys are lowercased.
+let private getYamlFrontMatterMap (src: string) : Map<string,string> =
     let isYamlDelimiter (line: string) : bool =
             line = "---"
     
@@ -517,7 +518,7 @@ let private getYamlFrontMatterLines (src: string) : Map<string,string> =
     |> List.takeWhile (fun line -> not <| line.StartsWith "#") // stop if we hit a markdown header, as front matter should be before any content
     |> List.skipWhile (isYamlDelimiter >> not)
     |> splitBeforeBy (fun line -> line = "---")
-    |> function | [(hdr :: yamlBlock) ; _rest ] ->
+    |> function | [(_hdr :: yamlBlock) ; _rest ] ->
                     yamlBlock
                     |> List.map (fun s -> s.Split ":")
                     |> List.collect (function | [| key; value |] -> [key.Trim().ToLower(), value.Trim()]
@@ -934,7 +935,7 @@ let preprocessMarkdownWithMermaid
             | _ -> failwithf "Invalid integer value for YAML key '%s': %s" key v
         | None -> None
     let src = File.ReadAllText(inputMdPath, Encoding.UTF8)
-    let yaml= getYamlFrontMatterLines src
+    let yaml= getYamlFrontMatterMap src
 
 
     let parsed = src |> parseMarkdown

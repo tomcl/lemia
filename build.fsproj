@@ -15,6 +15,7 @@
     <Compile Include="src\PptxMath.fs" />
     <Compile Include="src\PptxAlign.fs" />
     <Compile Include="src\PptxLineEditing.fs" />
+    <Compile Include="src\PptxFonts.fs" />
     <Compile Include="src\PptxEditing.fs" />
     <Compile Include="src\Preprocess.fs" />
     <Compile Include="src\TransformSlides.fs" />

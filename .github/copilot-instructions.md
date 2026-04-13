@@ -9,6 +9,7 @@
 - For horizontal placeholder/tree resizing in this repo, table graphicFrames should be treated like text: resize them horizontally, proportionally scale their internal column widths, determine left/right membership for colwidth by horizontal center, do not vertically scale them, and do not top-align them.
 - For PPTX table column width adjustment in this repo, prefer per-column manual metadata control if PowerPoint smart adjustment is not practical or reliable.
 - For PPTX paragraph-spacing in this repo, a separate spacer paragraph is considered the safest approach for boundaries around code/quote blocks.
+- For PPTX font sizing in this repo, user-specified sizes are integers; only implicit sublist sizes are derived by rounding the float result to the nearest allowed integer, and level-1 bulleted text uses the same size as non-bulleted text.
 - New post-processing for Pandoc PPTX image alignment should live in a separate module `PptxAlign` and run after table-overlap correction, skipping slides where table-overlap correction made adjustments.
 - For placeholder width-driven image height adjustment in this repo, when there is no non-image placeholder to cap against (including the two-image case), use the fixed 9.43cm constant height cap rather than peer image height.
 

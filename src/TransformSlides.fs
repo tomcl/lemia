@@ -840,6 +840,7 @@ let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (s
                 |> PptxEditing.fixAllOverlappingTablePlaceholders
                 |> PptxAlign.alignImagesWithAdjacentTextInAllSlides
                 |> PptxEditing.addSlideImagesInPlace slideImagePaths pictureFiles outPptx
+                |> PptxFonts.applyFontSizesInAllSlides
                 |> PptxLineEditing.applyAllParagraphSpacingInPlace outPptx
                 |> (fun state ->
                     PptxEditing.zipPptx outPptx state.UnzipDir

@@ -103,7 +103,7 @@ The opcode field selects the operation, just as the select line chose ×13 or ×
 
 ## How do we choose the codes?
 
-<!-- tree -->
+<!-- textfontsize=20 -->
 
 Why does 00 mean ADD and 01 mean SUB?
 
@@ -123,7 +123,7 @@ In general, the instruction bits do not directly drive the hardware.
 
 ## The datapath: fields as control signals
 
-<!-- colwidth=40 -->
+<!-- colwidth=40 textfontsize=20 -->
 
 ```mermaid
 %%{init: {'themeVariables': { 'fontSize': '40px' }, 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 120 }}}%%
@@ -380,13 +380,16 @@ Tracing these instructions does not require knowledge of the internals of the ha
 
 ## What we did not need
 
+<!-- textfontsize=20 -->
+
+
 We traced three instructions through the machine using five levels.
 
-At each cycle we used the ALU's interface — A in, B in, control in, result out — without knowing how it adds internally.
+- At each cycle we used the ALU's interface — A in, B in, control in, result out — without knowing how it adds internally.
 
-We used the register file's interface — addresses in, data out — without knowing how it selects between registers.
+- We used the register file's interface — addresses in, data out — without knowing how it selects between registers.
 
-We used the instruction memory's interface — address in, instruction out — without knowing how it is built.
+- We used the instruction memory's interface — address in, instruction out — without knowing how it is built.
 
 Working with interfaces is how you will approach the EEP1 design: 18 sheets, but you only need to look inside the ones relevant to your current question.
 
@@ -420,7 +423,7 @@ We now replace $\text{instr}$ by $\iota$ which represents an arbitrary instructi
 
 Look at the five-level trace again.
 
-<!-- colwidth=30 -->
+<!-- colwidth=30 table1col1=25 tablefontsize=16 -->
 
 ---
 
@@ -443,7 +446,7 @@ Assembler notation is designed so that the mnemonic and operands tell you what $
 
 ## Above and below the ISA
 
-<!-- colwidth=30 -->
+<!-- colwidth=30 textfontsize=20-->
 
 ```mermaid
 graph TB
