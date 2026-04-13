@@ -28,7 +28,8 @@ type NamedImagePaths =
 
 /// Paths used when converting lecture markdown sources into presentations.
 type PresentationPaths =
-    { TempDir: string
+    { RepoRoot: string
+      TempDir: string
       PictureDir: string
       AssetsDir: string
       AssetCacheDir: string
@@ -738,6 +739,19 @@ let private printMetaDebugging (relMd: string) (slideMetadata: (int * SlideMetad
             print $"      {formattedMetadata}"
             print "")
 
+let private resolveTreePictureDir (paths: PresentationPaths) (treeDir: string) =
+    if Path.IsPathRooted treeDir then
+        Path.GetFullPath treeDir
+    else
+        Path.Combine(paths.RepoRoot, treeDir)
+        |> Path.GetFullPath
+
+let private effectiveTreePictureDir (paths: PresentationPaths) (treeDirOverride: string option) (mdPath: string) =
+    treeDirOverride
+    |> Option.orElseWith (fun () -> Preprocess.getYamlTreeDir mdPath)
+    |> Option.defaultValue paths.PictureDir
+    |> resolveTreePictureDir paths
+
 
 /// Builds stale presentation files from markdown sources.
 /// Inputs:
@@ -752,7 +766,14 @@ let private printMetaDebugging (relMd: string) (slideMetadata: (int * SlideMetad
 /// Output:
 /// - for each stale markdown file, writes a preprocessed temp markdown file and a corresponding `.pptx` in `paths.OutDir`.
 /// - returns the rebuilt presentation paths.
-let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (sharedDependencies: seq<string>) (outputTempMd: bool) (debugMeta: bool) (logEnabled: bool) =
+let createPresentationFiles
+    (toolPaths: ToolPaths)
+    (paths: PresentationPaths)
+    (sharedDependencies: seq<string>)
+    (outputTempMd: bool)
+    (debugMeta: bool)
+    (logEnabled: bool)
+    (treeDirOverride: string option) =
     validateAssetCollisions paths.LecturesDir
     let print = log logEnabled
     let printAlways = log true
@@ -760,8 +781,6 @@ let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (s
         { PictureDir = paths.PictureDir
           TreeCacheDir = Path.Combine(paths.AssetCacheDir, "tree-images") }
 
-    let pictureFiles = SlideImageRendering.PictureProcessing.getPortraitFilesInDir slideImagePaths.PictureDir
-    print $"Found {pictureFiles.Length} portrait images for slide backgrounds in {paths.PictureDir}."
     let mdFiles = Directory.GetFiles(paths.LecturesDir, "*.md", SearchOption.AllDirectories)
 
     let _, rebuilt =
@@ -782,6 +801,7 @@ let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (s
         let outPptx = Path.Combine(outSubdir, name + ".pptx")
         let out1md = Path.Combine(outSubdir, name + "tmp" + ".md")
         let tempMd = Path.Combine(tempSubdir, name + ".md")
+        let treeDirStampPath = outPptx + ".treedir"
 
         let lectureAssetDir = assetDirFor paths.AssetsDir paths.LecturesDir md
         let sharedAssetDir = sharedAssetDirFor paths.AssetsDir paths.LecturesDir md
@@ -796,20 +816,32 @@ let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (s
 
         let lectureAssetFiles = getFilesRecursive lectureAssetDir
         let sharedAssetFiles = getFilesRecursive sharedAssetDir
+        let effectivePictureDir = effectiveTreePictureDir paths treeDirOverride md
+        let treePictureFiles = getFilesRecursive effectivePictureDir
+        let treeDirChanged =
+            not (File.Exists treeDirStampPath)
+            || File.ReadAllText treeDirStampPath <> effectivePictureDir
         let inputs =
             Seq.concat
                 [
                     [| md; paths.ReferenceTemplate |]
                     lectureAssetFiles
                     sharedAssetFiles
+                    treePictureFiles
                     sharedDependencies |> Seq.toArray
                 ]
 
-        if needsRebuild outPptx inputs then
+        if needsRebuild outPptx inputs || treeDirChanged then
             printAlways $"Presentation: {relMd}"
             // ------------Preprocess markdown to handle Mermaid and extract metadata-----------------
             validateMarkdownAssets paths md
             let parseOutput = Preprocess.preprocessMarkdownWithMermaid run toolPaths.MmdcCmd mermaidAssetPaths md
+            let pictureFiles =
+                if parseOutput.SlideMetadata |> List.exists (fun (_, slideMd) -> slideMd.Tree.IsSome) then
+                    SlideImageRendering.PictureProcessing.getPortraitFilesInDir effectivePictureDir
+                else
+                    [||]
+
             parseOutput.AssetSummaries
             |> List.iter (fun (assetType, count) ->
                 if count > 0 then
@@ -852,6 +884,7 @@ let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (s
                 |> (fun state ->
                     PptxEditing.zipPptx outPptx state.UnzipDir
                     PptxEditing.validatePptx outPptx
+                    writeUtf8NoBom treeDirStampPath effectivePictureDir
                     state.SlideImageState, outPptx :: rebuilt)
             with _ ->
                 PptxEditing.discardExpandedPptx unzipDir

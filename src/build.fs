@@ -47,7 +47,7 @@ let paths =
     let assetCacheDir = Path.Combine(repoRoot, "assetCache")
     let templateDir = Path.Combine(repoRoot, "template") 
     let outDir = Path.Combine(repoRoot, "out")
-    let pictureDir = @"C:\Users\admin\OneDrive - Imperial College London\Pictures\pics-autumn23"
+    let pictureDir = Path.Combine(repoRoot, "treeDir")
     let template = Path.Combine(templateDir, "reference.pptx")
 
     { RepoRoot = repoRoot
@@ -78,7 +78,8 @@ let imagePaths: TransformSlides.NamedImagePaths =
       AssetsDir = paths.AssetsDir }
 
 let presentationPaths: TransformSlides.PresentationPaths =
-    { TempDir = paths.TempDir
+    { RepoRoot = paths.RepoRoot
+      TempDir = paths.TempDir
       PictureDir = paths.PictureDir
       AssetsDir = paths.AssetsDir
       AssetCacheDir = paths.AssetCacheDir
@@ -173,6 +174,9 @@ let resolveTargetName (args: string[]) =
             if equalsIgnoreCase arg "--target"
                || equalsIgnoreCase arg "-t" then
                 if index + 1 < args.Length then Some args.[index + 1] else None
+            elif equalsIgnoreCase arg "--treedir"
+                 || equalsIgnoreCase arg "-td" then
+                if index + 1 < args.Length then findRequested (index + 2) else None
             elif arg.StartsWith("-") then
                 findRequested (index + 1)
             else
@@ -191,25 +195,37 @@ let resolveTargetName (args: string[]) =
                     (knownTargets |> String.concat ", ")
             )
 
-let shouldShowBacktrace (args: string[]) =
+let inArgs (optionNames: string list) (args: string[])  =
     args
-    |> Array.exists (fun arg -> equalsIgnoreCase arg "--backtrace" || equalsIgnoreCase arg "-b")
+    |> Array.exists (fun arg -> optionNames |> List.exists (fun name -> equalsIgnoreCase arg name))
 
-let shouldSaveTempMD (args: string[]) =
-    args
-    |> Array.exists (fun arg -> equalsIgnoreCase arg "--savetmp" || equalsIgnoreCase arg "-st")
+let tryGetArgValue (optionNames: string list) (args: string[]) =
+    let rec loop index =
+        if index >= args.Length then
+            None
+        else
+            let arg = args.[index]
 
-let shouldDebugMeta (args: string[]) =
-    args
-    |> Array.exists (fun arg -> equalsIgnoreCase arg "--debugmeta" || equalsIgnoreCase arg "-dm")
+            if optionNames |> List.exists (fun name -> equalsIgnoreCase arg name) then
+                if index + 1 >= args.Length then
+                    failwithf "Missing value for option '%s'." arg
+                else
+                    Some args.[index + 1]
+            else
+                loop (index + 1)
 
-let shouldLog (args: string[]) =
-    args
-    |> Array.exists (fun arg -> equalsIgnoreCase arg "--log")
+    loop 0
 
-let shouldDisplayHelp (args: string[]) =
-    args
-    |> Array.exists (fun arg -> equalsIgnoreCase arg "--help" || equalsIgnoreCase arg "-h")
+let shouldShowBacktrace (args: string[]) = inArgs ["--backtrace"; "-b" ] args
+
+let shouldSaveTempMD (args: string[]) = inArgs ["--savetmp"; "-st"] args
+
+
+let shouldDebugMeta (args: string[]) = inArgs ["--debugmeta"; "-dm"] args      
+
+let shouldLog (args: string[]) = inArgs ["--log"; "-l"] args
+
+let shouldDisplayHelp (args: string[]) = inArgs ["--help"; "-h"] args
 
 let displayHelp() =
     printfn "Usage: build.exe [options] [target]"
@@ -218,7 +234,8 @@ let displayHelp() =
     printfn "Options:"
     printfn "  --target, -t <target>   Specify the target to run (default: Default)"
     printfn "  --backtrace, -b         Show full backtrace on errors"
-    printfn "  --log                   Print full processing log output"
+    printfn "  --log, -l               Print full processing log output"
+    printfn "  --treedir, -td <path>   Override the tree picture directory for all presentations"
     printfn "  --savetmp, -st          Save temporary markdown files for debugging"
     printfn "  --debugmeta, -dm        Print readable per-slide metadata for slides that have metadata"
     printfn "  --help, -h              Display this help message"
@@ -243,7 +260,7 @@ let printBuildFailure showBacktrace (ex: exn) =
     else
         eprintfn "Build failed: %s" ex.Message
 
-let configureTargets outputTempMd debugMeta logEnabled =
+let configureTargets outputTempMd debugMeta logEnabled treeDirOverride =
     Target.create "Clean" (fun _ ->
         Shell.cleanDirs [ paths.OutDir; paths.TempDir ]
     )
@@ -267,7 +284,7 @@ let configureTargets outputTempMd debugMeta logEnabled =
 
     Target.create "BuildPresentations" (fun _ ->
         let rebuilt =
-            TransformSlides.createPresentationFiles toolPaths presentationPaths projectSourceFiles outputTempMd debugMeta logEnabled
+            TransformSlides.createPresentationFiles toolPaths presentationPaths projectSourceFiles outputTempMd debugMeta logEnabled treeDirOverride
 
         match rebuilt with
         | [| presentation |] ->
@@ -296,6 +313,7 @@ let main args =
     let outputTemp = shouldSaveTempMD args
     let debugMeta = shouldDebugMeta args
     let logEnabled = shouldLog args
+    let treeDirOverride = tryGetArgValue ["--treedir"; "-td"] args
     let help = shouldDisplayHelp args
 
     if help then
@@ -305,7 +323,7 @@ let main args =
         try
             match resolveTargetName args with
             | Ok targetName ->
-                configureTargets outputTemp debugMeta logEnabled
+                configureTargets outputTemp debugMeta logEnabled treeDirOverride
                 Target.runOrDefault targetName
                 0
             | Error message ->

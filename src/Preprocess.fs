@@ -874,6 +874,12 @@ let getSlideMetadata inputMdPath =
     |> parseMarkdown
     |> slideMetadataFromParsed
 
+let getYamlTreeDir inputMdPath =
+    File.ReadAllText(inputMdPath, Encoding.UTF8)
+    |> getYamlFrontMatterMap
+    |> Map.tryFind "treedir"
+    |> Option.bind (fun treeDir -> if String.IsNullOrWhiteSpace treeDir then None else Some treeDir)
+
 
 
 /// Update PNG cache dir from parse output, and return markdown
