@@ -5,6 +5,7 @@ author: Thomas Clarke
 footer: DECA2 Lecture 1
 ---
 
+<!-- treewidth=50 tree  -->
 
 ## Introduction
 

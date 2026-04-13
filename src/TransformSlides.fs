@@ -677,16 +677,25 @@ let private resolveLogicalSlidesToOutputSlides (slidePositions: (int * SlidePosi
 
 /// Resolves logical slide metadata to the output slide numbers in the unzipped PPTX deck.
 let private resolveOutputSlideMetadata (state: PresentationPostProcessState) =
-    let outputSlides = getOutputSlides state.UnzipDir |> trimInitialOutputSlidesForLogicalDeck state.ParseOutput.SlidePositions
-    let slideNumberMap = resolveLogicalSlidesToOutputSlides state.ParseOutput.SlidePositions outputSlides |> Map.ofList
+    let allOutputSlides = getOutputSlides state.UnzipDir
+    let outputSlides = allOutputSlides |> trimInitialOutputSlidesForLogicalDeck state.ParseOutput.SlidePositions
+    let slideNumberMap =
+        resolveLogicalSlidesToOutputSlides state.ParseOutput.SlidePositions outputSlides
+        |> Map.ofList
 
     let resolvedSlideMetadata =
         state.ParseOutput.SlideMetadata
         |> List.map (fun (logicalSlide, md) ->
             let outputSlide =
-                slideNumberMap
-                |> Map.tryFind logicalSlide
-                |> Option.defaultWith (fun () -> failwithf "Could not resolve output slide for logical slide %d." logicalSlide)
+                if logicalSlide = 0 then
+                    allOutputSlides
+                    |> List.tryHead
+                    |> Option.map _.SlideNumber
+                    |> Option.defaultWith (fun () -> failwith "Could not resolve output slide for leading untitled slide metadata.")
+                else
+                    slideNumberMap
+                    |> Map.tryFind logicalSlide
+                    |> Option.defaultWith (fun () -> failwithf "Could not resolve output slide for logical slide %d." logicalSlide)
 
             outputSlide, md)
 

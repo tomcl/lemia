@@ -33,6 +33,8 @@ type SlideMetadata = {
     Tree : TreeSpec option; 
     ColAdjust: int option
     StartIndex: int option
+    TableFontSize: int option
+    TextFontSize: int option
     TableColAdjust: TableCol list
     ParagraphVSpace: ParagraphVSpace list
     DefaultParagraphVSpace: decimal option
@@ -48,18 +50,15 @@ module SlideMetadata =
         { Tree = None
           ColAdjust = None
           StartIndex = None
+          TableFontSize = None
+          TextFontSize = None
           TableColAdjust = []
           ParagraphVSpace = []
           DefaultParagraphVSpace = None
           SlidePosition = emptyPosition }
 
-    let isEmpty (md: SlideMetadata) =
-        md.Tree.IsNone
-        && md.ColAdjust.IsNone
-        && md.StartIndex.IsNone
-        && md.TableColAdjust.IsEmpty
-        && md.ParagraphVSpace.IsEmpty
-        && md.DefaultParagraphVSpace.IsNone
+    let isEmpty (md: SlideMetadata) = md = empty
+
 
     let getMetaDebugging (md: SlideMetadata) =
         let lines =
@@ -130,6 +129,9 @@ type PreprocessResult =
       SlidePositions: (int * SlidePosition) list
       SlideMetadata: (int * SlideMetadata) list
       FooterText: string option
+      GlobalTextFontSize: int option
+      GlobalTextSubListFontSize: int option
+      GlobalTableFontSize: int option
       AssetSummaries: (string * int) list }
 
 type SlideImageState =

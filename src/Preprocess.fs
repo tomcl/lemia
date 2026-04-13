@@ -30,6 +30,7 @@ Supported metadata:
 - `colwidth=<n>` adjusts the main two-column slide split so the left column gets `<n>` percent.
 - `startindex=<n>` resets the running tree image index from this slide onward.
 - `table<tableIndex>col<colIndex>=<n>` sets one table column width percentage, for example `table1col2=30`.
+- Before the first slide header, metadata is allowed only for the optional untitled first slide, and only `tree`, `treewidth=<n>`, and `startindex=<n>` are supported there.
 
 Examples:
 - `<!-- tree -->`
@@ -176,6 +177,10 @@ let parseMetaLine  (line: string) : SlideMetadata =
             ProcessKey true Int32.MaxValue "treeindex" (index, 
                 ProcessKey true 100 "treewidth" (width,rest))) -> 
             parse {acc with Tree = Some {Index = index; WidthPct = width}} rest
+        | ProcessKey false 100 "tablefontsize" (Some v, rest) -> 
+            parse {acc with TableFontSize = Some v} rest
+        | ProcessKey false 100 "textfontsize" (Some v, rest) -> 
+            parse {acc with TextFontSize = Some v} rest
         | ProcessKey false Int32.MaxValue "startindex" (Some v, rest) ->
             parse {acc with StartIndex = Some v} rest
         | ProcessKey false 100 "colwidth" (Some v, rest) -> 
@@ -494,55 +499,37 @@ let private writeMermaidAsset
 
     toMarkdownAbsolutePath assetPath
 
-let private tryGetYamlFrontMatterLines (src: string) =
-    let lines =
-        src
-        |> normaliseNewlines
-        |> fun s -> s.Split('\n') |> Array.toList
-
-    match lines with
-    | first :: rest when first.Trim() = "---" ->
-        let rec loop (acc: string list) (remaining: string list) =
-            match remaining with
-            | [] ->
-                None
-            | line :: tail when line.Trim() = "---" ->
-                Some(List.rev acc)
-            | line :: tail ->
-                loop (line :: acc) tail
-
-        loop [] rest
-    | _ ->
-        None
-
-let private tryGetYamlFooterText (src: string) =
-    let stripQuotes (text: string) =
-        let trimmed = text.Trim()
-
-        if trimmed.Length >= 2 then
-            let first = trimmed.[0]
-            let last = trimmed.[trimmed.Length - 1]
-
-            if (first = '"' && last = '"') || (first = '\'' && last = '\'') then
-                trimmed.Substring(1, trimmed.Length - 2)
-            else
-                trimmed
-        else
-            trimmed
-
+/// Pandoc presentationa can start with a YAML block, which we allow to contain global metadata for the presentation. 
+/// the blokc has  simplified syntax. it is delimited by `---` lines, and the content inside is parsed per line.
+/// each line is expected to be a simple key: value pair, where the key is a single word 
+/// and the value is the rest of the line after the first colon.
+/// This function extracts the lines of that block, if it exists, as a map of keys/values, without the delimiters.
+let private getYamlFrontMatterLines (src: string) : Map<string,string> =
+    let isYamlDelimiter (line: string) : bool =
+            line = "---"
+    
     src
-    |> tryGetYamlFrontMatterLines
-    |> Option.bind (fun lines ->
-        lines
-        |> List.tryPick (fun line ->
-            let m = Regex.Match(line, "^\s*footer\s*:\s*(?<value>.*)$")
+    |> normaliseNewlines
+    |> fun s -> s.Split('\n') 
+    |> Array.map (fun l -> l.Trim())
+    |> Array.filter (fun line -> line.StartsWith "<!-" |> not) // ignore HTML comments, as they may contain colons and other things that would break the simple YAML parsing, and front matter should be before any content including comments.
+    |> Array.toList
+    |> List.takeWhile (fun line -> not <| line.StartsWith "#") // stop if we hit a markdown header, as front matter should be before any content
+    |> List.skipWhile (isYamlDelimiter >> not)
+    |> splitBeforeBy (fun line -> line = "---")
+    |> function | [(hdr :: yamlBlock) ; _rest ] ->
+                    yamlBlock
+                    |> List.map (fun s -> s.Split ":")
+                    |> List.collect (function | [| key; value |] -> [key.Trim().ToLower(), value.Trim()]
+                                              | _ -> [])
+                    |> Map.ofList
+                | _ -> Map.empty // anything else is not a valid YAML block.
+                    
+                
+                        
 
-            if not m.Success then
-                None
-            else
-                let value = m.Groups["value"].Value |> stripQuotes
 
-                if String.IsNullOrWhiteSpace value then None else Some value))
+
 
 /// Parse markdown into a sequence of ParseOutput.
 /// Lines are individually parsed as metadata, headings, mermaid block starts, or normal lines.
@@ -595,26 +582,33 @@ let parseMarkdown (src: string) : ParseOutput list =
     |> processMermaidBlocks
     |> processSlideContent
 
+let private validateLeadingSlideMetadata (md: SlideMetadata) =
+   if  {md with Tree = None; StartIndex = None} <> SlideMetadata.empty
+   then
+        failwith "Metadata before the first slide header only supports 'tree', 'treewidth', and 'startindex'."
+
+
 /// Extract slide metadata comments from the parsed markdown.
 /// there should be at most one metadata comment per slide, and it should come after the header for the slide,
-/// In the special case of the first slide metadata is not allowed.
+/// except that a metadata comment before the first header applies to an optional untitled first slide.
 let private slideCommentMetadataFromParsed (parsed: ParseOutput list) : (int * SlideMetadata) list =
-    let folder (currentSlide, acc) item =
+    let folder (currentSlide, beforeFirstHeader, acc) item =
         match item with
         | MDHeader _ | MDSection _ ->
             let nextSlide = currentSlide + 1
-            nextSlide, acc
-        | MetaData md when currentSlide = 0 ->
-            failwith "Metadata comments are not allowed before the first slide header."
+            nextSlide, false, acc
+        | MetaData md when beforeFirstHeader ->
+            validateLeadingSlideMetadata md
+            currentSlide, true, (0, item) :: acc
         | MetaData _ ->
-            currentSlide, (currentSlide, item) :: acc
+            currentSlide, false, (currentSlide, item) :: acc
         | _ ->
-            currentSlide, acc
+            currentSlide, beforeFirstHeader, acc
 
     let slideLines =
-        ((0,[]), parsed)
+        ((0, true, []), parsed)
         ||> List.fold folder
-        |> snd
+        |> fun (_, _, items) -> items
         |> List.rev
     let duplicatedMetadataSlides = 
         slideLines
@@ -932,24 +926,30 @@ let preprocessMarkdownWithMermaid
         (paths: MermaidAssetPaths)
         (inputMdPath: string)
     : PreprocessResult =
-
+    let tryFindYamlInt (yaml: Map<string,string>) (key: string) : int option =
+        match Map.tryFind key yaml with
+        | Some v ->
+            match Int32.TryParse v with
+            | true, n -> Some n
+            | _ -> failwithf "Invalid integer value for YAML key '%s': %s" key v
+        | None -> None
     let src = File.ReadAllText(inputMdPath, Encoding.UTF8)
-    let footerText = tryGetYamlFooterText src
+    let yaml= getYamlFrontMatterLines src
 
-    let parsed =
-        src
-        |> parseMarkdown
+
+    let parsed = src |> parseMarkdown
 
     let markdown, assetSummaries = updateMermaidAssets run mmdcCmd paths parsed
     let slidePositions = slidePositionsFromParsed parsed
-    let slideMetadata = slideMetadataFromParsed parsed
-
-    
+    let slideMetadata = slideMetadataFromParsed parsed    
 
     { Markdown = markdown
       SlidePositions = slidePositions
       SlideMetadata = slideMetadata
-      FooterText = footerText
+      FooterText = Map.tryFind "footer" yaml
+      GlobalTextFontSize = tryFindYamlInt yaml "textfontsize" 
+      GlobalTextSubListFontSize = tryFindYamlInt yaml "textsublistfontsize"
+      GlobalTableFontSize = tryFindYamlInt yaml "tablefontsize" 
       AssetSummaries = assetSummaries }
 
 
