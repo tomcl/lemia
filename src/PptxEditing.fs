@@ -596,7 +596,7 @@ let fixAllOverlappingTablePlaceholders (state: PresentationPostProcessState) =
             if File.Exists slidePath then
                 if fixOverlappingTablePlaceholders state.UnzipDir slidePath then
                     adjustedSlides <- adjustedSlides.Add slideNum
-                    printfn "Fixed overlapping table placeholders on slide %d" slideNum
+                    log state.Log $"Fixed overlapping table placeholders on slide {slideNum}"
 
     { state with AdjustedSlides = adjustedSlides }
 
@@ -645,9 +645,9 @@ let addSlideImagesInPlace
         let unzipDir =
             shrinkSlidePlaceholdersForLeftTreeInPlace pptxPath slideNumber leftTreePanelPct (Some unzipDir)
             |> Option.defaultValue unzipDir
-        let treePng = SlideImageRendering.getCachedLeftPanelSlidePng treePaths imagePath leftTreePanelPct
+        let treeImage = SlideImageRendering.getCachedLeftPanelSlideImage treePaths imagePath leftTreePanelPct
         // printfn "Adding image %s to slide %d" imagePath slideNumber
-        addImageToSlideInPlace pptxPath treePng slideNumber (Some unzipDir)
+        addImageToSlideInPlace pptxPath treeImage slideNumber (Some unzipDir)
         |> Option.defaultValue unzipDir
 
     let slideImageState =

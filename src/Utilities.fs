@@ -28,6 +28,10 @@ let ensureDir (dir: string) =
     if not (String.IsNullOrWhiteSpace dir) then
         Directory.CreateDirectory dir |> ignore
 
+let log (enable: bool) (stringToPrint: string) =
+    if enable then
+        Console.WriteLine stringToPrint
+
 /// Returns `true` when the strings are equal, ignoring case.
 let equalsIgnoreCase (left: string) (right: string) =
     String.Equals(left, right, StringComparison.OrdinalIgnoreCase)

@@ -144,6 +144,7 @@ module SlideImageState =
 type PresentationPostProcessState =
     { ParseOutput: PreprocessResult
       UnzipDir: string
+      Log: bool
       AdjustedSlides: Set<int>
       SlideImageState: SlideImageState }
 //-------------------- Low level type-related functions and constants ---------------------//

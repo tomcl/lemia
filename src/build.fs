@@ -105,6 +105,14 @@ let projectSourceFiles =
     |> Seq.distinct
     |> Seq.toArray
 
+let private assetBuildDependencies =
+    Seq.empty<string>
+
+let private mermaidBuildDependencies (toolPaths: TransformSlides.ToolPaths) =
+    seq {
+        toolPaths.MmdcCmd
+    }
+
 
 
 
@@ -195,6 +203,10 @@ let shouldDebugMeta (args: string[]) =
     args
     |> Array.exists (fun arg -> equalsIgnoreCase arg "--debugmeta" || equalsIgnoreCase arg "-dm")
 
+let shouldLog (args: string[]) =
+    args
+    |> Array.exists (fun arg -> equalsIgnoreCase arg "--log")
+
 let shouldDisplayHelp (args: string[]) =
     args
     |> Array.exists (fun arg -> equalsIgnoreCase arg "--help" || equalsIgnoreCase arg "-h")
@@ -206,6 +218,7 @@ let displayHelp() =
     printfn "Options:"
     printfn "  --target, -t <target>   Specify the target to run (default: Default)"
     printfn "  --backtrace, -b         Show full backtrace on errors"
+    printfn "  --log                   Print full processing log output"
     printfn "  --savetmp, -st          Save temporary markdown files for debugging"
     printfn "  --debugmeta, -dm        Print readable per-slide metadata for slides that have metadata"
     printfn "  --help, -h              Display this help message"
@@ -230,7 +243,7 @@ let printBuildFailure showBacktrace (ex: exn) =
     else
         eprintfn "Build failed: %s" ex.Message
 
-let configureTargets outputTempMd debugMeta =
+let configureTargets outputTempMd debugMeta logEnabled =
     Target.create "Clean" (fun _ ->
         Shell.cleanDirs [ paths.OutDir; paths.TempDir ]
     )
@@ -244,21 +257,21 @@ let configureTargets outputTempMd debugMeta =
     )
 
     Target.create "BuildFiguresFromPptx" (fun _ ->
-        TransformSlides.pptxFigureBuild pptFigurePaths projectSourceFiles
+        TransformSlides.pptxFigureBuild pptFigurePaths logEnabled assetBuildDependencies
     )
 
     Target.create "BuildMermaidSVGs" (fun _ ->
-        TransformSlides.generateImageAssets imagePaths projectSourceFiles
-        TransformSlides.generateMermaidSVGs toolPaths mermaidPaths projectSourceFiles
+        TransformSlides.generateImageAssets imagePaths logEnabled assetBuildDependencies
+        TransformSlides.generateMermaidSVGs toolPaths mermaidPaths logEnabled (mermaidBuildDependencies toolPaths)
     )
 
     Target.create "BuildPresentations" (fun _ ->
         let rebuilt =
-            TransformSlides.createPresentationFiles toolPaths presentationPaths projectSourceFiles outputTempMd debugMeta
+            TransformSlides.createPresentationFiles toolPaths presentationPaths projectSourceFiles outputTempMd debugMeta logEnabled
 
         match rebuilt with
         | [| presentation |] ->
-            printfn "Opening rebuilt presentation in PowerPoint: %s" presentation
+            log logEnabled $"Opening rebuilt presentation in PowerPoint: {presentation}"
             PptFigureRendering.openPresentation presentation
         | _ ->
             ()
@@ -282,6 +295,7 @@ let main args =
     let showBacktrace = shouldShowBacktrace args
     let outputTemp = shouldSaveTempMD args
     let debugMeta = shouldDebugMeta args
+    let logEnabled = shouldLog args
     let help = shouldDisplayHelp args
 
     if help then
@@ -291,7 +305,7 @@ let main args =
         try
             match resolveTargetName args with
             | Ok targetName ->
-                configureTargets outputTemp debugMeta
+                configureTargets outputTemp debugMeta logEnabled
                 Target.runOrDefault targetName
                 0
             | Error message ->

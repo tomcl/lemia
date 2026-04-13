@@ -120,6 +120,6 @@ let wrapTableMathForPowerPointInAllSlides (state: PresentationPostProcessState) 
 
         for slideNum, slidePath in slideFiles do
             if wrapTableMathForPowerPointInSlide slidePath then
-                printfn "Wrapped table math for PowerPoint compatibility on slide %d" slideNum
+                log state.Log $"Wrapped table math for PowerPoint compatibility on slide {slideNum}"
 
     state

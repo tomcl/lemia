@@ -391,14 +391,15 @@ let private validateMarkdownAssets (paths: PresentationPaths) (mdPath: string) =
 
 // Rebuilds the PNG figure set for a single source PowerPoint file when the output stamp is stale.
 /// Output is written under the corresponding derived directory in `paths.AssetsDir` using `paths.TempDir` as a working area.
-let buildPptFigures (paths: PptFigurePaths) (sharedDependencies: seq<string>) (pptxPath: string) =
+let buildPptFigures (paths: PptFigurePaths) (logEnabled: bool) (sharedDependencies: seq<string>) (pptxPath: string) =
+    let print = log logEnabled
     let relPptx = relToLectures paths.LecturesDir pptxPath
     let outDir = assetDirFor paths.AssetsDir paths.LecturesDir pptxPath
     let stampPath = Path.Combine(outDir, ".buildstamp")
     let inputs = Seq.append [ pptxPath ] sharedDependencies
 
     if not (needsRebuild stampPath inputs) then
-        printfn "PowerPoint figures up-to-date: %s" relPptx
+        print $"PowerPoint figures up-to-date: {relPptx}"
     else
         cleanDir outDir
 
@@ -414,7 +415,7 @@ let buildPptFigures (paths: PptFigurePaths) (sharedDependencies: seq<string>) (p
               WorkDir = workDir
               OutDir = outDir }
 
-        printfn "Exporting PowerPoint to PNG: %s" relPptx
+        print $"Exporting PowerPoint to PNG: {relPptx}"
         PptFigureRendering.exportTrimmedSlides PptFigureRendering.defaultRenderOptions renderPaths
 
         writeStampFile stampPath
@@ -427,11 +428,11 @@ let pptxFiles (lecturesDir: string) =
         [||]
 
 /// Scans `paths.LecturesDir` for `.pptx` files and exports stale ones to PNG assets under the matching derived directory in `paths.AssetsDir`.
-let pptxFigureBuild (paths: PptFigurePaths) (sharedDependencies: seq<string>) =
+let pptxFigureBuild (paths: PptFigurePaths) (logEnabled: bool) (sharedDependencies: seq<string>) =
     for pptx in pptxFiles paths.LecturesDir do
-        buildPptFigures paths sharedDependencies pptx
+        buildPptFigures paths logEnabled sharedDependencies pptx
 
-    printfn "PowerPoint figure build complete."
+    log logEnabled "PowerPoint figure build complete."
 
 
 //------------------------------------------------------------------------------
@@ -444,7 +445,8 @@ let pptxFigureBuild (paths: PptFigurePaths) (sharedDependencies: seq<string>) =
 /// - `sharedDependencies` invalidate generated PNGs when newer.
 /// Output:
 /// - for each source file `x.mmd`, writes or refreshes the matching `x.png` under `paths.AssetsDir`.
-let generateMermaidSVGs (toolPaths: ToolPaths) (paths: MermaidPaths) (sharedDependencies: seq<string>) =
+let generateMermaidSVGs (toolPaths: ToolPaths) (paths: MermaidPaths) (logEnabled: bool) (sharedDependencies: seq<string>) =
+    let print = log logEnabled
     validateAssetCollisions paths.LecturesDir
 
     let mmdFiles =
@@ -458,7 +460,7 @@ let generateMermaidSVGs (toolPaths: ToolPaths) (paths: MermaidPaths) (sharedDepe
         let rel = relToLectures paths.LecturesDir mmd
         Path.ChangeExtension(Path.Combine(paths.TempDir, rel), ".png")
 
-    printfn "Found %d Mermaid files to process." mmdFiles.Length
+    print $"Found {mmdFiles.Length} Mermaid files to process."
 
     for mmd in mmdFiles do
         let outPng = mmdToAssetPath mmd
@@ -472,15 +474,16 @@ let generateMermaidSVGs (toolPaths: ToolPaths) (paths: MermaidPaths) (sharedDepe
             run toolPaths.MmdcCmd args
             PptFigureRendering.cropWhiteMarginsToPng PptFigureRendering.defaultRenderOptions tempPng outPng
         else
-            printfn "Mermaid up-to-date: %s" (relToLectures paths.LecturesDir mmd)
+            print $"Mermaid up-to-date: {relToLectures paths.LecturesDir mmd}"
 
-let generateImageAssets (paths: NamedImagePaths) (sharedDependencies: seq<string>) =
+let generateImageAssets (paths: NamedImagePaths) (logEnabled: bool) (sharedDependencies: seq<string>) =
+    let print = log logEnabled
     validateAssetCollisions paths.LecturesDir
 
     let pngFiles =
         Directory.GetFiles(paths.LecturesDir, "*.png", SearchOption.AllDirectories)
 
-    printfn "Found %d source PNG files to process." pngFiles.Length
+    print $"Found {pngFiles.Length} source PNG files to process."
 
     for inputPng in pngFiles do
         let rel = relToLectures paths.LecturesDir inputPng
@@ -491,7 +494,7 @@ let generateImageAssets (paths: NamedImagePaths) (sharedDependencies: seq<string
             ensureDir (Path.GetDirectoryName outPng)
             PptFigureRendering.cropWhiteMarginsToPng PptFigureRendering.defaultRenderOptions inputPng outPng
         else
-            printfn "Image asset up-to-date: %s" rel
+            print $"Image asset up-to-date: {rel}"
 
 type private OutputSlideInfo =
     { SlideNumber: int
@@ -702,15 +705,16 @@ let private resolveOutputSlideMetadata (state: PresentationPostProcessState) =
     { state with ParseOutput = { state.ParseOutput with SlideMetadata = resolvedSlideMetadata } }
 
 let private printMetaDebugging (relMd: string) (slideMetadata: (int * SlideMetadata) list) =
+    let print = log true
     match slideMetadata with
     | [] ->
         ()
     | _ ->
-        printfn "  metadata debug: %s" relMd
+        print $"  metadata debug: {relMd}"
         let treeNums = 
             slideMetadata 
             |> List.choose (fun (n,smd) -> smd.Tree |> Option.map (fun _ -> n))
-        printfn "    slides with trees: %A" treeNums
+        print $"    slides with trees: {treeNums:A}"
         slideMetadata
         |> List.filter (fun (n, smd) -> 
             match smd with 
@@ -730,9 +734,9 @@ let private printMetaDebugging (relMd: string) (slideMetadata: (int * SlideMetad
                 |> Array.toList
                 |> String.concat (Environment.NewLine + "      ")
 
-            printfn "    Slide %d" slideNumber
-            printfn "      %s" formattedMetadata
-            printfn "")
+            print $"    Slide {slideNumber}"
+            print $"      {formattedMetadata}"
+            print "")
 
 
 /// Builds stale presentation files from markdown sources.
@@ -748,14 +752,16 @@ let private printMetaDebugging (relMd: string) (slideMetadata: (int * SlideMetad
 /// Output:
 /// - for each stale markdown file, writes a preprocessed temp markdown file and a corresponding `.pptx` in `paths.OutDir`.
 /// - returns the rebuilt presentation paths.
-let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (sharedDependencies: seq<string>) (outputTempMd: bool) (debugMeta: bool) =
+let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (sharedDependencies: seq<string>) (outputTempMd: bool) (debugMeta: bool) (logEnabled: bool) =
     validateAssetCollisions paths.LecturesDir
+    let print = log logEnabled
+    let printAlways = log true
     let slideImagePaths: PptxEditing.SlideImagePaths =
         { PictureDir = paths.PictureDir
           TreeCacheDir = Path.Combine(paths.AssetCacheDir, "tree-images") }
 
     let pictureFiles = SlideImageRendering.PictureProcessing.getPortraitFilesInDir slideImagePaths.PictureDir
-    printfn $"Found {pictureFiles.Length} portrait images for slide backgrounds in {paths.PictureDir}." 
+    print $"Found {pictureFiles.Length} portrait images for slide backgrounds in {paths.PictureDir}."
     let mdFiles = Directory.GetFiles(paths.LecturesDir, "*.md", SearchOption.AllDirectories)
 
     let _, rebuilt =
@@ -800,14 +806,14 @@ let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (s
                 ]
 
         if needsRebuild outPptx inputs then
+            printAlways $"Presentation: {relMd}"
             // ------------Preprocess markdown to handle Mermaid and extract metadata-----------------
             validateMarkdownAssets paths md
             let parseOutput = Preprocess.preprocessMarkdownWithMermaid run toolPaths.MmdcCmd mermaidAssetPaths md
-            printfn "Presentation: %s" relMd
             parseOutput.AssetSummaries
             |> List.iter (fun (assetType, count) ->
                 if count > 0 then
-                    printfn "  %s: %d processed" assetType count)
+                    print $"  {assetType}: {count} processed")
 
             if debugMeta then
                 printMetaDebugging relMd parseOutput.SlideMetadata
@@ -832,6 +838,7 @@ let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (s
 
                 { ParseOutput = parseOutput
                   UnzipDir = unzipDir
+                  Log = logEnabled
                   AdjustedSlides = Set.empty
                   SlideImageState = state }
                 |> PptxMath.wrapTableMathForPowerPointInAllSlides
@@ -851,11 +858,11 @@ let createPresentationFiles (toolPaths: ToolPaths) (paths: PresentationPaths) (s
                 PptxEditing.deleteStaleExpandedPptxDirs outPptx
                 reraise ()
         else
-            printfn "Presentation up-to-date: %s" relMd
+            print $"Presentation up-to-date: {relMd}"
 
             let slideMetadata = Preprocess.getSlideMetadata md
             PptxEditing.advanceSlideImageState state slideMetadata, rebuilt)
 
 
-    printfn "presentation build complete."
+    printAlways "presentation build complete."
     rebuilt |> List.rev |> List.toArray

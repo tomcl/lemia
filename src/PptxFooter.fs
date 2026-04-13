@@ -98,7 +98,7 @@ let applyDeckFooterInAllSlides (state: PresentationPostProcessState) =
 
             for slideNum, slidePath in slideFiles do
                 if applyDeckFooterInSlide slidePath footerText then
-                    printfn "Applied deck footer on slide %d" slideNum
+                    log state.Log $"Applied deck footer on slide {slideNum}"
 
         state
     | _ ->

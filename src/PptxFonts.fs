@@ -258,6 +258,6 @@ let applyFontSizesInAllSlides (state: PresentationPostProcessState) =
 
             for slideNum, slidePath in slideFiles do
                 if applyFontSizesInSlide state.ParseOutput slideMdMap slideNum slidePath state.UnzipDir then
-                    printfn "Applied font sizing on slide %d" slideNum
+                    log state.Log $"Applied font sizing on slide {slideNum}"
 
         state

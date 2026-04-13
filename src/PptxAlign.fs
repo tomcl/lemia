@@ -122,6 +122,6 @@ let alignImagesWithAdjacentTextInAllSlides (state: PresentationPostProcessState)
                 let slidePath = getSlidePath state.UnzipDir slideNum
                 if File.Exists slidePath then
                     if alignImageWithAdjacentTextInSlide state.UnzipDir slidePath then
-                        printfn "Aligned adjacent image with text on slide %d" slideNum
+                        log state.Log $"Aligned adjacent image with text on slide {slideNum}"
 
     state
