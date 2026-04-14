@@ -3,6 +3,8 @@ module TransformSlides
 open System
 open System.IO
 open BuildTypes
+open DeckQualityDetect
+open DeckQualityHelpers
 open TransformAssetShared
 open TransformSlideHelpers
 open Utilities
@@ -171,12 +173,16 @@ let rebuildOnePresentation
                   SlideImageState = state }
                 |> PptxMath.wrapTableMathForPowerPointInAllSlides
                 |> PptxFooter.applyDeckFooterInAllSlides
-                |> resolveOutputSlideMetadata
                 |> PptxEditing.fixAllOverlappingTablePlaceholders
                 |> PptxAlign.alignImagesWithAdjacentTextInAllSlides
+                |> checkAndResolveOutputSlideMetadata (Some relMd)
                 |> PptxEditing.addSlideImagesInPlace slideImagePaths pictureFiles outPptx
                 |> PptxFonts.applyFontSizesInAllSlides
                 |> PptxLineEditing.applyAllParagraphSpacingInPlace outPptx
+                |> (fun state ->
+                    let correctedState, problems = DeckQualityCorrect.applyWarningCorrections state
+                    printProblems problems
+                    correctedState)
                 |> (fun state ->
                     PptxEditing.zipPptx outPptx state.UnzipDir
                     PptxEditing.validatePptx outPptx

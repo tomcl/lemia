@@ -164,6 +164,7 @@ type PreprocessResult =
       GlobalTextFontSize: int option
       GlobalTextSubListFontSize: int option
       GlobalTableFontSize: int option
+      AutoCorrectWarnings: bool
       AssetSummaries: (string * int) list }
 
 type SlideImageState =
@@ -179,6 +180,34 @@ type PresentationPostProcessState =
       Log: bool
       AdjustedSlides: Set<int>
       SlideImageState: SlideImageState }
+
+
+type OutputSlideInfo =
+    { OutputSlideNumber: int
+      OSITitleText: string option }
+
+type DeckProblemLocation =
+    { LecturePath: string option
+      LogicalSlideNumber: int option
+      OutputSlideNumber: int option
+      Placeholder: string option }
+
+type DeckWarningStatus =
+    | WarningDetected
+    | WarningCorrected
+    | WarningCorrectionIncomplete
+
+type DeckErrorKind =
+    | ExtraSlideGenerated
+    | SeverePlaceholderOverflow
+
+type DeckQualityProblem =
+    | QError of DeckErrorKind * string
+    | QWarning of excess: float * status: DeckWarningStatus * message: string
+
+type DeckProblem =
+    { Location: DeckProblemLocation
+      Problem: DeckQualityProblem }
 //-------------------- Low level type-related functions and constants ---------------------//
 
 let defaultTreeWidthPct = 33

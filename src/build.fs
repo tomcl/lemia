@@ -1,3 +1,5 @@
+module Build
+
 open System
 open System.IO
 open Fake.Core
@@ -9,16 +11,11 @@ open Utilities
 
 
 
-/// make FAKE targets work in a standalone script without needing to be run via `fake run`.
+/// make FAKE targets work in a standalone executable without needing to be run via `fake run`.
 let initializeContext (args: string[]) =
     let execContext =
         Context.FakeExecutionContext.Create false "build.fs" (args |> Array.toList)
     Context.setExecutionContext (Context.RuntimeContext.Fake execContext)
-
-let startupArgs =
-    Array.empty<string>
-
-initializeContext startupArgs
 
 // ----------------------- Configuration and paths --------------------------------
 // --------------------------------------------------------------------------------
@@ -309,8 +306,9 @@ let configureTargets outputTempMd debugMeta logEnabled treeDirOverride =
     "Clean" ==> "Rebuild" |> ignore
     "Default" ==> "Rebuild" |> ignore
 
-[<EntryPoint>]
 let main args =
+    initializeContext args
+
     let showBacktrace = shouldShowBacktrace args
     let outputTemp = shouldSaveTempMD args
     let debugMeta = shouldDebugMeta args

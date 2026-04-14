@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <GenerateProgramFile>false</GenerateProgramFile>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\BuildTypes.fs" Link="Src\BuildTypes.fs" />
+    <Compile Include="..\..\src\Utilities.fs" Link="Src\Utilities.fs" />
+    <Compile Include="..\..\src\SlideImageRendering.fs" Link="Src\SlideImageRendering.fs" />
+    <Compile Include="..\..\src\PptxHelpers.fs" Link="Src\PptxHelpers.fs" />
+    <Compile Include="..\..\src\Preprocess.fs" Link="Src\Preprocess.fs" />
+    <Compile Include="..\..\src\TransformAssetShared.fs" Link="Src\TransformAssetShared.fs" />
+    <Compile Include="..\..\src\TransformSlideHelpers.fs" Link="Src\TransformSlideHelpers.fs" />
+    <Compile Include="..\..\src\DeckQualityHelpers.fs" Link="Src\DeckQualityHelpers.fs" />
+    <Compile Include="..\..\src\DeckQualityDetect.fs" Link="Src\DeckQualityDetect.fs" />
+    <Compile Include="TestHelpers.fs" />
+    <Compile Include="PreprocessTests.fs" />
+    <Compile Include="PathLogicTests.fs" />
+    <Compile Include="SlideMappingTests.fs" />
+    <Compile Include="DeckQualityDetectTests.fs" />
+    <Compile Include="Program.fs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="DocumentFormat.OpenXml" Version="3.2.0" />
+    <PackageReference Include="Expecto" Version="9.*" />
+    <PackageReference Include="SixLabors.ImageSharp" Version="3.1.12" />
+  </ItemGroup>
+</Project>

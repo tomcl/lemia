@@ -940,6 +940,20 @@ let preprocessMarkdownWithMermaid
             | true, n -> Some n
             | _ -> failwithf "Invalid integer value for YAML key '%s': %s" key v
         | None -> None
+    let tryFindYamlBool (yaml: Map<string,string>) (key: string) : bool =
+        match Map.tryFind key yaml with
+        | Some v ->
+            match v.Trim().ToLowerInvariant() with
+            | "true"
+            | "yes"
+            | "on"
+            | "1" -> true
+            | "false"
+            | "no"
+            | "off"
+            | "0" -> false
+            | _ -> failwithf "Invalid boolean value for YAML key '%s': %s" key v
+        | None -> false
     let src = File.ReadAllText(inputMdPath, Encoding.UTF8)
     let yaml= getYamlFrontMatterMap src
 
@@ -957,6 +971,7 @@ let preprocessMarkdownWithMermaid
       GlobalTextFontSize = tryFindYamlInt yaml "textfontsize" 
       GlobalTextSubListFontSize = tryFindYamlInt yaml "textsublistfontsize"
       GlobalTableFontSize = tryFindYamlInt yaml "tablefontsize" 
+      AutoCorrectWarnings = tryFindYamlBool yaml "autocorrectwarnings"
       AssetSummaries = assetSummaries }
 
 
