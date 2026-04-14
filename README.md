@@ -2,9 +2,13 @@
 
 Builds lecture markdown into PowerPoint presentations with Pandoc, Mermaid rendering, PowerPoint figure export, and PPTX post-processing.
 
+This toolchain currently only works on Windows.
+
 ## What it does
 
 This toolchain turns a lecture folder into a polished PowerPoint deck.
+
+It is currently a Windows-only workflow because it depends on desktop Microsoft PowerPoint.
 
 At a high level it:
 
@@ -15,13 +19,27 @@ At a high level it:
 - runs Pandoc to produce a `.pptx`
 - post-processes the generated PPTX to apply slide metadata, LHS decoration panels, footer/layout fixes, font sizing, table adjustments, and paragraph spacing
 
-The intended workflow is to edit markdown and supporting assets, then rebuild the deck. 
-A typical lecture will rebuild within a few seconds and the generated PPTX is opened immediately for review. 
-The build process is designed to be incremental, so only changed slides and assets are re-rendered.	 
+The intended workflow is to edit markdown and supporting assets, then rebuild the deck.
+A typical lecture often rebuilds within a few seconds, and the generated PPTX is opened immediately for review.
+The build process is designed to be incremental, so only changed slides and assets are re-rendered.
+
+For a quick tour of the main features, start with `lectures/samples/showcase.md`.
 
 ## Get started
 
-1. Install the requirements listed below.
+### Requirements
+
+This workflow currently assumes:
+
+- Windows
+- Microsoft PowerPoint
+- Pandoc
+- Mermaid CLI (`mmdc`)
+- .NET 8 SDK
+
+### First run
+
+1. Install the requirements listed above.
 2. Put lecture markdown under `lectures/`.
 3. Add any supporting lecture-local assets alongside the lecture content, for example `.mmd`, `.pptx`, and `.png` files.
 4. Ensure the PowerPoint template exists at `template/reference.pptx`.
@@ -31,23 +49,71 @@ The build process is designed to be incremental, so only changed slides and asse
 
 For a first example, inspect the sample material under `lectures/` and then run a build.
 
+Useful sample decks:
+
+- `lectures/samples/showcase.md` → broad feature showcase for the repo
+- `lectures/samples/mathsamples.md` → practical Pandoc → PPTX math support checklist
+
 ## Build
+
+Recommended command:
+
+- `dotnet run`
+
+Other useful commands:
 
 - `dotnet run --project build.fsproj -- --target Default`
 - `dotnet run --project build.fsproj -- --help`
 
-## Requirements
+Common targets include:
 
-- Microsoft PowerPoint
-- Pandoc
-- Mermaid CLI (`mmdc`)
-- .NET 8 SDK
+- `Setup`
+- `BuildFiguresFromPptx`
+- `BuildMermaidSVGs`
+- `BuildPresentations`
+- `Default`
+
+## How authoring works
+
+- lecture markdown lives under `lectures/`
+- lecture-local asset sources can live alongside lecture content, for example `.mmd`, `.pptx`, and `.png`
+- in practice, lectures are expected to start with a YAML front matter block to define the title slide and footer, and can also carry other deck-wide metadata
+- generated assets are written under `assets/`
+- reusable caches are written under `assetCache/`
+- generated presentations are written under `out/`
+- left-hand decoration panel images come from `treeDir/`
+
+## Sample and asset conventions
+
+### Lecture-local generated assets
+
+The pipeline supports referencing generated assets by their expected asset paths.
+
+Examples:
+
+- `datapath.mmd` can provide `datapath.png`
+- `testpptx.pptx` can provide exported images under `testpptx_/`, for example `testpptx_/slide_001.png`
+
+Derived asset folders use the source file stem with a trailing underscore to avoid collisions.
+
+### Tree panel images
+
+Tree / left-hand decoration panel images are loaded from `treeDir/`.
+
+- add images by copying portrait `.jpg` or `.jpeg` files into `treeDir/`
+- remove images by deleting them from `treeDir/`
+- images are used in filename sort order
+- renaming, adding, or deleting files can change which image index a slide resolves to
+- if you use `treeindex` or `startindex`, keep this ordering in mind
+- non-portrait images are ignored
 
 ## Repository structure
 
 ### Source inputs
 
 - `lectures/` → lecture markdown sources, sample decks, and lecture-local asset sources such as `.mmd`, `.pptx`, and `.png`
+- `lectures/samples/showcase.md` → sample lecture demonstrating the main slide-generation features
+- `lectures/samples/mathsamples.md` → sample lecture focused on LaTeX math support and limitations
 - `treeDir/` → source images used for left tree/image panels
 - `template/` → reference PowerPoint template, including `reference.pptx`
 
@@ -55,6 +121,7 @@ For a first example, inspect the sample material under `lectures/` and then run 
 
 - `assets/` → generated assets mirrored from lecture-relative paths
 - `assetCache/` → reusable Mermaid PNG cache, tree-panel image cache, and presentation rebuild stamps
+- `assetCache/presentation/` → presentation rebuild stamp files
 - `out/` → generated presentation `.pptx` files
 - `temp/` / system temp dirs → transient intermediate files used during builds
 - `.tmp/` → local scratch files created during development
@@ -76,32 +143,45 @@ For a first example, inspect the sample material under `lectures/` and then run 
 - `src/TransformSlides.fs` → presentation build orchestration and top-level slide generation
 - `src/build.fs` → FAKE entry point and targets
 
-## Output structure
-
-Generated outputs mirror lecture-relative paths where practical:
-
-- a lecture markdown file under `lectures/...` produces a presentation under `out/...`
-- derived asset folders under `assets/...` use the source file stem with a trailing underscore to avoid collisions
-- Mermaid PNGs are cached in `assetCache/` and copied into the required asset locations as needed
-- presentation rebuild stamp files are stored under `assetCache/presentation/`
-- PPTX post-processing runs after Pandoc generation to add tree images, adjust placeholders, and apply table column metadata
-
-## Notes
-
-- Slides are generated via Pandoc and then post-processed as Open XML
-- Layout is controlled primarily by the PowerPoint template plus post-processing passes
-- Mermaid diagrams are rendered automatically
-- Table column width adjustment is controlled explicitly per column via metadata
-
-# Markdown syntax
+## Markdown features
 
 Markdown is Pandoc Markdown with embedded Mermaid and the extensions documented below.
 
-Typically Pandoc slides consist of two columns mapped to "two contents placeholder" or "one contnet placeholder" layouts. Typically:
+Typically Pandoc slides here are used as:
 
 - LH textbox, RH image
 - single textbox
 - single image.
+
+## Global metadata in YAML front matter
+
+In practice, lecture markdown is expected to start with a YAML front matter block.
+
+This is normally used to define the title slide and footer, and can also carry other deck-wide settings such as:
+
+- `title`
+- `subtitle`
+- `author`
+- `footer`
+- `treedir`
+- `textfontsize`
+- `textsublistfontsize`
+- `tablefontsize`
+
+Example:
+
+```yaml
+---
+title: Sample lecture
+footer: Lecture footer text
+treedir: treeDir
+textfontsize: 22
+textsublistfontsize: 18
+tablefontsize: 16
+---
+```
+
+The font-size keys in YAML apply globally to the whole deck.
 
 ## Columns
 
@@ -109,15 +189,7 @@ Two columns are supported by a single `---` line delimiter. `::: Columns` syntax
 
 ## Trees
 
-Any slide can be tagged with a "tree". In that case a nature picture will occupy whole height the LH 33% of the slide. the rest of the layout will be shrunk to fit the smaller space.
-
-Tree panel images are loaded from `treeDir/`.
-
-- add pictures by copying portrait `.jpg` or `.jpeg` files into `treeDir/`
-- delete pictures by removing them from `treeDir/`
-- images are used in filename sort order, so renaming a file changes its position in the sequence
-- if you use `treeindex` or `startindex`, adding, deleting, or renaming files can shift which picture index each slide resolves to
-- non-portrait images are ignored
+Any slide can be tagged with a `tree`. In that case a left-hand decoration image occupies the full slide height on the left, and the remaining layout is shrunk to fit the reduced space.
 
 ## Mermaid
 
@@ -134,6 +206,20 @@ Example:
 
 - ```` ```mermaid{fontSize=24 padding=10}````
 
+## Math
+
+Standard Pandoc math often works well in this workflow, including:
+
+- inline math
+- display math
+- many common fractions, roots, scripts, matrices, and aligned equations
+
+Math output should still be checked visually in PowerPoint.
+
+For practical examples and limitations, see:
+
+- `lectures/samples/mathsamples.md`
+
 ## Slide metadata
 
 Slide metadata is written as an HTML comment on a slide, for example:
@@ -147,6 +233,8 @@ Supported metadata:
 - `treewidth=<n>` sets the tree panel width percentage
 - `colwidth=<n>` adjusts the main two-column split so the left column gets `<n>` percent
 - `startindex=<n>` resets the running tree image index from this slide onward
+- `textfontsize=<n>` sets the text font size for that slide
+- `tablefontsize=<n>` sets the table font size for that slide
 - `table<tableIndex>col<colIndex>=<n>` sets one table column width percentage, for example `table1col2=30`
 
 Examples:
@@ -154,6 +242,8 @@ Examples:
 - `<!-- tree -->`
 - `<!-- tree treewidth=40 -->`
 - `<!-- tree treeindex=2 treewidth=35 startindex=2 -->`
+- `<!-- textfontsize=24 -->`
+- `<!-- tablefontsize=16 -->`
 - `<!-- colwidth=45 -->`
 - `<!-- table1col1=20 table1col2=50 table1col3=30 -->`
 - `<!-- table2col1=25 table2col2=75 -->`
@@ -181,5 +271,47 @@ Examples:
 - `@@0.5`
 - `@@1`
 - `@@1.5*`
+
+## Notes and limitations
+
+- this is currently a Windows-only workflow
+- slides are generated via Pandoc and then post-processed as Open XML
+- layout is controlled primarily by the PowerPoint template plus post-processing passes
+- Mermaid diagrams are rendered automatically
+- table column width adjustment is controlled explicitly per column via metadata
+- this is not a full LaTeX document build workflow
+- some math constructs may compile but still need visual checking in PowerPoint
+- tree images must be portrait `.jpg` / `.jpeg`
+- some layout behavior depends on Pandoc placeholder selection and the PowerPoint template
+- automatic slide content overrun checks are not implemented yet
+
+## Troubleshooting
+
+Common problems:
+
+- PowerPoint not found  
+  Install desktop Microsoft PowerPoint.
+
+- Pandoc not found  
+  Install Pandoc and ensure the expected executable path exists.
+
+- Mermaid CLI not found  
+  Install Mermaid CLI globally, for example via npm.
+
+- Missing asset referenced from markdown  
+  Check the referenced path and confirm the source asset or generated asset exists in the expected lecture-local or shared location.
+
+- No portrait tree images found  
+  Add portrait `.jpg` or `.jpeg` files to `treeDir/`.
+
+- PPTX locked during rebuild  
+  Close the generated presentation in PowerPoint and rebuild.
+
+## Notes for developers
+
+- Pandoc produces the initial `.pptx`
+- Open XML post-processing then applies metadata-driven layout and formatting fixes
+- asset generation is split from presentation generation
+- sample decks under `lectures/samples/` should be kept aligned with repo features as the pipeline evolves
 
 
