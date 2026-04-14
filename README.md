@@ -111,6 +111,14 @@ Two columns are supported by a single `---` line delimiter. `::: Columns` syntax
 
 Any slide can be tagged with a "tree". In that case a nature picture will occupy whole height the LH 33% of the slide. the rest of the layout will be shrunk to fit the smaller space.
 
+Tree panel images are loaded from `treeDir/`.
+
+- add pictures by copying portrait `.jpg` or `.jpeg` files into `treeDir/`
+- delete pictures by removing them from `treeDir/`
+- images are used in filename sort order, so renaming a file changes its position in the sequence
+- if you use `treeindex` or `startindex`, adding, deleting, or renaming files can shift which picture index each slide resolves to
+- non-portrait images are ignored
+
 ## Mermaid
 
 Mermaid diagrams use fenced code blocks with an optional attribute block on the opening fence:
