@@ -9,7 +9,7 @@ open Utilities
 //------------------------------------------------------------------------------
 // -------------------------- Named image assets -------------------------------
 // ----------------------------------------------------------------------------
-
+/// Scans `paths.LecturesDir` for named PNG assets and refreshes stale cropped copies under `paths.AssetsDir`.
 let generateImageAssets (paths: NamedImagePaths) (logEnabled: bool) (sharedDependencies: seq<string>) =
     let print = log logEnabled
     validateAssetCollisions paths.LecturesDir

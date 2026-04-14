@@ -7,6 +7,7 @@ open BuildTypes
 open TransformAssetShared
 open Utilities
 
+/// Creates a hard-error deck problem describing unexpected extra output slide generation.
 let extraSlideProblem (lecturePath: string option) (logicalSlideNumber: int option) (message: string) : DeckProblem =
     { Location =
         { LecturePath = lecturePath
@@ -15,6 +16,7 @@ let extraSlideProblem (lecturePath: string option) (logicalSlideNumber: int opti
           Placeholder = None }
       Problem = QError(ExtraSlideGenerated, message) }
 
+/// Formats the available problem location components onto one display line.
 let private formatLocation (loc: DeckProblemLocation) =
     [
         match loc.LecturePath with
@@ -32,6 +34,7 @@ let private formatLocation (loc: DeckProblemLocation) =
     ]
     |> String.concat ", "
 
+/// Formats one deck problem into a user-facing message including any location details.
 let formatProblem (problem: DeckProblem) =
     let prefix =
         match formatLocation problem.Location with
@@ -43,22 +46,27 @@ let formatProblem (problem: DeckProblem) =
     | QWarning(excess, status, message) ->
         prefix + $"{message} (excess={excess:F2}, status={status})"
 
+/// Formats multiple deck problems separated by blank lines.
 let formatProblems (problems: DeckProblem list) =
     problems
     |> List.map formatProblem
     |> String.concat (Environment.NewLine + Environment.NewLine)
 
+/// Writes one formatted deck problem to stderr.
 let printProblem (problem: DeckProblem) =
     eprintfn "%s" (formatProblem problem)
 
+/// Writes a list of formatted deck problems to stderr.
 let printProblems (problems: DeckProblem list) =
     problems |> List.iter printProblem
 
+/// Raises when any deck problem in the list is an error.
 let failIfAnyErrors (problems: DeckProblem list) =
     if problems |> List.exists (fun p -> match p.Problem with | QError _ -> true | _ -> false) then
         failwith (formatProblems problems)
 
 
+/// Normalizes slide title text to the comparison form used for logical/output slide matching.
 let private normalizeTitleText (text: string) =
     text
         .Replace("\u2018", "'")
@@ -72,6 +80,7 @@ let private normalizeTitleText (text: string) =
         .Split([| ' '; '\t'; '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries)
     |> String.concat " "
 
+/// Extracts the normalized title placeholder text from one unzipped slide XML file.
 let private tryGetOutputSlideTitleText (slidePath: string) =
     let slideDoc = System.Xml.Linq.XDocument.Load slidePath
     let titleTypes = set [ "title"; "ctrTitle"; "subTitle" ]
@@ -90,6 +99,7 @@ let private tryGetOutputSlideTitleText (slidePath: string) =
         | _ ->
             None)
 
+/// Reads output slide numbers and normalized titles from an unzipped PPTX directory.
 let getOutputSlides (unzipDir: string) =
     let slidesDir = Path.Combine(unzipDir, "ppt", "slides")
 
@@ -115,6 +125,7 @@ let getOutputSlides (unzipDir: string) =
     else
         []
 
+/// Splits off the leading untitled logical slides, which represent section/title slides.
 let rec private takeLeadingUntitledLogicalSlides acc (remaining: (int * SlidePosition) list) =
     match remaining with
     | (_, (pos: SlidePosition)) as slide :: rest when pos.TitleText.IsNone ->
@@ -122,6 +133,7 @@ let rec private takeLeadingUntitledLogicalSlides acc (remaining: (int * SlidePos
     | _ ->
         List.rev acc, remaining
 
+/// Finds the next output slide whose normalized title matches the expected logical title.
 let private tryFindMatchingTitledOutputSlide (expectedTitle: string) (slides: OutputSlideInfo list) =
     let expectedTitle = normalizeTitleText expectedTitle
 
@@ -138,6 +150,7 @@ let private tryFindMatchingTitledOutputSlide (expectedTitle: string) (slides: Ou
 
     loop [] slides
 
+/// Trims initial output slides so leading logical section slides line up with the first titled logical slide.
 let trimInitialOutputSlidesForLogicalDeck (logicalSlides: (int * SlidePosition) list) (outputSlides: OutputSlideInfo list) =
     let leadingSectionSlides, restLogical = takeLeadingUntitledLogicalSlides [] logicalSlides
     let sectionCount = leadingSectionSlides.Length
@@ -166,6 +179,7 @@ let trimInitialOutputSlidesForLogicalDeck (logicalSlides: (int * SlidePosition) 
 
                     Ok(keptSkipped @ (matched :: restOutput))
 
+/// Resolves each logical slide number to the matching output slide number, failing on overflow-style mismatches.
 let resolveLogicalSlidesToOutputSlides (slidePositions: (int * SlidePosition) list) (outputSlides: OutputSlideInfo list) : Result<(int * int) list, int option * string> =
     let extraOutputSlidesMessage (logicalSlide: int option) (remainingOutput: OutputSlideInfo list) =
         let extraCount = remainingOutput.Length

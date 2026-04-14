@@ -28,6 +28,7 @@ let discoverToolPaths () =
     { PandocExe = Path.Combine(pandocPath, "pandoc.exe")
       MmdcCmd = Path.Combine(npmPath, "mmdc.cmd") }
 
+/// Rebuilds one markdown presentation when its inputs, assets, or tree-image directory have changed.
 let rebuildOnePresentation 
         (sharedDependencies: seq<string>)
         (toolPaths: ToolPaths)

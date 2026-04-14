@@ -26,6 +26,7 @@ let sharedSrcDirFor (paths: PresentationPaths) (mdPath: string) =
     |> Path.GetDirectoryName
     |> combineRootAndRelativePath paths.LecturesDir
 
+/// Resolves `localPath` under `baseDir` and returns `None` when it escapes that root.
 let tryResolveUnder (baseDir: string) (localPath: string) =
     let fullPath = Path.GetFullPath(Path.Combine(baseDir, localPath))
     let root = Path.GetFullPath baseDir
@@ -56,6 +57,7 @@ let tryResolveRef (paths: PresentationPaths) (refText: string) (mdPath: string) 
         | _ ->
             Error "The relative reference escapes the lecture-local and shared asset directories."
 
+/// Converts a derived slide-image asset path back into the corresponding source `.pptx` path when possible.
 let private tryGetPptxSource (srcDir: string) (refPath: string) =
     let refDir = Path.GetDirectoryName refPath
     let refFile = Path.GetFileName refPath
@@ -80,6 +82,7 @@ let private tryGetPptxSource (srcDir: string) (refPath: string) =
 
             Some(Path.Combine(srcDir, relPptx))
 
+/// Guesses nearby asset references that may help a user correct a missing markdown image reference.
 let private guessRefs (paths: PresentationPaths) (refPath: string) (mdPath: string) =
     let assetDir = assetDirFor paths.AssetsDir paths.LecturesDir mdPath
     let sharedAssetDir = sharedAssetDirFor paths.AssetsDir paths.LecturesDir mdPath
@@ -283,11 +286,7 @@ let validateMarkdownAssets (paths: PresentationPaths) (mdPath: string) =
         | _ ->
             eprintfn "%s" (missingAssetMessage paths refText mdPath)
             raise (MissingAssetException "Missing asset"))
-
-
-
-
-
+/// Prints readable per-slide metadata details when debug metadata output is enabled.
 let printMetaDebugging (relMd: string) (slideMetadata: (int * SlideMetadata) list) =
     let print = log true
     match slideMetadata with

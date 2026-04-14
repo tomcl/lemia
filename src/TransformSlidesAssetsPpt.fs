@@ -10,7 +10,7 @@ open Utilities
 // ---------------------- PowerPoint figure asset pipeline ---------------------
 // ----------------------------------------------------------------------------
 
-// Rebuilds the PNG figure set for a single source PowerPoint file when the output stamp is stale.
+/// Rebuilds the PNG figure set for one source PowerPoint file when its output stamp is stale.
 /// Output is written under the corresponding derived directory in `paths.AssetsDir` using `paths.TempDir` as a working area.
 let buildPptFigures (paths: PptFigurePaths) (logEnabled: bool) (sharedDependencies: seq<string>) (pptxPath: string) =
     let print = log logEnabled

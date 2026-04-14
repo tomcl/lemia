@@ -20,6 +20,7 @@ let assetPathFor (assetsDir: string) (lecturesDir: string) (path: string) =
     relToLectures lecturesDir path
     |> combineRootAndRelativePath assetsDir
 
+/// Returns the collision bucket used when validating generated asset names for one source path.
 let private collisionKey (path: string) =
     let ext = Path.GetExtension path
     let stem = Path.GetFileNameWithoutExtension path

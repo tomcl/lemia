@@ -23,10 +23,12 @@ let generateMermaidSVGs (toolPaths: ToolPaths) (paths: MermaidPaths) (logEnabled
     let mmdFiles =
         Directory.GetFiles(paths.LecturesDir, "*.mmd", SearchOption.AllDirectories)
 
+    /// Maps a source Mermaid file to its generated asset PNG path.
     let mmdToAssetPath (mmd: string) =
         let rel = relToLectures paths.LecturesDir mmd
         Path.ChangeExtension(Path.Combine(paths.AssetsDir, rel), ".png")
 
+    /// Maps a source Mermaid file to its temporary rendered PNG path.
     let mmdToTempPath (mmd: string) =
         let rel = relToLectures paths.LecturesDir mmd
         Path.ChangeExtension(Path.Combine(paths.TempDir, rel), ".png")
