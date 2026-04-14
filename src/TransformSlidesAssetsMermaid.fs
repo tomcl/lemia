@@ -1,0 +1,48 @@
+module TransformAssetsMermaid
+
+open System
+open System.IO
+open BuildTypes
+open TransformAssetShared
+open Utilities
+
+//------------------------------------------------------------------------------
+// ------------------------ Mermaid asset pipeline -----------------------------
+// ----------------------------------------------------------------------------
+
+/// Scans `paths.LecturesDir` for Mermaid `.mmd` files and generates corresponding cropped PNGs under `paths.AssetsDir`.
+/// Inputs:
+/// - `toolPaths.MmdcCmd` is the Mermaid CLI executable.
+/// - `sharedDependencies` invalidate generated PNGs when newer.
+/// Output:
+/// - for each source file `x.mmd`, writes or refreshes the matching `x.png` under `paths.AssetsDir`.
+let generateMermaidSVGs (toolPaths: ToolPaths) (paths: MermaidPaths) (logEnabled: bool) (sharedDependencies: seq<string>) =
+    let print = log logEnabled
+    validateAssetCollisions paths.LecturesDir
+
+    let mmdFiles =
+        Directory.GetFiles(paths.LecturesDir, "*.mmd", SearchOption.AllDirectories)
+
+    let mmdToAssetPath (mmd: string) =
+        let rel = relToLectures paths.LecturesDir mmd
+        Path.ChangeExtension(Path.Combine(paths.AssetsDir, rel), ".png")
+
+    let mmdToTempPath (mmd: string) =
+        let rel = relToLectures paths.LecturesDir mmd
+        Path.ChangeExtension(Path.Combine(paths.TempDir, rel), ".png")
+
+    print $"Found {mmdFiles.Length} Mermaid files to process."
+
+    for mmd in mmdFiles do
+        let outPng = mmdToAssetPath mmd
+        let tempPng = mmdToTempPath mmd
+        let inputs = Seq.append [ mmd ] sharedDependencies
+
+        if needsRebuild outPng inputs then
+            ensureDir (Path.GetDirectoryName outPng)
+            ensureDir (Path.GetDirectoryName tempPng)
+            let args = sprintf "-i \"%s\" -o \"%s\" -e png -s 3" mmd tempPng
+            run toolPaths.MmdcCmd args
+            PptFigureRendering.cropWhiteMarginsToPng PptFigureRendering.defaultRenderOptions tempPng outPng
+        else
+            print $"Mermaid up-to-date: {relToLectures paths.LecturesDir mmd}"

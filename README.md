@@ -1,6 +1,35 @@
-# DECA Slides Pipeline
+# Markdown to PowerPoint Slides Conversion Toolchain
 
 Builds lecture markdown into PowerPoint presentations with Pandoc, Mermaid rendering, PowerPoint figure export, and PPTX post-processing.
+
+## What it does
+
+This toolchain turns a lecture folder into a polished PowerPoint deck.
+
+At a high level it:
+
+- reads Pandoc-style markdown slides from `lectures/`
+- renders Mermaid diagrams to PNG images
+- exports figure slides from source PowerPoint files when needed
+- copies and crops named image assets into the generated asset tree
+- runs Pandoc to produce a `.pptx`
+- post-processes the generated PPTX to apply slide metadata, LHS decoration panels, footer/layout fixes, font sizing, table adjustments, and paragraph spacing
+
+The intended workflow is to edit markdown and supporting assets, then rebuild the deck. 
+A typical lecture will rebuild within a few seconds and the generated PPTX is opened immediately for review. 
+The build process is designed to be incremental, so only changed slides and assets are re-rendered.	 
+
+## Get started
+
+1. Install the requirements listed below.
+2. Put lecture markdown under `lectures/`.
+3. Add any supporting lecture-local assets alongside the lecture content, for example `.mmd`, `.pptx`, and `.png` files.
+4. Ensure the PowerPoint template exists at `template/reference.pptx`.
+5. Run the default build:
+   - `dotnet run`
+6. Find generated presentations under `out/`.
+
+For a first example, inspect the sample material under `lectures/` and then run a build.
 
 ## Build
 
@@ -18,15 +47,14 @@ Builds lecture markdown into PowerPoint presentations with Pandoc, Mermaid rende
 
 ### Source inputs
 
-- `lectures/` → lecture markdown sources and sample decks
-- `figsrc/` → source material for figure assets
-- `pptsrc/` → source `.pptx` files used for exported figure assets
+- `lectures/` → lecture markdown sources, sample decks, and lecture-local asset sources such as `.mmd`, `.pptx`, and `.png`
+- `treeDir/` → source images used for left tree/image panels
 - `template/` → reference PowerPoint template, including `reference.pptx`
 
 ### Build outputs and caches
 
 - `assets/` → generated assets mirrored from lecture-relative paths
-- `assetCache/` → reusable Mermaid PNG cache and tree-panel image cache
+- `assetCache/` → reusable Mermaid PNG cache, tree-panel image cache, and presentation rebuild stamps
 - `out/` → generated presentation `.pptx` files
 - `temp/` / system temp dirs → transient intermediate files used during builds
 - `.tmp/` → local scratch files created during development
@@ -40,7 +68,12 @@ Builds lecture markdown into PowerPoint presentations with Pandoc, Mermaid rende
 - `src/PptxHelpers.fs` → low-level Open XML / PPTX helper functions
 - `src/PptxEditing.fs` → slide-level PPTX post-processing and editing passes
 - `src/Preprocess.fs` → markdown preprocessing, Mermaid handling, and metadata parsing
-- `src/TransformSlides.fs` → orchestration for assets and presentation generation
+- `src/TransformAssetShared.fs` → shared asset path and collision helpers
+- `src/TransformSlideHelpers.fs` → presentation helper functions used by slide generation
+- `src/TransformSlidesAssetsPpt.fs` → PowerPoint-to-PNG asset generation
+- `src/TransformSlidesAssetsMermaid.fs` → Mermaid asset generation from `.mmd` sources
+- `src/TransformSlidesAssetsImages.fs` → named PNG asset generation
+- `src/TransformSlides.fs` → presentation build orchestration and top-level slide generation
 - `src/build.fs` → FAKE entry point and targets
 
 ## Output structure
@@ -50,6 +83,7 @@ Generated outputs mirror lecture-relative paths where practical:
 - a lecture markdown file under `lectures/...` produces a presentation under `out/...`
 - derived asset folders under `assets/...` use the source file stem with a trailing underscore to avoid collisions
 - Mermaid PNGs are cached in `assetCache/` and copied into the required asset locations as needed
+- presentation rebuild stamp files are stored under `assetCache/presentation/`
 - PPTX post-processing runs after Pandoc generation to add tree images, adjust placeholders, and apply table column metadata
 
 ## Notes

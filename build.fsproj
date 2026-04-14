@@ -18,7 +18,12 @@
     <Compile Include="src\PptxFonts.fs" />
     <Compile Include="src\PptxEditing.fs" />
     <Compile Include="src\Preprocess.fs" />
+    <Compile Include="src\TransformAssetShared.fs" />
+    <Compile Include="src\TransformSlideHelpers.fs" />
     <Compile Include="src\TransformSlides.fs" />
+    <Compile Include="src\TransformSlidesAssetsPpt.fs" />
+    <Compile Include="src\TransformSlidesAssetsMermaid.fs" />
+    <Compile Include="src\TransformSlidesAssetsImages.fs" />
     <Compile Include="src\build.fs" />
   </ItemGroup>
   <ItemGroup>

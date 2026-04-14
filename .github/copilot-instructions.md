@@ -12,6 +12,7 @@
 - For PPTX font sizing in this repo, user-specified sizes are integers; only implicit sublist sizes are derived by rounding the float result to the nearest allowed integer, and level-1 bulleted text uses the same size as non-bulleted text.
 - New post-processing for Pandoc PPTX image alignment should live in a separate module `PptxAlign` and run after table-overlap correction, skipping slides where table-overlap correction made adjustments.
 - For placeholder width-driven image height adjustment in this repo, when there is no non-image placeholder to cap against (including the two-image case), use the fixed 9.43cm constant height cap rather than peer image height.
+- Prefer file sections within one module over creating extra module boundaries just for structure; move any non-local shared types to `BuildTypes`. Keep asset concerns separate from presentation concerns, and consider separating PPT asset generation from Mermaid asset generation while keeping the top-level presentation pipeline together when cohesion is strong.
 
 ## Build Orchestration Guidelines
 - Prefer avoiding mutability in build orchestration; pass parsed args explicitly to the few targets that need them rather than capturing mutable build options.

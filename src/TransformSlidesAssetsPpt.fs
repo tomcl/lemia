@@ -1,0 +1,56 @@
+module TransformAssetsPpt
+
+open System
+open System.IO
+open BuildTypes
+open TransformAssetShared
+open Utilities
+
+//------------------------------------------------------------------------------
+// ---------------------- PowerPoint figure asset pipeline ---------------------
+// ----------------------------------------------------------------------------
+
+// Rebuilds the PNG figure set for a single source PowerPoint file when the output stamp is stale.
+/// Output is written under the corresponding derived directory in `paths.AssetsDir` using `paths.TempDir` as a working area.
+let buildPptFigures (paths: PptFigurePaths) (logEnabled: bool) (sharedDependencies: seq<string>) (pptxPath: string) =
+    let print = log logEnabled
+    let relPptx = relToLectures paths.LecturesDir pptxPath
+    let outDir = assetDirFor paths.AssetsDir paths.LecturesDir pptxPath
+    let stampPath = Path.Combine(outDir, ".buildstamp")
+    let inputs = Seq.append [ pptxPath ] sharedDependencies
+
+    if not (needsRebuild stampPath inputs) then
+        print $"PowerPoint figures up-to-date: {relPptx}"
+    else
+        cleanDir outDir
+
+        let workDir =
+            relPptx
+            |> getRelativeDerivedDirectoryPath
+            |> combineRootAndRelativePath paths.TempDir
+
+        cleanDir workDir
+
+        let renderPaths: PptFigureRendering.FigureRenderPaths =
+            { PptxPath = pptxPath
+              WorkDir = workDir
+              OutDir = outDir }
+
+        print $"Exporting PowerPoint to PNG: {relPptx}"
+        PptFigureRendering.exportTrimmedSlides PptFigureRendering.defaultRenderOptions renderPaths
+
+        writeStampFile stampPath
+
+/// Returns all `.pptx` files under the lectures directory, or an empty array if it does not exist.
+let pptxFiles (lecturesDir: string) =
+    if Directory.Exists lecturesDir then
+        Directory.GetFiles(lecturesDir, "*.pptx", SearchOption.AllDirectories)
+    else
+        [||]
+
+/// Scans `paths.LecturesDir` for `.pptx` files and exports stale ones to PNG assets under the matching derived directory in `paths.AssetsDir`.
+let pptxFigureBuild (paths: PptFigurePaths) (logEnabled: bool) (sharedDependencies: seq<string>) =
+    for pptx in pptxFiles paths.LecturesDir do
+        buildPptFigures paths logEnabled sharedDependencies pptx
+
+    log logEnabled "PowerPoint figure build complete."

@@ -4,6 +4,7 @@ open Fake.Core
 open Fake.IO
 open Fake.Core.TargetOperators
 open Fake.IO.Globbing.Operators
+open BuildTypes
 open Utilities
 
 
@@ -63,21 +64,21 @@ let paths =
 
 let toolPaths = TransformSlides.discoverToolPaths ()
 
-let pptFigurePaths: TransformSlides.PptFigurePaths =
+let pptFigurePaths: PptFigurePaths =
     { TempDir = paths.TempDir
       LecturesDir = paths.LecturesDir
       AssetsDir = paths.AssetsDir }
 
-let mermaidPaths: TransformSlides.MermaidPaths =
+let mermaidPaths: MermaidPaths =
     { TempDir = paths.TempDir
       LecturesDir = paths.LecturesDir
       AssetsDir = paths.AssetsDir }
 
-let imagePaths: TransformSlides.NamedImagePaths =
+let imagePaths: NamedImagePaths =
     { LecturesDir = paths.LecturesDir
       AssetsDir = paths.AssetsDir }
 
-let presentationPaths: TransformSlides.PresentationPaths =
+let presentationPaths: PresentationPaths =
     { RepoRoot = paths.RepoRoot
       TempDir = paths.TempDir
       PictureDir = paths.PictureDir
@@ -109,7 +110,7 @@ let projectSourceFiles =
 let private assetBuildDependencies =
     Seq.empty<string>
 
-let private mermaidBuildDependencies (toolPaths: TransformSlides.ToolPaths) =
+let private mermaidBuildDependencies (toolPaths: ToolPaths) =
     seq {
         toolPaths.MmdcCmd
     }
@@ -126,7 +127,7 @@ let private mermaidBuildDependencies (toolPaths: TransformSlides.ToolPaths) =
 let ensureDir (p: string) =
     Directory.CreateDirectory p |> ignore
 
-let checkBinariesExist (toolPaths: TransformSlides.ToolPaths) =
+let checkBinariesExist (toolPaths: ToolPaths) =
     if not <| File.Exists toolPaths.MmdcCmd then
         printfn $"Mermaid-Cli mmdc not found at: {toolPaths.MmdcCmd}"
         failwithf "Please install Mermaid-Cli globally using npm: npm install -g @mermaid-js/mermaid-cli"
@@ -160,7 +161,7 @@ let checkTemplateExists (paths: BuildPaths) =
     if not <| File.Exists paths.Template then
         failwithf "Reference PPTX template not found at: %s" paths.Template
 
-let setupAndCheck (paths: BuildPaths) (toolPaths: TransformSlides.ToolPaths) =
+let setupAndCheck (paths: BuildPaths) (toolPaths: ToolPaths) =
     setupDirs paths
     checkBinariesExist toolPaths
     checkPowerPointExists ()
@@ -275,12 +276,12 @@ let configureTargets outputTempMd debugMeta logEnabled treeDirOverride =
     )
 
     Target.create "BuildFiguresFromPptx" (fun _ ->
-        TransformSlides.pptxFigureBuild pptFigurePaths logEnabled assetBuildDependencies
+        TransformAssetsPpt.pptxFigureBuild pptFigurePaths logEnabled assetBuildDependencies
     )
 
     Target.create "BuildMermaidSVGs" (fun _ ->
-        TransformSlides.generateImageAssets imagePaths logEnabled assetBuildDependencies
-        TransformSlides.generateMermaidSVGs toolPaths mermaidPaths logEnabled (mermaidBuildDependencies toolPaths)
+        TransformAssetsImages.generateImageAssets imagePaths logEnabled assetBuildDependencies
+        TransformAssetsMermaid.generateMermaidSVGs toolPaths mermaidPaths logEnabled (mermaidBuildDependencies toolPaths)
     )
 
     Target.create "BuildPresentations" (fun _ ->

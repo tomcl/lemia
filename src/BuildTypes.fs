@@ -2,6 +2,38 @@ module BuildTypes
 
 open System
 
+/// Paths to externally installed tools used by the build pipeline.
+type ToolPaths =
+    { PandocExe: string
+      MmdcCmd: string }
+
+/// Paths used when exporting `.pptx` figure sources into PNG assets.
+type PptFigurePaths =
+    { TempDir: string
+      LecturesDir: string
+      AssetsDir: string }
+
+/// Paths used when generating Mermaid diagram assets.
+type MermaidPaths =
+    { TempDir: string
+      LecturesDir: string
+      AssetsDir: string }
+
+type NamedImagePaths =
+    { LecturesDir: string
+      AssetsDir: string }
+
+/// Paths used when converting lecture markdown sources into presentations.
+type PresentationPaths =
+    { RepoRoot: string
+      TempDir: string
+      PictureDir: string
+      AssetsDir: string
+      AssetCacheDir: string
+      LecturesDir: string
+      OutDir: string
+      ReferenceTemplate: string }
+
 
 type TreeSpec =
     { Index: int option
