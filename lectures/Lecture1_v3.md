@@ -3,6 +3,7 @@ title: DECA Part 2 - Computer Architecture
 subtitle: Lecture 1 - What Is An Instruction?
 author: Thomas Clarke
 footer: DECA2 Lecture 1
+treeDir:  C:\Users\admin\OneDrive - Imperial College London\Pictures\pics-autumn23
 ---
 
 <!-- treewidth=50 tree  -->
@@ -154,6 +155,12 @@ This structure is the **register file**.
 
 ## The Register File
 
+- address
+- numeric name (e.g. 0-7)
+- ra (read addr )= 3 -> data out A = R3
+
+---
+
 ```mermaid
 flowchart LR
     RA["ra (read addr A)"] --> RF["Register File"]
@@ -199,7 +206,7 @@ A small register file can be built from components you already know:
 * multiplexers
 * decoders
 
-You can see the components implementing aRead port, and a write port.
+You can see the components implementing a single read port, and a write port.
 
 ---
 
@@ -342,9 +349,8 @@ After execution: a new state.
 
 <!-- tree -->
 
-```text
-state' = f_instruction(state)
-```
+
+$\text{state}' = f_\text{instruction}(\text{state})$
 
 * input: current state
 * output: next state

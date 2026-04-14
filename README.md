@@ -77,6 +77,21 @@ Two columns are supported by a single `---` line delimiter. `::: Columns` syntax
 
 Any slide can be tagged with a "tree". In that case a nature picture will occupy whole height the LH 33% of the slide. the rest of the layout will be shrunk to fit the smaller space.
 
+## Mermaid
+
+Mermaid diagrams use fenced code blocks with an optional attribute block on the opening fence:
+
+- ```` ```mermaid{fontSize=24 padding=10}```` 
+
+Supported attributes:
+
+- `fontSize=<n>` sets the Mermaid render font size in pixels
+- `padding=<n>` adds image padding around the rendered diagram before it is embedded
+
+Example:
+
+- ```` ```mermaid{fontSize=24 padding=10}````
+
 ## Slide metadata
 
 Slide metadata is written as an HTML comment on a slide, for example:

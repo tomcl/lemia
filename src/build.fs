@@ -150,6 +150,7 @@ let setupDirs (paths: BuildPaths) =
         paths.TemplateDir
         paths.OutDir
         paths.SamplesDir
+        Path.Combine(paths.RepoRoot, "treeDir")
     ] |> List.iter (fun d -> 
         if not <| Directory.Exists d then 
             printfn "Ensuring directory exists: %s" d

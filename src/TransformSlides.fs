@@ -797,11 +797,25 @@ let createPresentationFiles
 
         let outSubdir = getSubDir paths.OutDir
         let tempSubdir = getSubDir paths.TempDir
+        let cacheSubdir = getSubDir (Path.Combine(paths.AssetCacheDir, "presentation"))
 
         let outPptx = Path.Combine(outSubdir, name + ".pptx")
         let out1md = Path.Combine(outSubdir, name + "tmp" + ".md")
         let tempMd = Path.Combine(tempSubdir, name + ".md")
-        let treeDirStampPath = outPptx + ".treedir"
+        let treeDirStampPath = Path.Combine(cacheSubdir, name + ".treedir")
+        let legacyTreeDirStampPath = outPptx + ".treedir"
+
+        let tryReadTreeDirStamp () =
+            if File.Exists treeDirStampPath then
+                Some(File.ReadAllText treeDirStampPath)
+            elif File.Exists legacyTreeDirStampPath then
+                Some(File.ReadAllText legacyTreeDirStampPath)
+            else
+                None
+
+        let deleteLegacyTreeDirStamp () =
+            if File.Exists legacyTreeDirStampPath then
+                File.Delete legacyTreeDirStampPath
 
         let lectureAssetDir = assetDirFor paths.AssetsDir paths.LecturesDir md
         let sharedAssetDir = sharedAssetDirFor paths.AssetsDir paths.LecturesDir md
@@ -819,8 +833,7 @@ let createPresentationFiles
         let effectivePictureDir = effectiveTreePictureDir paths treeDirOverride md
         let treePictureFiles = getFilesRecursive effectivePictureDir
         let treeDirChanged =
-            not (File.Exists treeDirStampPath)
-            || File.ReadAllText treeDirStampPath <> effectivePictureDir
+            tryReadTreeDirStamp () <> Some effectivePictureDir
         let inputs =
             Seq.concat
                 [
@@ -885,6 +898,7 @@ let createPresentationFiles
                     PptxEditing.zipPptx outPptx state.UnzipDir
                     PptxEditing.validatePptx outPptx
                     writeUtf8NoBom treeDirStampPath effectivePictureDir
+                    deleteLegacyTreeDirStamp ()
                     state.SlideImageState, outPptx :: rebuilt)
             with _ ->
                 PptxEditing.discardExpandedPptx unzipDir
@@ -892,6 +906,9 @@ let createPresentationFiles
                 reraise ()
         else
             print $"Presentation up-to-date: {relMd}"
+
+            writeUtf8NoBom treeDirStampPath effectivePictureDir
+            deleteLegacyTreeDirStamp ()
 
             let slideMetadata = Preprocess.getSlideMetadata md
             PptxEditing.advanceSlideImageState state slideMetadata, rebuilt)
