@@ -74,11 +74,10 @@ let private effectiveFontSizes (parseOutput: PreprocessResult) (slideMdOpt: Slid
         |> Option.orElse parseOutput.GlobalTextFontSize
 
     let subListPts =
-        match slideMdOpt |> Option.bind _.TextFontSize with
-        | Some pts ->
-            Some(implicitSubListPts pts)
-        | None ->
-            globalSubListPts parseOutput
+        slideMdOpt
+        |> Option.bind _.TextFontSize
+        |> Option.map implicitSubListPts
+        |> Option.orElse (globalSubListPts parseOutput)
 
     let tablePts =
         slideMdOpt

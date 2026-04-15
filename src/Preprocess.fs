@@ -878,7 +878,7 @@ let getYamlTreeDir inputMdPath =
     File.ReadAllText(inputMdPath, Encoding.UTF8)
     |> getYamlFrontMatterMap
     |> Map.tryFind "treedir"
-    |> Option.bind (fun treeDir -> if String.IsNullOrWhiteSpace treeDir then None else Some treeDir)
+    |> Option.filter (fun treeDir -> not (String.IsNullOrWhiteSpace treeDir))
 
 
 

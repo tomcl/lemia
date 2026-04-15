@@ -44,11 +44,7 @@ let startsWithIgnoreCase (prefix: string) (s: string)  =
 let endsWithIgnoreCase (suffix: string) (s: string)  =
     s.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)
 
-let getDerivedDirectoryName (fileStem: string) =
-    if fileStem.EndsWith("_", StringComparison.Ordinal) then
-        fileStem + "_"
-    else
-        fileStem + "_"
+let getDerivedDirectoryName (fileStem: string) = fileStem + "_"
 
 let combineRootAndRelativePath (rootPath: string) (relativePath: string) =
     if String.IsNullOrWhiteSpace relativePath then

@@ -1,0 +1,120 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What This Project Does
+
+**decaslides** is a Windows-only F# tool that converts Pandoc-style markdown files into polished PowerPoint presentations. The pipeline: parse markdown + YAML metadata → generate assets (Mermaid diagrams, PowerPoint figure exports, named images) → run Pandoc to get a base `.pptx` → heavily post-process that PPTX with layout, fonts, tables, footers, tree panels, and quality corrections → open in PowerPoint.
+
+## Commands
+
+```bash
+# Build everything (Setup → Figures → Mermaid → Presentations)
+dotnet run
+
+# Specific build target
+dotnet run --project build.fsproj -- --target <Target>
+
+# Available targets: Setup, BuildFiguresFromPptx, BuildMermaidSVGs, BuildPresentations,
+#                    Default, Rebuild, Clean, CleanCache
+
+# Useful build flags
+dotnet run -- --log          # Print full processing log
+dotnet run -- --savetmp      # Save intermediate markdown for debugging
+dotnet run -- --debugmeta    # Print per-slide metadata
+dotnet run -- --backtrace    # Full stack traces on errors
+
+# Run tests
+dotnet test tests/DecaSlides.Tests
+# or run directly with Expecto filter support:
+dotnet run --project tests/DecaSlides.Tests/DecaSlides.Tests.fsproj
+```
+
+External prerequisites checked by the `Setup` target: .NET 8 SDK, Microsoft PowerPoint (COM interop), Pandoc (`%LOCALAPPDATA%\Pandoc\pandoc.exe`), Mermaid CLI (`mmdc` at `%APPDATA%\npm\mmdc.cmd`).
+
+## Architecture
+
+### Data Flow
+
+```
+lectures/*.md  →  Preprocess.fs  →  asset generation  →  Pandoc  →  PPTX post-processing  →  out/*.pptx
+```
+
+1. **Preprocess.fs** — Parses YAML front matter, per-slide HTML comment metadata, `@@` vertical spacing markers, Mermaid fences, and image references. The largest file (~40 KB).
+2. **TransformSlides.fs** — Top-level orchestration: dependency tracking (only rebuilds changed presentations), coordinates asset generation, calls Pandoc, runs post-processing pipeline.
+3. **Asset generation** — Three separate modules: `TransformSlidesAssetsMermaid.fs` (Mermaid → PNG via `mmdc`, cached), `TransformSlidesAssetsPpt.fs` (PowerPoint COM figure export), `TransformSlidesAssetsImages.fs` (named PNG copying).
+4. **PPTX post-processing** — Multiple focused modules run sequentially after Pandoc:
+   - `PptxEditing.fs` — metadata-driven layout, placeholder sizing, tree panel
+   - `PptxFonts.fs` — font size application per region/level
+   - `PptxFooter.fs` — footer and decoration insertion
+   - `PptxAlign.fs` — image alignment (runs *after* table-overlap correction)
+   - `PptxMath.fs` — LaTeX math
+   - `PptxLineEditing.fs` — line-level spacing
+5. **Quality pipeline** — `DeckQualityDetect.fs` detects issues (overrun, missing assets, placeholder problems); `DeckQualityCorrect.fs` auto-corrects warnings when `autocorrectwarnings: yes` is set in YAML. Two severity levels: warning and error. Major overrun (extra slide created, or text exceeding placeholder height ≥100%) is always a hard error even on the last slide.
+
+### Key Shared Types
+
+`BuildTypes.fs` defines all cross-module types: `SlideMetadata`, `TreeSpec`, `TableCol`, `ContentRegion`, `ParagraphVSpace`, path records (`PresentationPaths`, `MermaidPaths`, `PptFigurePaths`), `ToolPaths`. Always `open BuildTypes` — never fully qualify its types.
+
+`Utilities.fs` provides logging (`log`), process execution (`run`), file I/O helpers, `needsRebuild`, and `writeStampFile`. Use `Utilities` helpers unqualified; use fully-qualified names for all other cross-module references unless readability clearly favors a local `open`.
+
+### Tree Images (Left Panel)
+
+Portrait JPEGs in `treeDir/` are loaded, cached in `assetCache/tree-images/`, and assigned to slides by index. When shrinking slide objects for tree panels, shrink everything *except* the tree background and objects wholly within the bottom footer strip.
+
+### Incremental Builds
+
+Modification times of source markdown, assets, and template are compared against stamp files in `assetCache/presentation/`. Only changed presentations are rebuilt.
+
+## Code Conventions
+
+- **`MatchesNot` active pattern** intentionally consumes and drops the scanned character on a successful match — this is by design.
+- **Path arguments** — when multiple paths are needed, pass a single paths record and access fields inside the function. Never use multiple separate path parameters.
+- **Derived subdirectories** named after a file stem use a trailing underscore (e.g., `slide.pptx_/`) to avoid collisions with sibling source files.
+- **Tree/placeholder resizing** — tables are treated like text for horizontal resize (proportionally scale column widths by horizontal center membership, no vertical scaling, no top-alignment).
+- **Table column widths** — prefer per-column manual metadata control; do not rely on PowerPoint smart adjustment.
+- **Paragraph spacing** — use a separate spacer paragraph at boundaries around code/quote blocks.
+- **Font sizing** — user-specified sizes are integers; implicit sublist sizes are derived by rounding floats; level-1 bulleted text uses the same size as non-bulleted text.
+- **Image height cap** — when there is no non-image placeholder peer (including two-image slides), cap height at the fixed constant `9.43cm`.
+- **Module structure** — prefer file sections within one module over extra module boundaries. Non-local shared types go in `BuildTypes`. Keep asset concerns separate from presentation concerns.
+- **`@@` spacing markers** — allowed anywhere (not context-restricted). Sit on paragraph boundaries. Ignored around tables. `@@` inside a list breaks it into two blocks.
+- **Generated markdown** — use explicit absolute image paths, not Pandoc resource-path lookup.
+- Use `Result` for expected control flow; exceptions for genuinely unexpected situations.
+
+## Test Structure
+
+Tests use **Expecto**. Test files link selected source files directly (no separate library project):
+
+| File | Covers |
+|------|--------|
+| `PreprocessTests.fs` | `parseMetaLine`, `preprocessMarkdownWithMermaid` |
+| `PathLogicTests.fs` | Path normalization, asset directory derivation |
+| `SlideMappingTests.fs` | Logical-to-output slide number mapping |
+| `DeckQualityDetectTests.fs` | Quality detection logic |
+| `TestHelpers.fs` | `withTempDir`, fixture builders, `createSlideXml` |
+
+## Slide Metadata Syntax
+
+**YAML front matter** (most lectures):
+```yaml
+---
+title: Lecture Title
+footer: Footer text
+treedir: treeDir
+textfontsize: 22
+textsublistfontsize: 18
+tablefontsize: 16
+autocorrectwarnings: yes
+---
+```
+
+**Per-slide HTML comment** (on the slide separator line):
+```html
+<!-- tree treeindex=2 treewidth=35 colwidth=45 table1col2=30 textfontsize=24 startindex=4 -->
+```
+
+**Vertical spacing markers** (standalone lines):
+```
+@@0.5      # Insert 0.5 units spacing at boundary
+@@1.5*     # Insert 1.5 units and set as new baseline
+```

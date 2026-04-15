@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(grep -n \"fun\\\\s.*->\\\\s\" /c/GitHub/decaslides/src/*.fs)",
+      "Bash(grep *)"
+    ]
+  }
+}
