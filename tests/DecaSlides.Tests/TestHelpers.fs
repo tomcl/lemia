@@ -50,6 +50,8 @@ let presentationPaths (root: string) : PresentationPaths =
 
 let emptyPreprocessResult : PreprocessResult =
     { Markdown = ""
+      ParsedMarkdown = []
+      MermaidBlockInfo = []
       SlidePositions = []
       SlideMetadata = []
       FooterText = None
@@ -57,6 +59,7 @@ let emptyPreprocessResult : PreprocessResult =
       GlobalTextSubListFontSize = None
       GlobalTableFontSize = None
       AutoCorrectWarnings = false
+      MainPlaceHolderContent = []
       AssetSummaries = [] }
 
 let postProcessState (unzipDir: string) (parseOutput: PreprocessResult) : PresentationPostProcessState =

@@ -19,6 +19,9 @@ type MermaidAssetPaths =
 let private imageReferencePattern = Regex("!\[(?<alt>[^\]]*)\]\((?<target>[^)]+)\)", RegexOptions.Compiled)
 let private vSpacePattern = Regex("^@@(?<amount>\d+(?:\.\d+)?)(?<isDefault>\*)?$", RegexOptions.Compiled)
 
+/// this is probably the text size mermaid diagrams have when no font is specified
+let defaultMermaidFontSizePx = 16.0
+
 let metaDataSyntax =
     """Slide metadata syntax goes inside an HTML comment placed on a slide, for example:
 <!-- tree treeindex=3 treewidth=33 -->
@@ -218,6 +221,8 @@ let addPadding
 
         padded.SaveAsPng outputPng
         outputPng
+
+
 let getHash256 (text: string) : string =
     use sha = SHA256.Create()
     let bytes = Encoding.UTF8.GetBytes text
@@ -310,7 +315,7 @@ let tryGetLocalImageReferencePath (target: string) =
         | true, _ -> None
         | false, _ -> Some path
 
-let addAttributes (openingLine: string) (mermaidText: string) : int option * string =
+let addAttributes (openingLine: string) (mermaidText: string) : {| Pad: int option; Font: int option; Text:string |} =
     let trimmed = openingLine.Trim()
 
     if not (startsWithIgnoreCase "```mermaid" trimmed) then
@@ -380,7 +385,7 @@ config:
 ---
 """
         header + "\n" + mermaidText
-    |> (fun mmText -> paddingOpt, mmText)
+    |> (fun mmText -> {| Pad=paddingOpt; Font=fontSize; Text=mmText |})
 
 /// Create Pandoc Markdown syntax for two columns, given the content of each column as a list of ParseOutput.
 /// the returned value is a list of ParseOutput representing the full markdown for the two columns, 
@@ -428,7 +433,7 @@ let processMermaidBlocks (metaL: ParseOutput list) : ParseOutput list =
     let rec loop acc remaining =
         match remaining with
         | [] -> List.rev acc
-        | MermaidBlock(openingLine, _, _) :: rest ->
+        | MermaidBlock{MermaidText=openingLine} :: rest ->
             /// is the line a mermaid content line true or the closing ``` false?
             /// Note that headers here are errors - they are not valid Mermaid.
             let isMMDLine l = 
@@ -446,8 +451,14 @@ let processMermaidBlocks (metaL: ParseOutput list) : ParseOutput list =
             match afterMMD with
             | [] -> failwith "Unterminated ```mermaid block in markdown."
             | _ :: rs  ->
-                let paddingOpt, mermaidText = addAttributes openingLine mmdBlockText
-                loop (MermaidBlock(mermaidText, getHash256 mermaidText, paddingOpt) :: acc) rs               
+                let mm = addAttributes openingLine mmdBlockText
+                let mmDetails = {
+                    MermaidText=mm.Text;
+                    Hash = getHash256 mm.Text;
+                    FontSizePxOpt = mm.Font;
+                    PaddingPxOpt = mm.Pad
+                    }
+                loop (MermaidBlock mmDetails :: acc) rs               
         | line :: rest -> loop (line :: acc) rest
     loop [] metaL
 
@@ -458,7 +469,7 @@ let private addPNGToCacheIfNeeded
     (mermaidText: string)
     (hash: string)
     (pad: int)
-    : string =
+        : string =
 
     ensureDir cacheDir
 
@@ -479,6 +490,7 @@ let private addPNGToCacheIfNeeded
 
     if pad <> 0 then addPadding pngPath pad else pngPath
 
+
 let private writeMermaidAsset
     (run: string -> string -> unit)
     (mmdcCmd: string)
@@ -487,17 +499,17 @@ let private writeMermaidAsset
     (hash: string)
     (pad: int)
     (assetFileName: string)
-    : string =
+    : {| AssetRef: string; ImageSize: XYSize |} =
 
     ensureDir paths.AssetDir
 
-    let cachedPng = addPNGToCacheIfNeeded run mmdcCmd paths.AssetCacheDir mermaidText hash pad
+    let png = addPNGToCacheIfNeeded run mmdcCmd paths.AssetCacheDir mermaidText hash pad
     let assetPath = Path.Combine(paths.AssetDir, assetFileName)
 
-    if needsRebuild assetPath [ cachedPng ] then
-        File.Copy(cachedPng, assetPath, true)
+    if needsRebuild assetPath [ png ] then
+        File.Copy(png, assetPath, true)
 
-    toMarkdownAbsolutePath assetPath
+    {| AssetRef = toMarkdownAbsolutePath assetPath; ImageSize = SlideImageRendering.getPngSize png |> XYSize.toXYSize |}
 
 /// Pandoc presentationa can start with a YAML block, which we allow to contain global metadata for the presentation. 
 /// the blokc has  simplified syntax. it is delimited by `---` lines, and the content inside is parsed per line.
@@ -559,8 +571,14 @@ let parseMarkdown (src: string) : ParseOutput list =
                     match trimmed with
                     | "---" -> {| state with Lines = MDRule :: state.Lines |}
                     | StartsWith "```mermaid" _ as mermaidFence ->
+                        let mmBlock = { 
+                            MermaidText = mermaidFence
+                            Hash = ""
+                            FontSizePxOpt = None
+                            PaddingPxOpt = None
+                            }
                         {| Fence = Some "mermaid"
-                           Lines = MermaidBlock(mermaidFence, "", None) :: state.Lines |}
+                           Lines = MermaidBlock mmBlock :: state.Lines |}
                     | StartsWith "```" _ ->
                         addPlainLine (Some "code")
                     | _ ->
@@ -889,24 +907,31 @@ let updateMermaidAssets
     (mmdcCmd: string)
     (paths: MermaidAssetPaths)
     (parsed: ParseOutput list)
-    : string * (string * int) list =
+    : string * (string * int) list *  (string * MermaidGenDetails) list =
 
-    let mermaidCount, renderedLines =
-        ((0, []), parsed)
-        ||> List.fold (fun (mermaidIndex, acc) item ->
+    let getMmdDetails (imageSize: XYSize) (mmd: MermaidBlockInfo) : MermaidGenDetails =
+        { MSize = imageSize
+          MFontSize = mmd.FontSizePxOpt 
+          MPadding = mmd.PaddingPxOpt |> Option.defaultValue 0}
+
+    let mermaidCount, renderedLines, details =
+        ((0, [], []), parsed)
+        ||> List.fold (fun (mermaidIndex, acc, details) item ->
             match item with
-            | MermaidBlock(text, hash, pad) ->
+            | MermaidBlock mmd ->
                 let nextIndex = mermaidIndex + 1
                 let indexText = nextIndex.ToString("000")
                 let assetName = $"mermaid_{indexText}.png"
-                let assetRef = writeMermaidAsset run mmdcCmd paths text hash (pad |> Option.defaultValue 0) assetName
-                nextIndex, Some $"![]({assetRef})" :: acc
-            | MDLine line -> mermaidIndex, Some(rewriteImageReferences paths line) :: acc
-            | MDHeader line -> mermaidIndex, Some(rewriteImageReferences paths line) :: acc
-            | MDSection line -> mermaidIndex, Some(rewriteImageReferences paths line) :: acc
-            | MDRule -> mermaidIndex, Some "---" :: acc
-            | VSpace _ -> mermaidIndex, Some "" :: acc
-            | MetaData _ -> mermaidIndex, None :: acc)
+                let asset = writeMermaidAsset run mmdcCmd paths mmd.MermaidText mmd.Hash (mmd.PaddingPxOpt |> Option.defaultValue 0) assetName
+                let item' = mmd.Hash, getMmdDetails asset.ImageSize mmd 
+                nextIndex, Some $"![]({asset.AssetRef})":: acc, item' :: details
+            | MDLine line -> mermaidIndex, Some(rewriteImageReferences paths line) :: acc, details
+            | MDHeader line -> mermaidIndex, Some(rewriteImageReferences paths line):: acc, details
+            | MDSection line -> mermaidIndex, Some(rewriteImageReferences paths line):: acc, details
+            | MDRule -> mermaidIndex, Some "---" :: acc, details
+            | VSpace _ -> mermaidIndex, Some "":: acc, details
+            | MetaData _ -> mermaidIndex, None :: acc, details)
+
 
     let markdown =
         renderedLines
@@ -914,13 +939,14 @@ let updateMermaidAssets
         |> List.choose id
         |> String.concat "\n"
 
+
     let assetSummaries =
         [
             if mermaidCount > 0 then
                 "embedded Mermaid", mermaidCount
         ]
 
-    markdown, assetSummaries
+    markdown, assetSummaries, details
 
 /// Full wrapper:
 /// - parse markdown
@@ -960,11 +986,12 @@ let preprocessMarkdownWithMermaid
 
     let parsed = src |> parseMarkdown
 
-    let markdown, assetSummaries = updateMermaidAssets run mmdcCmd paths parsed
+    let markdown, assetSummaries, mmdDetails = updateMermaidAssets run mmdcCmd paths parsed
     let slidePositions = slidePositionsFromParsed parsed
     let slideMetadata = slideMetadataFromParsed parsed    
 
     { Markdown = markdown
+      ParsedMarkdown = parsed
       SlidePositions = slidePositions
       SlideMetadata = slideMetadata
       FooterText = Map.tryFind "footer" yaml
@@ -972,6 +999,8 @@ let preprocessMarkdownWithMermaid
       GlobalTextSubListFontSize = tryFindYamlInt yaml "textsublistfontsize"
       GlobalTableFontSize = tryFindYamlInt yaml "tablefontsize" 
       AutoCorrectWarnings = tryFindYamlBool yaml "autocorrectwarnings"
+      MainPlaceHolderContent = []
+      MermaidBlockInfo = mmdDetails
       AssetSummaries = assetSummaries }
 
 

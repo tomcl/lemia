@@ -144,26 +144,105 @@ module SlideMetadata =
 
         String.concat Environment.NewLine lines
 
+
+type XYSize = { X: float; Y: float }
+    with static member toXYSize (x: float, y: float) = { X = x; Y = y }
+
+type MermaidGenDetails =
+    { 
+      /// size of generated mermaid image in pixels.
+      MSize: XYSize
+      /// from attributes of mermaid block, or defaults when not specified
+      MFontSize: int option
+      /// from attributes of mermaid block, in pixels. NB MSize includes 2*padding in its dimensions
+      MPadding: int 
+    }
+
+
+
+type MermaidBlockInfo =
+    { MermaidText: string
+      /// hash of the mermaid text, used for caching
+      Hash: string
+      /// padding in pixels from attributes, used for diagnostics and downstream processing
+      PaddingPxOpt: int option
+      /// font size in points from attributes, used for diagnostics and downstream processing
+      FontSizePxOpt: int option
+    }
+
 type ParseOutput =
     | MDLine of string
     | MDHeader of string
     | MDSection of string
     | MDRule
     | VSpace of lineUnits: decimal * isDefault: bool
-    | MermaidBlock of mermaidText: string * hash: string * paddingOpt: int option
+    | MermaidBlock of MermaidBlockInfo
     | MetaData of SlideMetadata
+
 
 with member this.IsHeader = match this with | MDHeader _ | MDSection _ -> true | _ -> false
 
 
+type MainPlaceHolderContent =
+    | TextHolder of ParseOutput list
+    | MermaidHolder of MermaidBlockInfo
+    | OtherContent
+
+/// FirstSlideLayout is used when the first slide has a YAML block that specifies global slide metadata
+/// and also makes an initial title slide in pandoc output.
+/// In this case the parseOutput contains the YAML content passed to pandoc.
+/// TwoColumn and OneColumn are guaranteed to generate pandoc output in two or one columns.
+/// A column breaks is determined by the presence of a column break marker in the markdown.
+/// All markdown content (other than the optional initial YAML) must be below a slide or section header.
+type PlaceHolderLayout =
+    | TwoColumn of LHS: MainPlaceHolderContent * RHS: MainPlaceHolderContent
+    | OneColumn of MainPlaceHolderContent 
+    /// Section break slides have restricted format with only a MDSection title.
+    /// These slides may have a metadata line, but it is an error for them to contain other content.
+    | Section of title: string
+
+
+type ParsedSlide =
+    { 
+      /// logical slide number in the source markdown, starting at 1 for the first slide. 
+      /// Pandoc may inbtroduce "overflow2 slides but this is an error that will stop processing.
+      /// with no such errors than logical slide number should match the output slide number, 
+      /// but in the presence of overflow slides, logical slide number will be less than output slide number.
+      SlideNumber: int
+      /// Each slide may have a single optional metadata line
+      MetaLine: SlideMetadata option
+      /// The layout of the slide, determined by the presence a possible column break or 
+      /// (first slide only) a YAML block, and used to guide downstream processing.
+      Layout: PlaceHolderLayout 
+    }
+
+type Deck =
+    { 
+    /// The first slide contains YAML per-presnetation metadata recognised by Pandoc (different from this repo's per-slide metadata).
+    /// In addition this YAML data, if present before the first slide or section header, causes pandoc to create an initial title slide.
+    /// If the presentation has no initial FirstSlideLayout then Pandoc uses per-presentation defaults and creates no initial title slide.
+    /// The first slide of the presentation (logical number 1) then derives from the first slide or section header.
+      FirstSlide: ParseOutput list option
+      Slides: ParsedSlide list
+      FooterText: string option
+      GlobalTextFontSize: int option
+      GlobalTextSubListFontSize: int option
+      GlobalTableFontSize: int option
+      AssetSummaries: (string * int) list 
+    }
+
+
 type PreprocessResult =
     { Markdown: string
+      ParsedMarkdown: ParseOutput list
       SlidePositions: (int * SlidePosition) list
       SlideMetadata: (int * SlideMetadata) list
       FooterText: string option
       GlobalTextFontSize: int option
       GlobalTextSubListFontSize: int option
       GlobalTableFontSize: int option
+      MainPlaceHolderContent: (int * MainPlaceHolderContent) list
+      MermaidBlockInfo: (string * MermaidGenDetails) list
       AutoCorrectWarnings: bool
       AssetSummaries: (string * int) list }
 

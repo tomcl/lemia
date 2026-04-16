@@ -101,6 +101,7 @@ means: R2 := R1 + R5
 
 Each field contributes part of the meaning.
 
+
 ## Why fixed fields?
 
 The hardware must decode instructions quickly.
