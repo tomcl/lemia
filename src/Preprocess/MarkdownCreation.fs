@@ -8,6 +8,7 @@ open SixLabors.ImageSharp.PixelFormats
 open SixLabors.ImageSharp.Processing
 open BuildTypes
 open Utilities
+open PreprocessParsing
 
 let private approxMarkdownBlankLinePts = 18m
 
@@ -104,7 +105,7 @@ let private twoColumnMarkdown (col1: string list) (col2: string list) : string l
     @ column col2
     @ [ colMark "" ]
 
-let rec parseOutputToPandocMarkdown (paths: PreprocessParsing.MermaidAssetPaths option) (mermaidInfo: MermaidMarkdownInfo option) (deck: Deck) (slideNumber: int) (item: ParseOutput) : string list =
+let rec parseOutputToPandocMarkdown (paths: MermaidAssetPaths option) (mermaidInfo: MermaidMarkdownInfo option) (deck: Deck) (slideNumber: int) (item: ParseOutput) : string list =
     match item with
     | MDLine text ->
         match paths with
@@ -125,14 +126,14 @@ let rec parseOutputToPandocMarkdown (paths: PreprocessParsing.MermaidAssetPaths 
             failwithf "Mermaid block on slide %d requires Mermaid markdown creation info." slideNumber
     | MetaData _ -> []
 
-let mainPlaceHolderContentToPandocMarkdown (paths: PreprocessParsing.MermaidAssetPaths option) (mermaidInfo: MermaidMarkdownInfo option) (deck: Deck) (slideNumber: int) (content: MainPlaceHolderContent) : string list =
+let mainPlaceHolderContentToPandocMarkdown (paths: MermaidAssetPaths option) (mermaidInfo: MermaidMarkdownInfo option) (deck: Deck) (slideNumber: int) (content: MainPlaceHolderContent) : string list =
     match content with
     | TextHolder po
     | MermaidHolder po
     | OtherContent po ->
         po |> List.collect (parseOutputToPandocMarkdown paths mermaidInfo deck slideNumber)
 
-let placeHolderLayoutToPandocMarkdown (paths: PreprocessParsing.MermaidAssetPaths option) (mermaidInfo: MermaidMarkdownInfo option) (deck: Deck) (slideNumber: int) (layout: PlaceHolderLayout) : string list =
+let placeHolderLayoutToPandocMarkdown (paths: MermaidAssetPaths option) (mermaidInfo: MermaidMarkdownInfo option) (deck: Deck) (slideNumber: int) (layout: PlaceHolderLayout) : string list =
     match layout with
     | TwoColumn (lhs, rhs) ->
         let lhsMD = mainPlaceHolderContentToPandocMarkdown paths mermaidInfo deck slideNumber lhs
@@ -143,7 +144,7 @@ let placeHolderLayoutToPandocMarkdown (paths: PreprocessParsing.MermaidAssetPath
     | Section title ->
         [ $"# {title}" ]
 
-let parsedSlideToPandocMarkdown (paths: PreprocessParsing.MermaidAssetPaths option) (mermaidInfo: MermaidMarkdownInfo option) (deck: Deck) (slide: ParsedSlide) : string list =
+let parsedSlideToPandocMarkdown (paths: MermaidAssetPaths option) (mermaidInfo: MermaidMarkdownInfo option) (deck: Deck) (slide: ParsedSlide) : string list =
     match slide.Layout with
     | Section s ->
         [ ""; $"{s}" ]
@@ -154,7 +155,7 @@ let parsedSlideToPandocMarkdown (paths: PreprocessParsing.MermaidAssetPaths opti
 
         "" :: $"## {titleText}" :: placeHolderLayoutToPandocMarkdown paths mermaidInfo deck slide.SlideNumber slide.Layout
 
-let deckToPandocMarkdown (paths: PreprocessParsing.MermaidAssetPaths option) (mermaidInfo: MermaidMarkdownInfo option) (deck: Deck) : string =
+let deckToPandocMarkdown (paths: MermaidAssetPaths option) (mermaidInfo: MermaidMarkdownInfo option) (deck: Deck) : string =
     let firstSlide =
         deck.FirstSlide
         |> List.collect (parseOutputToPandocMarkdown paths mermaidInfo deck 0)

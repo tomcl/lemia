@@ -91,8 +91,8 @@ let private compareLines (pass1: string) (pass2: string) =
 
     pass1Lines.Length, pass2Lines.Length, mismatchCount, firstDiffLine, firstDiffPass1, firstDiffPass2
 
-/// Generates and saves both markdown preprocessing passes for one source file so their outputs can be compared.
-let compareMarkdownPasses
+/// Generates and saves both markdown preprocessing paths for one source file so their outputs can be compared.
+let compareMarkdownPaths
         (run: string -> string -> unit)
         (mmdcCmd: string)
         (paths: MermaidAssetPaths)
@@ -101,53 +101,53 @@ let compareMarkdownPasses
     : MarkdownPassComparison =
     let _, processed, mermaidInfo, deck, _ = readMarkdownSource run mmdcCmd paths inputMdPath
 
-    let pass1 =
+    let path1 =
         processed
         |> MarkdownCreation.replaceMermaidBlocksWithLinks mermaidInfo
-        |> PreprocessParsing.parseOutputToMarkdownPass1 paths
+        |> PreprocessParsing.parseOutputToMarkdownPath1 paths
 
-    let pass2 =
+    let path2 =
         deck
         |> MarkdownCreation.deckToPandocMarkdown (Some paths) (Some mermaidInfo)
 
     let pass1LineCount, pass2LineCount, mismatchCount, firstDiffLine, firstDiffPass1, firstDiffPass2 =
-        compareLines pass1 pass2
+        compareLines path1 path2
 
     ensureDir outputDir
 
-    let pass1Path = Path.Combine(outputDir, "pass1.md")
-    let pass2Path = Path.Combine(outputDir, "pass2.md")
+    let pass1Path = Path.Combine(outputDir, "path1.md")
+    let pass2Path = Path.Combine(outputDir, "path2.md")
     let summaryPath = Path.Combine(outputDir, "summary.txt")
     let summary =
         [ $"Source: {Path.GetFullPath inputMdPath}"
-          $"Pass1Path: {pass1Path}"
-          $"Pass2Path: {pass2Path}"
-          $"Equal: {pass1 = pass2}"
-          $"Pass1LineCount: {pass1LineCount}"
-          $"Pass2LineCount: {pass2LineCount}"
+          $"Path1Path: {pass1Path}"
+          $"Path2Path: {pass2Path}"
+          $"Equal: {path1 = path2}"
+          $"Path1LineCount: {pass1LineCount}"
+          $"Path2LineCount: {pass2LineCount}"
           $"MismatchCount: {mismatchCount}"
           match firstDiffLine with
           | Some lineNo ->
               $"FirstDifferenceLine: {lineNo}"
-              $"Pass1Line: {firstDiffPass1}"
-              $"Pass2Line: {firstDiffPass2}"
+              $"Path1Line: {firstDiffPass1}"
+              $"Path2Line: {firstDiffPass2}"
           | None ->
               "FirstDifferenceLine: <none>" ]
         |> String.concat "\n"
 
-    writeUtf8NoBom pass1Path pass1
-    writeUtf8NoBom pass2Path pass2
+    writeUtf8NoBom pass1Path path1
+    writeUtf8NoBom pass2Path path2
     writeUtf8NoBom summaryPath summary
 
-    { Pass1Markdown = pass1
-      Pass2Markdown = pass2
+    { Path1Markdown = path1
+      Path2Markdown = path2
       OutputDir = outputDir
       Pass1Path = pass1Path
       Pass2Path = pass2Path
       SummaryPath = summaryPath
       Summary = summary }
 
-/// Preprocesses one markdown lecture into deck metadata, parsed markdown, and the active pass-2 Pandoc markdown.
+/// Preprocesses one markdown lecture into deck metadata, parsed markdown, and the active path-2 Pandoc markdown.
 let preprocessMarkdown
         (run: string -> string -> unit)
         (mmdcCmd: string)

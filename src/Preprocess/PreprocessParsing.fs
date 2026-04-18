@@ -19,6 +19,8 @@ let private vSpacePattern = Regex("^@@(?<amount>\d+(?:\.\d+)?)(?<isDefault>\*)?$
 let normaliseNewlines (s: string) =
     s.Replace("\r\n", "\n").Replace("\r", "\n")
 
+/// Detects if the line is a valid extended markdown vspace command (starting `@@`) and 
+/// parses the line units and default marker if so.
 let private tryParseVSpaceLine (line: string) =
     let trimmed = line.Trim()
     let m = vSpacePattern.Match trimmed
@@ -33,17 +35,21 @@ let private tryParseVSpaceLine (line: string) =
             Some(lineUnits, isDefault)
         | _ ->
             failwithf "Invalid vertical spacing marker: %s" line
-
+/// Case-insensitive prefix active pattern match - returns the remainder of the string if the prefix matches.
 let (|StartsWith|_|) (prefix: string) (s: string) =
     if startsWithIgnoreCase prefix s then Some s[prefix.Length..] else None
 
+/// Case-insensitive suffix active pattern match - returns the leading part of the string if the suffix matches.
 let (|EndsWith|_|) (suffix: string) (s: string) =
     if endsWithIgnoreCase suffix s then Some s[..s.Length - suffix.Length-1] else None
 
+/// Case-sensitive character match that returns the remainder of the string if 
+/// the first character does not match the given character.
 let (|MatchesNot|_|) (ch: char) (s: string) =
     if s.Length = 0 then Some ""
     elif s[0] <> ch then Some s[1..]
     else None
+
 
 let private toMarkdownAbsolutePath (path: string) =
     Path.GetFullPath(path).Replace('\\', '/')
@@ -124,6 +130,8 @@ let getImageReferenceTargets (line: string) =
     |> Seq.toList
 
 /// Returns a local file path for a markdown image target when the target refers to a file rather than a URL or anchor.
+/// Local paths are used by the pandoc executable to resolve image references: the images are inserted into the output 
+/// presentation by Pandoc.
 let tryGetLocalImageReferencePath (target: string) =
     let path, _, _ = splitMarkdownTarget target
 
@@ -136,6 +144,7 @@ let tryGetLocalImageReferencePath (target: string) =
         | false, _ -> Some path
 
 /// Parses supported Mermaid fence attributes and folds them into the Mermaid text passed to rendering.
+/// Mermaid front matter is also added here, since it needs to be included in the hash of the Mermaid text used for caching.
 let addMermaidAttributes (openingLine: string) (mermaidText: string) : {| Pad: int option; Font: int option; Text:string |} =
     let trimmed = openingLine.Trim()
 
@@ -210,7 +219,8 @@ config:
     |> fun mmText -> {| Pad = paddingOpt; Font = fontSize; Text = mmText |}
 
 /// Converts two parsed content columns into explicit Pandoc column markers.
-let twoColumnMD (col1: ParseOutput list) (col2: ParseOutput list) : ParseOutput list =
+/// Only ued by legacy Path-1.
+let private twoColumnMD (col1: ParseOutput list) (col2: ParseOutput list) : ParseOutput list =
     let colMark (s: string) =
         ":::" + if s = "" then "" else " " + s
         |> MDLine
@@ -226,7 +236,9 @@ let twoColumnMD (col1: ParseOutput list) (col2: ParseOutput list) : ParseOutput 
     ]
     |> List.concat
 
-/// Rewrites parsed slide bodies into the restricted form expected by later deck construction and Pandoc generation.
+/// Rewrites parsed slide bodies into the Markdown form expected by later Pandoc generation.
+/// This is only used in legacy Path-1. Path-2 rewrites parsed slides to Layout - and from that
+/// to Pandoc markdown.
 let processSlideContent (content: ParseOutput list) : ParseOutput list =
     content
     |> splitBeforeBy _.IsHeader
@@ -246,6 +258,7 @@ let processSlideContent (content: ParseOutput list) : ParseOutput list =
     |> List.concat
 
 /// Collapses Mermaid fence lines and their body lines into single `MermaidBlock` entries.
+/// used as part of the initial markdown parsing.
 let collectMermaidBlocks (metaL: ParseOutput list) : ParseOutput list =
     let rec loop acc remaining =
         match remaining with
@@ -335,8 +348,8 @@ let tryGetMarkdownText = function
     | MDSection line -> Some line
     | _ -> None
 
-/// Serializes the pass-1 parsed markdown stream back into markdown text after Mermaid blocks have been replaced by links.
-let parseOutputToMarkdownPass1 (paths: MermaidAssetPaths) (processed: ParseOutput list) =
+/// Serializes the path-1 parsed markdown stream back into markdown text after Mermaid blocks have been replaced by links.
+let parseOutputToMarkdownPath1 (paths: MermaidAssetPaths) (processed: ParseOutput list) =
     processed
     |> List.choose (fun item ->
         item
@@ -344,8 +357,8 @@ let parseOutputToMarkdownPass1 (paths: MermaidAssetPaths) (processed: ParseOutpu
         |> Option.map (rewriteMarkdownImageReferences paths)
         |> Option.orElseWith (fun () ->
             match item with
-            | MDRule -> Some "---"
-            | VSpace _ -> Some ""
+            | MDRule -> Some "---" //should never happen since rules will have been converted  to columns, but just in case...
+            | VSpace _ -> Some "" // path-1 doe snot properly deal with vspace.
             | MetaData _ -> None
             | MermaidBlock _ -> failwith "Mermaid blocks should have been replaced by markdown image links before rendering."
             | _ -> failwithf "What?? Can't happen"))

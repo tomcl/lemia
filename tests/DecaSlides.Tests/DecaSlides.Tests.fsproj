@@ -7,21 +7,21 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\src\Optics.fs" Link="Core\Optics.fs" />
-    <Compile Include="..\..\src\BuildTypes.fs" Link="Core\BuildTypes.fs" />
-    <Compile Include="..\..\src\DefaultParameters.fs" Link="Core\DefaultParameters.fs" />
-    <Compile Include="..\..\src\Utilities.fs" Link="Core\Utilities.fs" />
-    <Compile Include="..\..\src\SlideImageRendering.fs" Link="Assets\SlideImageRendering.fs" />
-    <Compile Include="..\..\src\PptxHelpers.fs" Link="Pptx\PptxHelpers.fs" />
-    <Compile Include="..\..\src\PreprocessMetadata.fs" Link="Preprocess\PreprocessMetadata.fs" />
-    <Compile Include="..\..\src\PreprocessParsing.fs" Link="Preprocess\PreprocessParsing.fs" />
-    <Compile Include="..\..\src\PreprocessDeck.fs" Link="Preprocess\PreprocessDeck.fs" />
-    <Compile Include="..\..\src\MarkdownCreation.fs" Link="Preprocess\MarkdownCreation.fs" />
-    <Compile Include="..\..\src\Preprocess.fs" Link="Preprocess\Preprocess.fs" />
-    <Compile Include="..\..\src\TransformAssetShared.fs" Link="Assets\TransformAssetShared.fs" />
-    <Compile Include="..\..\src\TransformSlideHelpers.fs" Link="Transform\TransformSlideHelpers.fs" />
-    <Compile Include="..\..\src\DeckQualityHelpers.fs" Link="Quality\DeckQualityHelpers.fs" />
-    <Compile Include="..\..\src\DeckQualityDetect.fs" Link="Quality\DeckQualityDetect.fs" />
+    <Compile Include="..\..\src\Core\Optics.fs" Link="Core\Optics.fs" />
+    <Compile Include="..\..\src\Core\BuildTypes.fs" Link="Core\BuildTypes.fs" />
+    <Compile Include="..\..\src\Core\DefaultParameters.fs" Link="Core\DefaultParameters.fs" />
+    <Compile Include="..\..\src\Core\Utilities.fs" Link="Core\Utilities.fs" />
+    <Compile Include="..\..\src\Assets\SlideImageRendering.fs" Link="Assets\SlideImageRendering.fs" />
+    <Compile Include="..\..\src\Pptx\PptxHelpers.fs" Link="Pptx\PptxHelpers.fs" />
+    <Compile Include="..\..\src\Preprocess\PreprocessMetadata.fs" Link="Preprocess\PreprocessMetadata.fs" />
+    <Compile Include="..\..\src\Preprocess\PreprocessParsing.fs" Link="Preprocess\PreprocessParsing.fs" />
+    <Compile Include="..\..\src\Preprocess\PreprocessDeck.fs" Link="Preprocess\PreprocessDeck.fs" />
+    <Compile Include="..\..\src\Preprocess\MarkdownCreation.fs" Link="Preprocess\MarkdownCreation.fs" />
+    <Compile Include="..\..\src\Preprocess\Preprocess.fs" Link="Preprocess\Preprocess.fs" />
+    <Compile Include="..\..\src\Assets\SlideAssetsShared.fs" Link="Assets\SlideAssetsShared.fs" />
+    <Compile Include="..\..\src\Transform\TransformSlideHelpers.fs" Link="Transform\TransformSlideHelpers.fs" />
+    <Compile Include="..\..\src\Quality\DeckQualityHelpers.fs" Link="Quality\DeckQualityHelpers.fs" />
+    <Compile Include="..\..\src\Quality\DeckQualityDetect.fs" Link="Quality\DeckQualityDetect.fs" />
     <Compile Include="TestHelpers.fs" />
     <Compile Include="PreprocessTests.fs" />
     <Compile Include="PathLogicTests.fs" />

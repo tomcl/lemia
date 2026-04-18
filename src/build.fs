@@ -331,7 +331,7 @@ let configureTargets outputTempMd debugMeta logEnabled treeDirOverride compareSo
               SharedAssetDir = Some (sharedAssetDirFor paths.AssetsDir paths.LecturesDir mdPath)
               AssetCacheDir = Path.Combine(paths.AssetCacheDir, "mermaid") }
 
-        let comparison = Preprocess.compareMarkdownPasses run toolPaths.MmdcCmd mermaidAssetPaths mdPath outputDir
+        let comparison = Preprocess.compareMarkdownPaths run toolPaths.MmdcCmd mermaidAssetPaths mdPath outputDir
         printfn "%s" comparison.Summary
     )
 

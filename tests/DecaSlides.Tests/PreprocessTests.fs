@@ -158,11 +158,11 @@ First paragraph."
 
                 let result = preprocessMarkdown (fun _ _ -> ()) "mmdc" mermaidPaths mdPath
                 let outputDir = Path.Combine(root, "compare")
-                let comparison = compareMarkdownPasses (fun _ _ -> ()) "mmdc" mermaidPaths mdPath outputDir
+                let comparison = compareMarkdownPaths (fun _ _ -> ()) "mmdc" mermaidPaths mdPath outputDir
 
-                Expect.equal comparison.Pass2Markdown result.Markdown "comparison helper should expose the active pass2 markdown"
-                Expect.stringContains comparison.Pass2Markdown "## Intro" "pass2 should render slide headings from the Deck"
-                Expect.isGreaterThan comparison.Pass2Markdown.Length 0 "pass2 markdown should not be empty"
+                Expect.equal comparison.Path2Markdown result.Markdown "comparison helper should expose the active pass2 markdown"
+                Expect.stringContains comparison.Path2Markdown "## Intro" "pass2 should render slide headings from the Deck"
+                Expect.isGreaterThan comparison.Path2Markdown.Length 0 "pass2 markdown should not be empty"
                 Expect.isTrue (File.Exists comparison.Pass1Path) "pass1 markdown should be saved for inspection"
                 Expect.isTrue (File.Exists comparison.Pass2Path) "pass2 markdown should be saved for inspection"
                 Expect.isTrue (File.Exists comparison.SummaryPath) "comparison summary should be saved for inspection")

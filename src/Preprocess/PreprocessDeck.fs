@@ -1,5 +1,5 @@
 module internal PreprocessDeck
-
+open PreprocessParsing
 open System
 open BuildTypes
 open Utilities
@@ -299,6 +299,6 @@ let getMarkdownImageReferences (parsed: ParseOutput list) =
     parsed
     |> List.collect (fun item ->
         item
-        |> PreprocessParsing.tryGetMarkdownText
-        |> Option.map PreprocessParsing.getImageReferenceTargets
+        |> tryGetMarkdownText
+        |> Option.map getImageReferenceTargets
         |> Option.defaultValue [])

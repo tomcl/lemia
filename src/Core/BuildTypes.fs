@@ -556,16 +556,16 @@ let parsedMarkdown_ = mkLens (fun x -> x.ParsedMarkdown) (fun parsedMarkdown x -
 let resolvedSlideData_ = mkLens (fun x -> x.ResolvedSlideData) (fun resolvedSlideData x -> { x with ResolvedSlideData = resolvedSlideData })
 
 type MarkdownPassComparison =
-    { Pass1Markdown: string
-      Pass2Markdown: string
+    { Path1Markdown: string
+      Path2Markdown: string
       OutputDir: string
       Pass1Path: string
       Pass2Path: string
       SummaryPath: string
       Summary: string }
 
-let pass1Markdown_ = mkLens (fun x -> x.Pass1Markdown) (fun pass1Markdown x -> { x with Pass1Markdown = pass1Markdown })
-let pass2Markdown_ = mkLens (fun x -> x.Pass2Markdown) (fun pass2Markdown x -> { x with Pass2Markdown = pass2Markdown })
+let pass1Markdown_ = mkLens (fun x -> x.Path1Markdown) (fun pass1Markdown x -> { x with Path1Markdown = pass1Markdown })
+let pass2Markdown_ = mkLens (fun x -> x.Path2Markdown) (fun pass2Markdown x -> { x with Path2Markdown = pass2Markdown })
 let markdownComparisonOutputDir_ = mkLens (fun x -> x.OutputDir) (fun outputDir x -> { x with OutputDir = outputDir })
 let pass1Path_ = mkLens (fun x -> x.Pass1Path) (fun pass1Path x -> { x with Pass1Path = pass1Path })
 let pass2Path_ = mkLens (fun x -> x.Pass2Path) (fun pass2Path x -> { x with Pass2Path = pass2Path })
