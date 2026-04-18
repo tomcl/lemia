@@ -3,7 +3,7 @@ title: Pandoc to PPTX LaTeX math samples
 subtitle: Practical examples of what usually works, what is limited, and what usually does not survive
 ---
 
-# Math support checklist
+## Math support checklist
 
 Use this deck as a quick visual test for the Pandoc → PPTX math pipeline.
 

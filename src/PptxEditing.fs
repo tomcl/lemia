@@ -617,23 +617,32 @@ let adjustTableColumnsInPlace (pptxPath: string) (slideNumber: int) (tableCols: 
         adjustTableColumnsInSlide tableCols slidePath |> ignore
     ) unzipDirOpt
 
-let advanceSlideImageState (state: SlideImageState) (slideMetadata: (int * SlideMetadata) list) =
-    (state, slideMetadata)
-    ||> List.fold (fun state (_slideNumber, md) ->
-        let treeIndex = md.StartIndex |> Option.defaultValue state.TreeIndex
+let advanceSlideImageState (state: SlideImageState) (slideMetadata: Map<int, ResolvedOutputSlideData>) =
+    slideMetadata
+    |> Map.fold (fun state _slideNumber md ->
+        let treeIndex =
+            md.SlideMeta
+            |> Option.bind _.StartIndex
+            |> Option.defaultValue state.TreeIndex
 
-        match md.Tree with
+        match md.SlideMeta |> Option.bind _.Tree with
         | None ->
             { state with TreeIndex = treeIndex }
         | Some _ ->
-            { state with TreeIndex = treeIndex + 1 })
+            { state with TreeIndex = treeIndex + 1 }) state
 
 /// Applies slide-image, table-column, and column-width metadata across the current unzipped PPTX deck.
+/// This pass works on resolved output-slide compatibility metadata because it edits
+/// generated PPTX slides after logical-to-output slide mapping.
 let addSlideImagesInPlace 
         (paths: SlideImagePaths) 
         (pictureFiles: string array) 
         (pptxPath: string)  
         (state: PresentationPostProcessState) =
+    let slideMdMap =
+        state.SourceData.ResolvedSlideData
+        |> Map.ofList
+
     let treePaths: SlideImageRendering.TreeImagePaths =
         { CacheDir = paths.TreeCacheDir }
 
@@ -651,35 +660,36 @@ let addSlideImagesInPlace
         |> Option.defaultValue unzipDir
 
     let slideImageState =
-        ({| UnzipDir = state.UnzipDir; TreeIndex = state.SlideImageState.TreeIndex |}, state.ParseOutput.SlideMetadata)
-        ||> List.fold (fun state (slideNumber, md) ->
-            let treeIndex = md.StartIndex |> Option.defaultValue state.TreeIndex
+        slideMdMap
+        |> Map.fold (fun (unzipDir, treeIndexState) slideNumber md ->
+            let slideMeta = md.SlideMeta |> Option.defaultValue SlideMeta.empty
+            let treeIndex = slideMeta.StartIndex |> Option.defaultValue treeIndexState
 
             let unzipDir, nextTreeIndex =
-                match md.Tree with
+                match slideMeta.Tree with
                 | None ->
-                    state.UnzipDir, treeIndex
+                    unzipDir, treeIndex
                 | Some tree ->
                     let imageIndex = tree.Index |> Option.defaultValue treeIndex
-                    let unzipDir = addImage imageIndex slideNumber (getWidthPct tree) state.UnzipDir
+                    let unzipDir = addImage imageIndex slideNumber (getWidthPct tree) unzipDir
                     unzipDir, treeIndex + 1
 
             let unzipDir =
-                if md.TableColAdjust.IsEmpty then
+                if slideMeta.TableColAdjust.IsEmpty then
                     unzipDir
                 else
-                    adjustTableColumnsInPlace pptxPath slideNumber md.TableColAdjust (Some unzipDir)
+                    adjustTableColumnsInPlace pptxPath slideNumber slideMeta.TableColAdjust (Some unzipDir)
                     |> Option.defaultValue unzipDir
 
             let unzipDir =
-                match md.ColAdjust with
+                match slideMeta.ColAdjustWidthPct with
                 | None -> unzipDir
                 | Some colAdjust ->
                     adjustMainPlaceholders pptxPath slideNumber colAdjust (Some unzipDir)
                     |> Option.defaultValue unzipDir
 
-            {| UnzipDir = unzipDir; TreeIndex = nextTreeIndex |})
+            unzipDir, nextTreeIndex) (state.UnzipDir, state.SlideImageState.TreeIndex)
 
     { state with
-        UnzipDir = slideImageState.UnzipDir
-        SlideImageState = { TreeIndex = slideImageState.TreeIndex } }
+        UnzipDir = fst slideImageState
+        SlideImageState = { TreeIndex = snd slideImageState } }

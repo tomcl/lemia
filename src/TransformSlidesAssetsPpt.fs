@@ -14,8 +14,8 @@ open Utilities
 /// Output is written under the corresponding derived directory in `paths.AssetsDir` using `paths.TempDir` as a working area.
 let buildPptFigures (paths: PptFigurePaths) (logEnabled: bool) (sharedDependencies: seq<string>) (pptxPath: string) =
     let print = log logEnabled
-    let relPptx = relToLectures paths.LecturesDir pptxPath
-    let outDir = assetDirFor paths.AssetsDir paths.LecturesDir pptxPath
+    let relPptx = relToLectures paths.PptxLecturesDir pptxPath
+    let outDir = assetDirFor paths.PptxAssetsDir paths.PptxLecturesDir pptxPath
     let stampPath = Path.Combine(outDir, ".buildstamp")
     let inputs = Seq.append [ pptxPath ] sharedDependencies
 
@@ -27,7 +27,7 @@ let buildPptFigures (paths: PptFigurePaths) (logEnabled: bool) (sharedDependenci
         let workDir =
             relPptx
             |> getRelativeDerivedDirectoryPath
-            |> combineRootAndRelativePath paths.TempDir
+            |> combineRootAndRelativePath paths.PptxTempDir
 
         cleanDir workDir
 
@@ -50,7 +50,7 @@ let pptxFiles (lecturesDir: string) =
 
 /// Scans `paths.LecturesDir` for `.pptx` files and exports stale ones to PNG assets under the matching derived directory in `paths.AssetsDir`.
 let pptxFigureBuild (paths: PptFigurePaths) (logEnabled: bool) (sharedDependencies: seq<string>) =
-    for pptx in pptxFiles paths.LecturesDir do
+    for pptx in pptxFiles paths.PptxLecturesDir do
         buildPptFigures paths logEnabled sharedDependencies pptx
 
     log logEnabled "PowerPoint figure build complete."

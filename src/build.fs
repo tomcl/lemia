@@ -62,14 +62,14 @@ let paths =
 let toolPaths = TransformSlides.discoverToolPaths ()
 
 let pptFigurePaths: PptFigurePaths =
-    { TempDir = paths.TempDir
-      LecturesDir = paths.LecturesDir
-      AssetsDir = paths.AssetsDir }
+    { PptxTempDir = paths.TempDir
+      PptxLecturesDir = paths.LecturesDir
+      PptxAssetsDir = paths.AssetsDir }
 
 let mermaidPaths: MermaidPaths =
-    { TempDir = paths.TempDir
-      LecturesDir = paths.LecturesDir
-      AssetsDir = paths.AssetsDir }
+    { MermaidTempDir = paths.TempDir
+      MermaidLecturesDir = paths.LecturesDir
+      MermaidAssetsDir = paths.AssetsDir }
 
 let imagePaths: NamedImagePaths =
     { LecturesDir = paths.LecturesDir

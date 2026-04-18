@@ -1,7 +1,9 @@
 module DeckQualityDetect
-
+open Optics
+open Optics.Operators
 open BuildTypes
 open DeckQualityHelpers
+open Preprocess
 open TransformSlideHelpers
 open TransformAssetShared
 open Utilities
@@ -33,8 +35,8 @@ let private tryResolveSlideNumberMap (allOutputSlides: OutputSlideInfo list) (sl
 /// Resolves all logical slide metadata entries onto output slide numbers.
 let private tryResolveSlideMetadataEntries
     (allOutputSlides: OutputSlideInfo list)
+    (slideMetadata: (int * ResolvedOutputSlideData) list)
     (slideNumberMap: Map<int, int>)
-    (slideMetadata: (int * SlideMetadata) list)
     =
     let folder accResult (logicalSlide, md) =
         accResult
@@ -49,11 +51,23 @@ let private tryResolveSlideMetadataEntries
 /// Resolves logical slide metadata to the output slide numbers in the unzipped PPTX deck.
 let tryResolveOutputSlideMetadata (state: PresentationPostProcessState) =
     let allOutputSlides = getOutputSlides state.UnzipDir
-    tryResolveSlideNumberMap allOutputSlides state.ParseOutput.SlidePositions
-    |> Result.bind (fun slideNumberMap ->
-        tryResolveSlideMetadataEntries allOutputSlides slideNumberMap state.ParseOutput.SlideMetadata)
+    let slidePositions =
+        state.SourceData.Deck
+        |> slidePositionsMap
+        |> Map.toList
+
+    let slideMetadata =
+        state.SourceData.Deck
+        |> resolvedOutputSlideDataMap
+        |> Map.toList
+
+    tryResolveSlideNumberMap allOutputSlides slidePositions
+    |> Result.bind (tryResolveSlideMetadataEntries allOutputSlides slideMetadata)
     |> Result.map (fun resolvedSlideMetadata ->
-        { state with ParseOutput = { state.ParseOutput with SlideMetadata = resolvedSlideMetadata } })
+        { state with
+            SourceData = { state.SourceData with ResolvedSlideData = resolvedSlideMetadata } })
+    
+
 
 /// Resolves output slide metadata and raises a hard error when major overflow created extra output slides.
 let checkAndResolveOutputSlideMetadata (lecturePath: string option) (state: PresentationPostProcessState) =

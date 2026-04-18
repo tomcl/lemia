@@ -8,6 +8,7 @@ open System.Security.Cryptography
 open SixLabors.ImageSharp
 open SixLabors.ImageSharp.PixelFormats
 open SixLabors.ImageSharp.Processing
+open Optics
 open BuildTypes
 open Utilities
 
@@ -19,9 +20,6 @@ type MermaidAssetPaths =
 let private imageReferencePattern = Regex("!\[(?<alt>[^\]]*)\]\((?<target>[^)]+)\)", RegexOptions.Compiled)
 let private vSpacePattern = Regex("^@@(?<amount>\d+(?:\.\d+)?)(?<isDefault>\*)?$", RegexOptions.Compiled)
 
-/// this is probably the text size mermaid diagrams have when no font is specified
-let defaultMermaidFontSizePx = 16.0
-
 let metaDataSyntax =
     """Slide metadata syntax goes inside an HTML comment placed on a slide, for example:
 <!-- tree treeindex=3 treewidth=33 -->
@@ -32,6 +30,9 @@ Supported metadata:
 - `treewidth=<n>` sets the tree panel width percentage.
 - `colwidth=<n>` adjusts the main two-column slide split so the left column gets `<n>` percent.
 - `startindex=<n>` resets the running tree image index from this slide onward.
+- `mermaidfontsize=<n>` sets the Mermaid font size.
+- `mermaidminfontsize=<n>` sets the Mermaid minimum font size.
+- `mermaidmaxfontsize=<n>` sets the Mermaid maximum font size.
 - `table<tableIndex>col<colIndex>=<n>` sets one table column width percentage, for example `table1col2=30`.
 - Before the first slide header, metadata is allowed only for the optional untitled first slide, and only `tree`, `treewidth=<n>`, and `startindex=<n>` are supported there.
 
@@ -39,6 +40,7 @@ Examples:
 - `<!-- tree -->`
 - `<!-- tree treewidth=40 -->`
 - `<!-- tree treeindex=2 treewidth=35 startindex=2 -->`
+- `<!-- mermaidfontsize=20 mermaidminfontsize=14 mermaidmaxfontsize=24 -->`
 - `<!-- colwidth=45 -->`
 - `<!-- table1col1=20 table1col2=50 table1col3=30 -->`
 - `<!-- table2col1=25 table2col2=75 -->`"""
@@ -150,9 +152,9 @@ let (|MatchBoolKey|_|) (key: string) (words : string  list) : string list option
     if found = [] then None else Some rest
 
 /// Parses a metadata line like <!-- tree treeindex=3 treewidth=33 --> (without its delimiters)
-/// into a SlideMetadata value.
+/// into an authored SlideMeta value.
 /// Throws an exception if the metadata is malformed or keys are repeated.
-let parseMetaLine  (line: string) : SlideMetadata =
+let parseMetaLine  (line: string) : SlideMeta =
     let failIfRepeated (key: string) (words: string list) =
         if (List.filter (fun w -> w = key) words).Length > 1 then
             failMetadata "Metadata key '%s' found multiple times in: %A" key words
@@ -167,8 +169,8 @@ let parseMetaLine  (line: string) : SlideMetadata =
             .ToLower()
             .Split([|' '; '\t'|], StringSplitOptions.RemoveEmptyEntries)
             |> Array.toList
-            |> failIfAnyRepeats ["tree";"treeindex"; "treewidth"; "colwidth"; "startindex"]
-    let rec parse (acc: SlideMetadata) (words: string list) =
+            |> failIfAnyRepeats ["tree";"treeindex"; "treewidth"; "colwidth"; "startindex"; "mermaidfontsize"; "mermaidminfontsize"; "mermaidmaxfontsize"]
+    let rec parse (acc: SlideMeta) (words: string list) =
         match words with
         | [] -> acc
         | MatchTableCol (tableCol, rest) ->
@@ -184,13 +186,19 @@ let parseMetaLine  (line: string) : SlideMetadata =
             parse {acc with TableFontSize = Some v} rest
         | ProcessKey false 100 "textfontsize" (Some v, rest) -> 
             parse {acc with TextFontSize = Some v} rest
+        | ProcessKey false 100 "mermaidfontsize" (Some v, rest) ->
+            parse { acc with MermaidFontSize = Some v } rest
+        | ProcessKey false 100 "mermaidminfontsize" (Some v, rest) ->
+            parse { acc with MermaidMinFontSize = Some v } rest
+        | ProcessKey false 100 "mermaidmaxfontsize" (Some v, rest) ->
+            parse { acc with MermaidMaxFontSize = Some v } rest
         | ProcessKey false Int32.MaxValue "startindex" (Some v, rest) ->
             parse {acc with StartIndex = Some v} rest
         | ProcessKey false 100 "colwidth" (Some v, rest) -> 
-            parse {acc with ColAdjust = Some v} rest
+            parse {acc with ColAdjustWidthPct = Some v} rest
         | _ -> failMetadata "Unknown or malformed metadata `%A` in line: `%s`" words line
 
-    parse SlideMetadata.empty words
+    parse SlideMeta.empty words
 
 let getPaddedName (inputPng: string) (pad: int) =
     inputPng.[.. inputPng.Length - 5] + $"_padded{pad}.png"
@@ -387,80 +395,9 @@ config:
         header + "\n" + mermaidText
     |> (fun mmText -> {| Pad=paddingOpt; Font=fontSize; Text=mmText |})
 
-/// Create Pandoc Markdown syntax for two columns, given the content of each column as a list of ParseOutput.
-/// the returned value is a list of ParseOutput representing the full markdown for the two columns, 
-/// including the necessary column markers.
-let twoColumnMD (col1: ParseOutput list) (col2: ParseOutput list) : ParseOutput list =
-    let colMark (s:string) = 
-        ":::" + if s = "" then "" else " " + s
-        |> MDLine
-    let column colContent = 
-        [ colMark "column" ] @ colContent @ [ colMark "" ]
-    [
-        [ colMark "columns" ]
-        column col1
-        column col2
-        [ colMark "" ]
-    ] 
-    |> List.concat
 
-let processSlideContent (content: ParseOutput list) : ParseOutput list =
-    content
-    |> splitBeforeBy _.IsHeader
-    |> List.map (function
-        | [] -> [] // should not happen, as splitBeforeBy should not produce empty lists
-        | MDSection h :: rest -> 
-            MDSection h :: List.filter (function |MetaData _ -> true | _ -> false) rest // delete content below section headers except metadata.
-        | (MDHeader h :: slideBody) as slide  ->
-            slideBody
-            |> splitBeforeBy (function  | MDRule -> true | _ -> false)
-            |> fun cols ->
-                match cols.Length with 
-                | 2 -> 
-                    // one MDRule => create Pandown two column syntax. The rule is removed.
-                    MDHeader h :: twoColumnMD cols[0] (List.tail cols[1]) 
-                | 0 -> slide // no change if no rules
-                | _ -> slide // more than one column is not supported, so just return the slide unmodified
-        | chunk -> chunk) // this could be the first "title" slide with no header.
-        |> List.concat // flatten the list of lists back into a single list of ParseOutput
 
-/// Collect the mermaid headers with the subsequent mermaid block lines,
-/// replacing them in the output with MermaidBlock values containing the full mermaid text and its hash.
-/// Note that mermaid block text will always be parsed as MDlines first, 
-/// so this function looks for MermaidBlock values as markers of the start of a mermaid block, 
-/// then collects the following MDLines until it finds the closing ``` line.
-let processMermaidBlocks (metaL: ParseOutput list) : ParseOutput list =
-    let rec loop acc remaining =
-        match remaining with
-        | [] -> List.rev acc
-        | MermaidBlock{MermaidText=openingLine} :: rest ->
-            /// is the line a mermaid content line true or the closing ``` false?
-            /// Note that headers here are errors - they are not valid Mermaid.
-            let isMMDLine l = 
-                match l with
-                | MDLine s when s = "```" -> false
-                | MDLine s -> true
-                | b -> failwithf "Unexpected Line in mermaid block content: %A" b
-            let afterMMD = 
-                List.skipWhile isMMDLine rest
-            let mmdBlockText = 
-                List.takeWhile isMMDLine rest
-                |> List.collect (function | MDLine s -> [s] 
-                                          | l -> failwithf "Unexpected Line in mermaid block content: %A" l)
-                |> String.concat "\n"
-            match afterMMD with
-            | [] -> failwith "Unterminated ```mermaid block in markdown."
-            | _ :: rs  ->
-                let mm = addAttributes openingLine mmdBlockText
-                let mmDetails = {
-                    MermaidText=mm.Text;
-                    Hash = getHash256 mm.Text;
-                    FontSizePxOpt = mm.Font;
-                    PaddingPxOpt = mm.Pad
-                    }
-                loop (MermaidBlock mmDetails :: acc) rs               
-        | line :: rest -> loop (line :: acc) rest
-    loop [] metaL
+
 
 let private addPNGToCacheIfNeeded
     (run: string -> string -> unit)
@@ -537,10 +474,134 @@ let private getYamlFrontMatterMap (src: string) : Map<string,string> =
                                               | _ -> [])
                     |> Map.ofList
                 | _ -> Map.empty // anything else is not a valid YAML block.
+
+let private tryFindYamlString (yaml: Map<string, string>) (key: string) : string option =
+    Map.tryFind key yaml
+
+let private tryFindYamlInt (yaml: Map<string, string>) (key: string) : int option =
+    match Map.tryFind key yaml with
+    | Some v ->
+        match Int32.TryParse v with
+        | true, n -> Some n
+        | _ -> failwithf "Invalid integer value for YAML key '%s': %s" key v
+    | None ->
+        None
+
+let private tryFindYamlBoolOpt (yaml: Map<string, string>) (key: string) : bool option =
+    match Map.tryFind key yaml with
+    | Some v ->
+        match v.Trim().ToLowerInvariant() with
+        | "true"
+        | "yes"
+        | "on"
+        | "1" -> Some true
+        | "false"
+        | "no"
+        | "off"
+        | "0" -> Some false
+        | _ -> failwithf "Invalid boolean value for YAML key '%s': %s" key v
+    | None ->
+        None
+
+let private tryFindYamlBool (yaml: Map<string, string>) (key: string) : bool =
+    tryFindYamlBoolOpt yaml key |> Option.defaultValue false
+
+let private deckMetaOverridesFromYaml (yaml: Map<string, string>) : DeckMetaOverrides =
+    { DeckMetaOverrides.empty with
+        AuthorOverride = tryFindYamlString yaml "author"
+        TitleOverride = tryFindYamlString yaml "title"
+        SubtitleOverride = tryFindYamlString yaml "subtitle"
+        FooterTextOverride = tryFindYamlString yaml "footer"
+        GlobalTextFontSizeOverride = tryFindYamlInt yaml "textfontsize"
+        GlobalTextSubListFontSizeOverride = tryFindYamlInt yaml "textsublistfontsize"
+        GlobalTableFontSizeOverride = tryFindYamlInt yaml "tablefontsize"
+        GlobalMermaidFontSizeOverride = tryFindYamlInt yaml "mermaidfontsize"
+        GlobalMermaidMinScaledFontSizeOverride = tryFindYamlInt yaml "mermaidminfontsize"
+        GlobalMermaidMaxInputFontSizeOverride = tryFindYamlInt yaml "mermaidmaxfontsize"
+        AutoCorrectWarningsOverride = tryFindYamlBoolOpt yaml "autocorrectwarnings" }
+
+let getYamlTreeDir inputMdPath =
+    File.ReadAllText(inputMdPath, Encoding.UTF8)
+    |> getYamlFrontMatterMap
+    |> Map.tryFind "treedir"
+    |> Option.filter (fun treeDir -> not (String.IsNullOrWhiteSpace treeDir))
                     
                 
-                        
+/// Create Pandoc Markdown syntax for two columns, given the content of each column as a list of ParseOutput.
+/// the returned value is a list of ParseOutput representing the full markdown for the two columns, 
+/// including the necessary column markers.
+let twoColumnMD (col1: ParseOutput list) (col2: ParseOutput list) : ParseOutput list =
+    let colMark (s:string) = 
+        ":::" + if s = "" then "" else " " + s
+        |> MDLine
+    let column colContent = 
+        [ colMark "column" ] @ colContent @ [ colMark "" ]
+    [
+        [ colMark "columns" ]
+        column col1
+        column col2
+        [ colMark "" ]
+    ] 
+    |> List.concat
 
+let processSlideContent (content: ParseOutput list) : ParseOutput list =
+    content
+    |> splitBeforeBy _.IsHeader
+    |> List.map (function
+        | [] -> [] // should not happen, as splitBeforeBy should not produce empty lists
+        | MDSection h :: rest -> 
+            MDSection h :: List.filter (function |MetaData _ -> true | _ -> false) rest // delete content below section headers except metadata.
+        | (MDHeader h :: slideBody) as slide  ->
+            slideBody
+            |> splitBeforeBy (function  | MDRule -> true | _ -> false)
+            |> fun cols ->
+                match cols.Length with 
+                | 2 -> 
+                    // one MDRule => create Pandown two column syntax. The rule is removed.
+                    MDHeader h :: twoColumnMD cols[0] (List.tail cols[1]) 
+                | 0 -> slide // no change if no rules
+                | _ -> slide // more than one column is not supported, so just return the slide unmodified
+        | chunk -> chunk) // this could be the first "title" slide with no header.
+        |> List.concat // flatten the list of lists back into a single list of ParseOutput                        
+
+
+/// Collect the mermaid headers with the subsequent mermaid block lines,
+/// replacing them in the output with MermaidBlock values containing the full mermaid text and its hash.
+/// Note that mermaid block text will always be parsed as MDlines first, 
+/// so this function looks for MermaidBlock values as markers of the start of a mermaid block, 
+/// then collects the following MDLines until it finds the closing ``` line.
+let collectMermaidBlocks (metaL: ParseOutput list) : ParseOutput list =
+    let rec loop acc remaining =
+        match remaining with
+        | [] -> List.rev acc
+        | MermaidBlock{MermaidText=openingLine} :: rest ->
+            /// is the line a mermaid content line true or the closing ``` false?
+            /// Note that headers here are errors - they are not valid Mermaid.
+            let isMMDLine l = 
+                match l with
+                | MDLine s when s = "```" -> false
+                | MDLine s -> true
+                | b -> failwithf "Unexpected Line in mermaid block content: %A" b
+            let afterMMD = 
+                List.skipWhile isMMDLine rest
+            let mmdBlockText = 
+                List.takeWhile isMMDLine rest
+                |> List.collect (function | MDLine s -> [s] 
+                                          | l -> failwithf "Unexpected Line in mermaid block content: %A" l)
+                |> String.concat "\n"
+            match afterMMD with
+            | [] -> failwith "Unterminated ```mermaid block in markdown."
+            | _ :: rs  ->
+                let mm = addAttributes openingLine mmdBlockText
+                let mmDetails = {
+                    MermaidText=mm.Text;
+                    Hash = getHash256 mm.Text;
+                    FontSizePxOpt = mm.Font;
+                    PaddingPxOpt = mm.Pad
+                    }
+                loop (MermaidBlock mmDetails :: acc) rs               
+        | line :: rest -> loop (line :: acc) rest
+    loop [] metaL
 
 
 
@@ -598,11 +659,11 @@ let parseMarkdown (src: string) : ParseOutput list =
     if parsed.Fence = Some "mermaid" then failwith "Unterminated ```mermaid block in markdown."
     parsed.Lines
     |> List.rev
-    |> processMermaidBlocks
-    |> processSlideContent
+    |> collectMermaidBlocks
+    
 
-let private validateLeadingSlideMetadata (md: SlideMetadata) =
-   if  {md with Tree = None; StartIndex = None} <> SlideMetadata.empty
+let private validateLeadingSlideMetadata (md: SlideMeta) =
+   if  {md with Tree = None; StartIndex = None} <> SlideMeta.empty
    then
         failwith "Metadata before the first slide header only supports 'tree', 'treewidth', and 'startindex'."
 
@@ -610,7 +671,7 @@ let private validateLeadingSlideMetadata (md: SlideMetadata) =
 /// Extract slide metadata comments from the parsed markdown.
 /// there should be at most one metadata comment per slide, and it should come after the header for the slide,
 /// except that a metadata comment before the first header applies to an optional untitled first slide.
-let private slideCommentMetadataFromParsed (parsed: ParseOutput list) : (int * SlideMetadata) list =
+let private slideCommentMetadataFromParsed (parsed: ParseOutput list) : (int * SlideMeta) list =
     let folder (currentSlide, beforeFirstHeader, acc) item =
         match item with
         | MDHeader _ | MDSection _ ->
@@ -835,46 +896,97 @@ let private slidePositionsFromParsed (parsed: ParseOutput list) : (int * SlidePo
     ||> List.fold folder
     |> fun (_, _, positions) -> List.rev positions
 
-let private slideMetadataFromParsed (parsed: ParseOutput list) : (int * SlideMetadata) list =
-    let commentMetadata =
+
+
+
+let private classifyPlaceHolderContent (items: ParseOutput list) : MainPlaceHolderContent =
+    let nonBlankItems =
+        items
+        |> List.filter (function
+            | MDLine line when String.IsNullOrWhiteSpace line -> false
+            | _ -> true)
+
+    match nonBlankItems with
+    | [ MermaidBlock mmd ] ->
+        MermaidHolder (mmd, nonBlankItems)
+    | _ when nonBlankItems |> List.forall (function | MDLine _ -> true | _ -> false) ->
+        TextHolder items
+    | _ ->
+        OtherContent items
+
+let private slideLayoutFromItems (slideNumber: int) (items: ParseOutput list) : PlaceHolderLayout =
+    let removeInitialBlanks items =
+        items
+        |> List.skipWhile (function | MDLine s when String.IsNullOrWhiteSpace s -> true
+                                    | _ -> false)
+
+
+    match removeInitialBlanks items with
+    | MDSection title :: rest when removeInitialBlanks rest = [] -> 
+        Section title
+    | MDSection line :: rest ->
+        failwithf $"Section slide {slideNumber}:{line} contains unexpected content {rest} below the section heading." 
+    | MDHeader hdr :: rest  ->
+        match splitBeforeBy (function | MDRule -> true | _ -> false) rest with
+        | [ lhsItems; (_rule :: rhsItems) ] ->
+            TwoColumn(classifyPlaceHolderContent lhsItems, classifyPlaceHolderContent rhsItems)
+        | [ bodyItems ] ->
+            OneColumn(classifyPlaceHolderContent items)
+        | [] ->
+            OneColumn(OtherContent [])
+        | chunks ->
+            failwithf $"Slide {slideNumber}{hdr} contains more than one horizontal rule, which is not supported." 
+    | _ ->
+        failwithf $"Expected logical slide {slideNumber} to start with a slide or section header."
+
+let private buildDeck (yaml: Map<string, string>) (parsed: ParseOutput list) (assetSummaries: (string * int) list) : Deck =
+    let slideMetaMap =
         slideCommentMetadataFromParsed parsed
+        |> List.choose (fun (slideNumber, slideMeta) ->
+            if slideNumber > 0 then Some(slideNumber, slideMeta) else None)
         |> Map.ofList
 
-    let spacingMetadata =
+    let slideSpacingMap =
         slideVSpaceFromParsed parsed
         |> List.map (fun (slideNumber, tweaks, defaultLineUnits) ->
             slideNumber, (tweaks, defaultLineUnits))
         |> Map.ofList
 
-    let slidePositions =
+    let slidePositionMap =
         slidePositionsFromParsed parsed
         |> Map.ofList
 
-    [ commentMetadata |> Map.keys
-      spacingMetadata |> Map.keys ]
-    |> Seq.concat
-    |> Seq.distinct
-    |> Seq.sort
-    |> Seq.choose (fun slideNumber ->
-        let baseMetadata =
-            commentMetadata
-            |> Map.tryFind slideNumber
-            |> Option.defaultValue SlideMetadata.empty
+    let slides =
+        parsed
+        |> List.filter (function | MetaData _ -> false | _ -> true)
+        |> slideItemsByNumber
+        |> List.map (fun (slideNumber, items) ->
+            let paragraphVSpace, defaultParagraphVSpace =
+                slideSpacingMap
+                |> Map.tryFind slideNumber
+                |> Option.defaultValue ([], None)
 
-        let tweaks, defaultLineUnits =
-            spacingMetadata
-            |> Map.tryFind slideNumber
-            |> Option.defaultValue ([], None)
+            { SlideNumber = slideNumber
+              SlideMeta = slideMetaMap |> Map.tryFind slideNumber
+              SlideTitle = items |> List.tryPick (function | MDHeader line -> Some(headingTitleText line) | _ -> None)
+              SlideInfo =
+                { ParagraphVSpace = paragraphVSpace
+                  DefaultParagraphVSpace = defaultParagraphVSpace
+                  SlidePosition = slidePositionMap |> Map.tryFind slideNumber |> Option.defaultValue ResolvedOutputSlideData.emptyPosition }
+              Layout = slideLayoutFromItems slideNumber items
+            })
 
-        let slideMetadata =
-            { baseMetadata with
-                ParagraphVSpace = tweaks
-                DefaultParagraphVSpace = defaultLineUnits
-                SlidePosition = slidePositions |> Map.tryFind slideNumber |> Option.defaultValue SlideMetadata.emptyPosition }
+    { Slides = slides
+      HasTitleSlide = not (Map.isEmpty yaml)
+      DeckMeta = DeckMetaData.applyOverrides (deckMetaOverridesFromYaml yaml) DefaultParameters.deckDefaults
+      DeckInfo = DeckInfo.empty
+      AssetSummaries = assetSummaries }
 
-        if SlideMetadata.isEmpty slideMetadata then None
-        else Some(slideNumber, slideMetadata))
-    |> Seq.toList
+let resolvedOutputSlideDataMap (deck: Deck) : Map<int, ResolvedOutputSlideData> =
+    deckResolvedOutputSlideDataMap deck
+
+let slidePositionsMap (deck: Deck) : Map<int, SlidePosition> =
+    deckSlidePositionsMap deck
 
 let getMarkdownImageReferences (parsed: ParseOutput list) =
     parsed
@@ -887,16 +999,7 @@ let getMarkdownImageReferences (parsed: ParseOutput list) =
         | MermaidBlock _
         | MetaData _ -> [])
 
-let getSlideMetadata inputMdPath =
-    File.ReadAllText(inputMdPath, Encoding.UTF8)
-    |> parseMarkdown
-    |> slideMetadataFromParsed
 
-let getYamlTreeDir inputMdPath =
-    File.ReadAllText(inputMdPath, Encoding.UTF8)
-    |> getYamlFrontMatterMap
-    |> Map.tryFind "treedir"
-    |> Option.filter (fun treeDir -> not (String.IsNullOrWhiteSpace treeDir))
 
 
 
@@ -915,7 +1018,7 @@ let updateMermaidAssets
           MPadding = mmd.PaddingPxOpt |> Option.defaultValue 0}
 
     let mermaidCount, renderedLines, details =
-        ((0, [], []), parsed)
+        ((0, [], []), parsed |> processSlideContent)
         ||> List.fold (fun (mermaidIndex, acc, details) item ->
             match item with
             | MermaidBlock mmd ->
@@ -953,55 +1056,25 @@ let updateMermaidAssets
 /// - update hashed PNG directory
 /// - return rendered markdown with Mermaid replaced by image refs
 /// - extract per-slide metadata
-let preprocessMarkdownWithMermaid
+let preprocessMarkdown
         (run: string -> string -> unit)
         (mmdcCmd: string)
         (paths: MermaidAssetPaths)
         (inputMdPath: string)
-    : PreprocessResult =
-    let tryFindYamlInt (yaml: Map<string,string>) (key: string) : int option =
-        match Map.tryFind key yaml with
-        | Some v ->
-            match Int32.TryParse v with
-            | true, n -> Some n
-            | _ -> failwithf "Invalid integer value for YAML key '%s': %s" key v
-        | None -> None
-    let tryFindYamlBool (yaml: Map<string,string>) (key: string) : bool =
-        match Map.tryFind key yaml with
-        | Some v ->
-            match v.Trim().ToLowerInvariant() with
-            | "true"
-            | "yes"
-            | "on"
-            | "1" -> true
-            | "false"
-            | "no"
-            | "off"
-            | "0" -> false
-            | _ -> failwithf "Invalid boolean value for YAML key '%s': %s" key v
-        | None -> false
+    : SourceData =
     let src = File.ReadAllText(inputMdPath, Encoding.UTF8)
-    let yaml= getYamlFrontMatterMap src
-
-
+    let yaml = getYamlFrontMatterMap src
     let parsed = src |> parseMarkdown
-
     let markdown, assetSummaries, mmdDetails = updateMermaidAssets run mmdcCmd paths parsed
-    let slidePositions = slidePositionsFromParsed parsed
-    let slideMetadata = slideMetadataFromParsed parsed    
+    let deck = buildDeck yaml parsed assetSummaries
 
-    { Markdown = markdown
+    { Deck = deck
+      Markdown = markdown 
+
       ParsedMarkdown = parsed
-      SlidePositions = slidePositions
-      SlideMetadata = slideMetadata
-      FooterText = Map.tryFind "footer" yaml
-      GlobalTextFontSize = tryFindYamlInt yaml "textfontsize" 
-      GlobalTextSubListFontSize = tryFindYamlInt yaml "textsublistfontsize"
-      GlobalTableFontSize = tryFindYamlInt yaml "tablefontsize" 
-      AutoCorrectWarnings = tryFindYamlBool yaml "autocorrectwarnings"
-      MainPlaceHolderContent = []
-      MermaidBlockInfo = mmdDetails
-      AssetSummaries = assetSummaries }
+      ResolvedSlideData = []
+      MermaidBlockInfo = mmdDetails }
+
 
 
 

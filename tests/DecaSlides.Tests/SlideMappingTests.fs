@@ -17,21 +17,33 @@ let slideMappingTests =
                 createSlideXml (Path.Combine(unzipDir, "ppt", "slides", "slide2.xml")) (Some "Intro")
 
                 let parseOutput =
+                    let slide1Meta = { SlideMeta.empty with StartIndex = Some 3 }
+                    let slide2Meta = { SlideMeta.empty with Tree = Some { Index = Some 2; WidthPct = Some 40 } }
+
                     { emptyPreprocessResult with
-                        SlidePositions = [
-                            1, { SectionslidesBefore = 0; TitleText = None }
-                            2, { SectionslidesBefore = 1; TitleText = Some "Intro" }
-                        ]
-                        SlideMetadata = [
-                            1, { SlideMetadata.empty with StartIndex = Some 3 }
-                            2, { SlideMetadata.empty with Tree = Some { Index = Some 2; WidthPct = Some 40 } }
+                        Deck =
+                            { emptyPreprocessResult.Deck with
+                                Slides =
+                                    [ { SlideNumber = 1
+                                        SlideTitle = None
+                                        SlideMeta = Some slide1Meta
+                                        SlideInfo = { SlideInfo.empty with SlidePosition = { SectionslidesBefore = 0; TitleText = None } }
+                                        Layout = Section "Section" }
+                                      { SlideNumber = 2
+                                        SlideTitle = Some "Intro"
+                                        SlideMeta = Some slide2Meta
+                                        SlideInfo = { SlideInfo.empty with SlidePosition = { SectionslidesBefore = 1; TitleText = Some "Intro" } }
+                                        Layout = OneColumn (OtherContent []) } ] }
+                        ResolvedSlideData = [
+                            1, { SlideMeta = Some slide1Meta; SlideInfo = { SlideInfo.empty with SlidePosition = { SectionslidesBefore = 0; TitleText = None } } }
+                            2, { SlideMeta = Some slide2Meta; SlideInfo = { SlideInfo.empty with SlidePosition = { SectionslidesBefore = 1; TitleText = Some "Intro" } } }
                         ] }
 
                 let state = postProcessState unzipDir parseOutput
 
                 match tryResolveOutputSlideMetadata state with
                 | Ok resolved ->
-                    Expect.equal (resolved.ParseOutput.SlideMetadata |> List.map fst) [ 1; 2 ] "logical slide metadata should resolve to output slide numbers"
+                    Expect.equal (resolved.SourceData.ResolvedSlideData |> List.map fst) [ 1; 2 ] "logical slide metadata should resolve to output slide numbers"
                 | Error other ->
                     failtestf "Expected successful slide mapping, got %A" other
             )
@@ -44,10 +56,15 @@ let slideMappingTests =
 
                 let parseOutput =
                     { emptyPreprocessResult with
-                        SlidePositions = [
-                            1, { SectionslidesBefore = 0; TitleText = Some "Intro" }
-                        ]
-                        SlideMetadata = [ 1, SlideMetadata.empty ] }
+                        Deck =
+                            { emptyPreprocessResult.Deck with
+                                Slides =
+                                    [ { SlideNumber = 1
+                                        SlideTitle = Some "Intro"
+                                        SlideMeta = None
+                                        SlideInfo = { SlideInfo.empty with SlidePosition = { SectionslidesBefore = 0; TitleText = Some "Intro" } }
+                                        Layout = OneColumn (OtherContent []) } ] }
+                        ResolvedSlideData = [ 1, ResolvedOutputSlideData.empty ] }
 
                 let state = postProcessState unzipDir parseOutput
 

@@ -7,7 +7,9 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="src\Optics.fs" />
     <Compile Include="src\BuildTypes.fs" />
+    <Compile Include="src\DefaultParameters.fs" />
     <Compile Include="src\Utilities.fs" />
     <Compile Include="src\SlideImageRendering.fs" />
     <Compile Include="src\PptFigureRendering.fs" />

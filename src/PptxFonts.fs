@@ -51,15 +51,20 @@ let private isEligibleTableShape (slideWidthEmu: int64) (slideHeightEmu: int64) 
     && hasUsableBounds slideWidthEmu slideHeightEmu shape
     && (shape.Descendants(xname aNs "tbl") |> Seq.isEmpty |> not)
 
+let private subListFontScale = 0.9
+
 let private implicitSubListPts (textPts: int) =
-    Math.Round(float textPts * 0.9, MidpointRounding.AwayFromZero)
+    Math.Round(float textPts * subListFontScale, MidpointRounding.AwayFromZero)
     |> int
 
 let private pptxFontSizeUnits (points: int) =
     points * 100
 
-let private globalSubListPts (parseOutput: PreprocessResult) =
-    match parseOutput.GlobalTextSubListFontSize, parseOutput.GlobalTextFontSize with
+let private deckFontSizeOpt (points: int) =
+    if points > 0 then Some points else None
+
+let private globalSubListPts (deckMeta: DeckMetaData) =
+    match deckFontSizeOpt deckMeta.GlobalTextSubListFontSize, deckFontSizeOpt deckMeta.GlobalTextFontSize with
     | Some pts, _ ->
         Some pts
     | None, Some pts ->
@@ -67,22 +72,24 @@ let private globalSubListPts (parseOutput: PreprocessResult) =
     | None, None ->
         None
 
-let private effectiveFontSizes (parseOutput: PreprocessResult) (slideMdOpt: SlideMetadata option) =
+let private effectiveFontSizes (deckMeta: DeckMetaData) (slideDataOpt: ResolvedOutputSlideData option) =
+    let slideMetaOpt = slideDataOpt |> Option.bind _.SlideMeta
+
     let textPts =
-        slideMdOpt
+        slideMetaOpt
         |> Option.bind _.TextFontSize
-        |> Option.orElse parseOutput.GlobalTextFontSize
+        |> Option.orElseWith (fun () -> deckFontSizeOpt deckMeta.GlobalTextFontSize)
 
     let subListPts =
-        slideMdOpt
+        slideMetaOpt
         |> Option.bind _.TextFontSize
         |> Option.map implicitSubListPts
-        |> Option.orElse (globalSubListPts parseOutput)
+        |> Option.orElseWith (fun () -> globalSubListPts deckMeta)
 
     let tablePts =
-        slideMdOpt
+        slideMetaOpt
         |> Option.bind _.TableFontSize
-        |> Option.orElse parseOutput.GlobalTableFontSize
+        |> Option.orElseWith (fun () -> deckFontSizeOpt deckMeta.GlobalTableFontSize)
 
     { TextPts = textPts
       SubListPts = subListPts
@@ -204,11 +211,11 @@ let private applyTableFontSizesInSlide (rootDir: string) (slidePath: string) (sl
         |> Seq.collect (fun table -> table.Descendants(xname aNs "p"))
         |> Seq.fold (fun changed paragraph -> setParagraphFontSize sizePts paragraph || changed) false
 
-let private applyFontSizesInSlide (parseOutput: PreprocessResult) (slideMdMap: Map<int, SlideMetadata>) (slideNumber: int) (slidePath: string) (rootDir: string) =
+let private applyFontSizesInSlide (deckMeta: DeckMetaData) (slideMdMap: Map<int, ResolvedOutputSlideData>) (slideNumber: int) (slidePath: string) (rootDir: string) =
     let sizes =
         slideMdMap
         |> Map.tryFind slideNumber
-        |> effectiveFontSizes parseOutput
+        |> effectiveFontSizes deckMeta
 
     if sizes.TextPts.IsNone && sizes.SubListPts.IsNone && sizes.TablePts.IsNone then
         false
@@ -224,17 +231,23 @@ let private applyFontSizesInSlide (parseOutput: PreprocessResult) (slideMdMap: M
         changed
 
 /// Applies deck-level and per-slide font-size overrides to PPTX slide content.
+/// This pass works on resolved output-slide compatibility metadata because it edits
+/// the generated PPTX slides after logical-to-output slide mapping.
 let applyFontSizesInAllSlides (state: PresentationPostProcessState) =
+    let deckMeta = state.SourceData.Deck.DeckMeta
+
     let slideMdMap =
-        state.ParseOutput.SlideMetadata
+        state.SourceData.ResolvedSlideData
         |> Map.ofList
 
     let hasAnyFontSizing =
-        state.ParseOutput.GlobalTextFontSize.IsSome
-        || state.ParseOutput.GlobalTextSubListFontSize.IsSome
-        || state.ParseOutput.GlobalTableFontSize.IsSome
+        deckMeta.GlobalTextFontSize > 0
+        || deckMeta.GlobalTextSubListFontSize > 0
+        || deckMeta.GlobalTableFontSize > 0
         || (slideMdMap
-            |> Map.exists (fun _ md -> md.TextFontSize.IsSome || md.TableFontSize.IsSome))
+            |> Map.exists (fun _ slideData ->
+                slideData.SlideMeta
+                |> Option.exists (fun md -> md.TextFontSize.IsSome || md.TableFontSize.IsSome)))
 
     if not hasAnyFontSizing then
         state
@@ -256,7 +269,7 @@ let applyFontSizesInAllSlides (state: PresentationPostProcessState) =
                 |> Array.sortBy fst
 
             for slideNum, slidePath in slideFiles do
-                if applyFontSizesInSlide state.ParseOutput slideMdMap slideNum slidePath state.UnzipDir then
+                if applyFontSizesInSlide deckMeta slideMdMap slideNum slidePath state.UnzipDir then
                     log state.Log $"Applied font sizing on slide {slideNum}"
 
         state

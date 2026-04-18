@@ -48,22 +48,21 @@ let presentationPaths (root: string) : PresentationPaths =
       OutDir = outDir
       ReferenceTemplate = referenceTemplate }
 
-let emptyPreprocessResult : PreprocessResult =
-    { Markdown = ""
+let emptyPreprocessResult : SourceData =
+    { Deck =
+        { Slides = []
+          HasTitleSlide = false
+          DeckMeta = DefaultParameters.deckDefaults
+          DeckInfo = DeckInfo.empty
+          AssetSummaries = [] }
+      Markdown = ""
       ParsedMarkdown = []
+      ResolvedSlideData = []
       MermaidBlockInfo = []
-      SlidePositions = []
-      SlideMetadata = []
-      FooterText = None
-      GlobalTextFontSize = None
-      GlobalTextSubListFontSize = None
-      GlobalTableFontSize = None
-      AutoCorrectWarnings = false
-      MainPlaceHolderContent = []
-      AssetSummaries = [] }
+      }
 
-let postProcessState (unzipDir: string) (parseOutput: PreprocessResult) : PresentationPostProcessState =
-    { ParseOutput = parseOutput
+let postProcessState (unzipDir: string) (parseOutput: SourceData) : PresentationPostProcessState =
+    { SourceData = parseOutput
       UnzipDir = unzipDir
       Log = false
       AdjustedSlides = Set.empty

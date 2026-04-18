@@ -63,20 +63,7 @@ let rebuildOnePresentation
         let outPptx = Path.Combine(outSubdir, name + ".pptx")
         let out1md = Path.Combine(outSubdir, name + "tmp" + ".md")
         let tempMd = Path.Combine(tempSubdir, name + ".md")
-        let treeDirStampPath = Path.Combine(cacheSubdir, name + ".treedir")
-        let legacyTreeDirStampPath = outPptx + ".treedir"
 
-        let tryReadTreeDirStamp () =
-            if File.Exists treeDirStampPath then
-                Some(File.ReadAllText treeDirStampPath)
-            elif File.Exists legacyTreeDirStampPath then
-                Some(File.ReadAllText legacyTreeDirStampPath)
-            else
-                None
-
-        let deleteLegacyTreeDirStamp () =
-            if File.Exists legacyTreeDirStampPath then
-                File.Delete legacyTreeDirStampPath
 
         let lectureAssetDir = assetDirFor paths.AssetsDir paths.LecturesDir md
         let sharedAssetDir = sharedAssetDirFor paths.AssetsDir paths.LecturesDir md
@@ -93,8 +80,6 @@ let rebuildOnePresentation
         let sharedAssetFiles = getFilesRecursive sharedAssetDir
         let effectivePictureDir = effectiveTreePictureDir paths treeDirOverride md
         let treePictureFiles = getFilesRecursive effectivePictureDir
-        let treeDirChanged =
-            tryReadTreeDirStamp () <> Some effectivePictureDir
         let inputs =
             Seq.concat
                 [
@@ -110,22 +95,22 @@ let rebuildOnePresentation
             mdPath
 
         let preprocessMd mdPath =
-            Preprocess.preprocessMarkdownWithMermaid run toolPaths.MmdcCmd mermaidAssetPaths mdPath
+            Preprocess.preprocessMarkdown run toolPaths.MmdcCmd mermaidAssetPaths mdPath
 
         let logPreprocess parseOutput =
-            parseOutput.AssetSummaries
+            parseOutput.Deck.AssetSummaries
             |> List.iter (fun (assetType, count) ->
                 if count > 0 then
                     print $"  {assetType}: {count} processed")
 
             if debugMeta then
-                printMetaDebugging relMd parseOutput.SlideMetadata
+                printMetaDebugging relMd parseOutput.Deck
 
             parseOutput
 
         let addPictureFiles parseOutput =
             let pictureFiles =
-                if parseOutput.SlideMetadata |> List.exists (fun (_, slideMd) -> slideMd.Tree.IsSome) then
+                if parseOutput.Deck.Slides |> List.exists (fun slide -> slide.SlideMeta |> Option.exists (fun slideMeta -> slideMeta.Tree.IsSome)) then
                     SlideImageRendering.PictureProcessing.getPortraitFilesInDir effectivePictureDir
                 else
                     [||]
@@ -154,9 +139,9 @@ let rebuildOnePresentation
 
             parseOutput, pictureFiles, PptxHelpers.unzipPptx outPptx None
 
-        if needsRebuild outPptx inputs || treeDirChanged then
+        if needsRebuild outPptx inputs then
             printAlways $"Presentation: {relMd}"
-            let parseOutput, pictureFiles, unzipDir =
+            let srcData, pictureFiles, unzipDir =
                 md
                 |> validateMd
                 |> preprocessMd
@@ -167,7 +152,7 @@ let rebuildOnePresentation
 
             try
 
-                { ParseOutput = parseOutput
+                { SourceData = srcData
                   UnzipDir = unzipDir
                   Log = logEnabled
                   AdjustedSlides = Set.empty
@@ -187,8 +172,6 @@ let rebuildOnePresentation
                 |> (fun state ->
                     PptxEditing.zipPptx outPptx state.UnzipDir
                     PptxEditing.validatePptx outPptx
-                    writeUtf8NoBom treeDirStampPath effectivePictureDir
-                    deleteLegacyTreeDirStamp ()
                     state.SlideImageState, outPptx :: rebuilt)
             with _ ->
                 PptxEditing.discardExpandedPptx unzipDir
@@ -196,12 +179,7 @@ let rebuildOnePresentation
                 reraise ()
         else
             print $"Presentation up-to-date: {relMd}"
-
-            writeUtf8NoBom treeDirStampPath effectivePictureDir
-            deleteLegacyTreeDirStamp ()
-
-            let slideMetadata = Preprocess.getSlideMetadata md
-            PptxEditing.advanceSlideImageState state slideMetadata, rebuilt
+            state, rebuilt
 
 
 /// Builds stale presentation files from markdown sources.

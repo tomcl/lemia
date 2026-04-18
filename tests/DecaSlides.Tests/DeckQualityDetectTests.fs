@@ -1,6 +1,7 @@
 module DeckQualityDetectTests
 
 open System.IO
+open BuildTypes
 open Expecto
 open TestHelpers
 open DeckQualityDetect
@@ -16,9 +17,14 @@ let deckQualityDetectTests =
 
                 let parseOutput =
                     { emptyPreprocessResult with
-                        SlidePositions = [
-                            1, { SectionslidesBefore = 0; TitleText = Some "Intro" }
-                        ] }
+                        Deck =
+                            { emptyPreprocessResult.Deck with
+                                Slides =
+                                    [ { SlideNumber = 1
+                                        SlideTitle = Some "Intro"
+                                        SlideMeta = None
+                                        SlideInfo = { SlideInfo.empty with SlidePosition = { SectionslidesBefore = 0; TitleText = Some "Intro" } }
+                                        Layout = OneColumn (OtherContent []) } ] } }
 
                 let state = postProcessState unzipDir parseOutput
                 let message =

@@ -236,8 +236,8 @@ let private insertSpacerParagraphAfter (lineUnits: decimal) (paragraph: XElement
 let private insertSpacerParagraphBefore (lineUnits: decimal) (paragraph: XElement) =
     paragraph.AddBeforeSelf(makeSpacerParagraph lineUnits)
 
-let private applySlideParagraphSpacing (rootDir: string) (slidePath: string) (slideMetadata: SlideMetadata) =
-    match slideMetadata.ParagraphVSpace with
+let private applySlideParagraphSpacing (rootDir: string) (slidePath: string) (slideInfo: SlideInfo) =
+    match slideInfo.ParagraphVSpace with
     | [] ->
         false
     | tweaks ->
@@ -263,20 +263,26 @@ let private applySlideParagraphSpacing (rootDir: string) (slidePath: string) (sl
 
         changed
 
-let applyParagraphSpacingInPlace (pptxPath: string) (slideNumber: int) (slideMetadata: SlideMetadata) (unzipDir: string) : string =
+let applyParagraphSpacingInPlace (pptxPath: string) (slideNumber: int) (slideInfo: SlideInfo) (unzipDir: string) : string =
     updateSlideInPlace pptxPath slideNumber (fun rootDir slidePath _ ->
-        applySlideParagraphSpacing rootDir slidePath slideMetadata |> ignore
+        applySlideParagraphSpacing rootDir slidePath slideInfo |> ignore
     ) (Some unzipDir)
     |> Option.defaultValue unzipDir
 
 /// Applies paragraph-spacing metadata across all slides in the current unzipped PPTX deck.
+/// This pass works on resolved output-slide compatibility metadata because it edits
+/// generated PPTX slides after logical-to-output slide mapping.
 let applyAllParagraphSpacingInPlace (pptxPath: string) (state: PresentationPostProcessState) =
+    let slideMdMap =
+        state.SourceData.ResolvedSlideData
+        |> Map.ofList
+
     let unzipDir =
-        (state.UnzipDir, state.ParseOutput.SlideMetadata)
-        ||> List.fold (fun unzipDir (slideNumber, metadata) ->
-        if metadata.ParagraphVSpace.IsEmpty then
-            unzipDir
-        else
-            applyParagraphSpacingInPlace pptxPath slideNumber metadata unzipDir)
+        slideMdMap
+        |> Map.fold (fun unzipDir slideNumber slideData ->
+            if slideData.SlideInfo.ParagraphVSpace.IsEmpty then
+                unzipDir
+            else
+                applyParagraphSpacingInPlace pptxPath slideNumber slideData.SlideInfo unzipDir) state.UnzipDir
 
     { state with UnzipDir = unzipDir }

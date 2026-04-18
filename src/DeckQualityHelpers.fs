@@ -12,7 +12,7 @@ let extraSlideProblem (lecturePath: string option) (logicalSlideNumber: int opti
     { Location =
         { LecturePath = lecturePath
           LogicalSlideNumber = logicalSlideNumber
-          OutputSlideNumber = None
+          ProblemOutputSlideNumber = None
           Placeholder = None }
       Problem = QError(ExtraSlideGenerated, message) }
 
@@ -25,7 +25,7 @@ let private formatLocation (loc: DeckProblemLocation) =
         match loc.LogicalSlideNumber with
         | Some slide -> yield $"Logical slide: {slide}"
         | None -> ()
-        match loc.OutputSlideNumber with
+        match loc.ProblemOutputSlideNumber with
         | Some slide -> yield $"Output slide: {slide}"
         | None -> ()
         match loc.Placeholder with

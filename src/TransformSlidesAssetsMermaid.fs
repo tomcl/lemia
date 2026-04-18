@@ -18,20 +18,20 @@ open Utilities
 /// - for each source file `x.mmd`, writes or refreshes the matching `x.png` under `paths.AssetsDir`.
 let generateMermaidSVGs (toolPaths: ToolPaths) (paths: MermaidPaths) (logEnabled: bool) (sharedDependencies: seq<string>) =
     let print = log logEnabled
-    validateAssetCollisions paths.LecturesDir
+    validateAssetCollisions paths.MermaidLecturesDir
 
     let mmdFiles =
-        Directory.GetFiles(paths.LecturesDir, "*.mmd", SearchOption.AllDirectories)
+        Directory.GetFiles(paths.MermaidLecturesDir, "*.mmd", SearchOption.AllDirectories)
 
     /// Maps a source Mermaid file to its generated asset PNG path.
     let mmdToAssetPath (mmd: string) =
-        let rel = relToLectures paths.LecturesDir mmd
-        Path.ChangeExtension(Path.Combine(paths.AssetsDir, rel), ".png")
+        let rel = relToLectures paths.MermaidLecturesDir mmd
+        Path.ChangeExtension(Path.Combine(paths.MermaidAssetsDir, rel), ".png")
 
     /// Maps a source Mermaid file to its temporary rendered PNG path.
     let mmdToTempPath (mmd: string) =
-        let rel = relToLectures paths.LecturesDir mmd
-        Path.ChangeExtension(Path.Combine(paths.TempDir, rel), ".png")
+        let rel = relToLectures paths.MermaidLecturesDir mmd
+        Path.ChangeExtension(Path.Combine(paths.MermaidTempDir, rel), ".png")
 
     print $"Found {mmdFiles.Length} Mermaid files to process."
 
@@ -47,4 +47,4 @@ let generateMermaidSVGs (toolPaths: ToolPaths) (paths: MermaidPaths) (logEnabled
             run toolPaths.MmdcCmd args
             PptFigureRendering.cropWhiteMarginsToPng PptFigureRendering.defaultRenderOptions tempPng outPng
         else
-            print $"Mermaid up-to-date: {relToLectures paths.LecturesDir mmd}"
+            print $"Mermaid up-to-date: {relToLectures paths.MermaidLecturesDir mmd}"

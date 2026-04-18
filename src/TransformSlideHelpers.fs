@@ -286,38 +286,72 @@ let validateMarkdownAssets (paths: PresentationPaths) (mdPath: string) =
         | _ ->
             eprintfn "%s" (missingAssetMessage paths refText mdPath)
             raise (MissingAssetException "Missing asset"))
-/// Prints readable per-slide metadata details when debug metadata output is enabled.
-let printMetaDebugging (relMd: string) (slideMetadata: (int * SlideMetadata) list) =
+let private hasInterestingDebugMetadata (slide: ParsedSlide) =
+    let hasDerivedInfo =
+        slide.SlideInfo.ParagraphVSpace <> []
+        || slide.SlideInfo.DefaultParagraphVSpace.IsSome
+
+    let isPlainTreeSlide =
+        match slide.SlideMeta with
+        | Some
+            { Tree = Some { WidthPct = None }
+              ColAdjustWidthPct = None
+              StartIndex = None
+              TableFontSize = None
+              TextFontSize = None
+              TableColAdjust = [] } ->
+            true
+        | _ ->
+            false
+
+    hasDerivedInfo
+    || (slide.SlideMeta.IsSome && not isPlainTreeSlide)
+
+let private formatDerivedSlideInfo (info: SlideInfo) =
+    [ match info.DefaultParagraphVSpace with
+      | Some lineUnits ->
+          yield sprintf "default paragraph spacing: %M line(s)" lineUnits
+      | None -> ()
+
+      match info.ParagraphVSpace with
+      | [] -> ()
+      | tweaks ->
+          yield "paragraph spacing tweaks:"
+
+          for tweak in tweaks do
+              yield sprintf "  - boundary %d, region %A: %M line(s)" tweak.BoundaryIndex tweak.Region tweak.LineUnits ]
+
+let private formatSlideDebugging (slide: ParsedSlide) =
+    let authoredLines =
+        slide.SlideMeta
+        |> Option.map SlideMeta.getMetaDebugging
+        |> Option.toList
+        |> List.collect (fun text -> text.Split([| Environment.NewLine |], StringSplitOptions.None) |> Array.toList)
+
+    authoredLines @ formatDerivedSlideInfo slide.SlideInfo
+
+/// Prints readable per-slide semantic metadata details when debug metadata output is enabled.
+let printMetaDebugging (relMd: string) (deck: Deck) =
     let print = log true
-    match slideMetadata with
+    match deck.Slides with
     | [] ->
         ()
     | _ ->
         print $"  metadata debug: {relMd}"
         let treeNums = 
-            slideMetadata 
-            |> List.choose (fun (n,smd) -> smd.Tree |> Option.map (fun _ -> n))
+            deck.Slides
+            |> List.choose (fun slide ->
+                slide.SlideMeta
+                |> Option.bind (fun slideMeta -> slideMeta.Tree |> Option.map (fun _ -> slide.SlideNumber)))
         print $"    slides with trees: {treeNums:A}"
-        slideMetadata
-        |> List.filter (fun (n, smd) -> 
-            match smd with 
-            | {
-                Tree = Some {WidthPct=None}
-                ColAdjust=None
-                StartIndex=None
-                TableColAdjust=[]
-                ParagraphVSpace=[]
-                DefaultParagraphVSpace=None
-                SlidePosition=_
-               } -> false
-            | _ -> true)
-        |> List.iter (fun (slideNumber, md) ->
+        deck.Slides
+        |> List.filter hasInterestingDebugMetadata
+        |> List.iter (fun slide ->
             let formattedMetadata =
-                (SlideMetadata.getMetaDebugging md).Split([| Environment.NewLine |], StringSplitOptions.None)
-                |> Array.toList
+                formatSlideDebugging slide
                 |> String.concat (Environment.NewLine + "      ")
 
-            print $"    Slide {slideNumber}"
+            print $"    Slide {slide.SlideNumber}"
             print $"      {formattedMetadata}"
             print "")
 
