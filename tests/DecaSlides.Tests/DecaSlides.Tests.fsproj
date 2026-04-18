@@ -12,11 +12,11 @@
     <Compile Include="..\..\src\DefaultParameters.fs" Link="Src\DefaultParameters.fs" />
     <Compile Include="..\..\src\Utilities.fs" Link="Src\Utilities.fs" />
     <Compile Include="..\..\src\SlideImageRendering.fs" Link="Src\SlideImageRendering.fs" />
+    <Compile Include="..\..\src\PptxHelpers.fs" Link="Src\PptxHelpers.fs" />
     <Compile Include="..\..\src\PreprocessMetadata.fs" Link="Src\PreprocessMetadata.fs" />
     <Compile Include="..\..\src\PreprocessMarkdownParsing.fs" Link="Src\PreprocessMarkdownParsing.fs" />
     <Compile Include="..\..\src\PreprocessDeck.fs" Link="Src\PreprocessDeck.fs" />
     <Compile Include="..\..\src\MarkdownCreation.fs" Link="Src\MarkdownCreation.fs" />
-    <Compile Include="..\..\src\PptxHelpers.fs" Link="Src\PptxHelpers.fs" />
     <Compile Include="..\..\src\Preprocess.fs" Link="Src\Preprocess.fs" />
     <Compile Include="..\..\src\TransformAssetShared.fs" Link="Src\TransformAssetShared.fs" />
     <Compile Include="..\..\src\TransformSlideHelpers.fs" Link="Src\TransformSlideHelpers.fs" />

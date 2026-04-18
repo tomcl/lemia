@@ -12,10 +12,6 @@
     <Compile Include="src\DefaultParameters.fs" />
     <Compile Include="src\Utilities.fs" />
     <Compile Include="src\SlideImageRendering.fs" />
-    <Compile Include="src\PreprocessMetadata.fs" />
-    <Compile Include="src\PreprocessMarkdownParsing.fs" />
-    <Compile Include="src\PreprocessDeck.fs" />
-    <Compile Include="src\MarkdownCreation.fs" />
     <Compile Include="src\PptFigureRendering.fs" />
     <Compile Include="src\PptxHelpers.fs" />
     <Compile Include="src\PptxFooter.fs" />
@@ -24,6 +20,10 @@
     <Compile Include="src\PptxLineEditing.fs" />
     <Compile Include="src\PptxFonts.fs" />
     <Compile Include="src\PptxEditing.fs" />
+    <Compile Include="src\PreprocessMetadata.fs" />
+    <Compile Include="src\PreprocessMarkdownParsing.fs" />
+    <Compile Include="src\PreprocessDeck.fs" />
+    <Compile Include="src\MarkdownCreation.fs" />
     <Compile Include="src\Preprocess.fs" />
     <Compile Include="src\TransformAssetShared.fs" />
     <Compile Include="src\TransformSlideHelpers.fs" />
