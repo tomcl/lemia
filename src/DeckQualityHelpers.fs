@@ -4,7 +4,7 @@ open System
 open BuildTypes
 open System.IO
 open BuildTypes
-open TransformAssetShared
+open SlideAssetsShared
 open Utilities
 
 /// Creates a hard-error deck problem describing unexpected extra output slide generation.

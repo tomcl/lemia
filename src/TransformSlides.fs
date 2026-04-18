@@ -5,7 +5,7 @@ open System.IO
 open BuildTypes
 open DeckQualityDetect
 open DeckQualityHelpers
-open TransformAssetShared
+open SlideAssetsShared
 open TransformSlideHelpers
 open Utilities
 

@@ -3,7 +3,7 @@ module TransformSlideHelpers
 open System
 open System.IO
 open BuildTypes
-open TransformAssetShared
+open SlideAssetsShared
 open Utilities
 
 exception MissingAssetException of string

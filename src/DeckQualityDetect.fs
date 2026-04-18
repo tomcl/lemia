@@ -5,7 +5,7 @@ open BuildTypes
 open DeckQualityHelpers
 open Preprocess
 open TransformSlideHelpers
-open TransformAssetShared
+open SlideAssetsShared
 open Utilities
 
 /// Converts an option into a result using the supplied error value when the option is empty.

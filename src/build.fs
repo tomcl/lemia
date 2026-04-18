@@ -7,7 +7,7 @@ open Fake.IO
 open Fake.Core.TargetOperators
 open Fake.IO.Globbing.Operators
 open BuildTypes
-open TransformAssetShared
+open SlideAssetsShared
 open TransformSlideHelpers
 open Utilities
 
@@ -296,12 +296,12 @@ let configureTargets outputTempMd debugMeta logEnabled treeDirOverride compareSo
     )
 
     Target.create "BuildFiguresFromPptx" (fun _ ->
-        TransformAssetsPpt.pptxFigureBuild pptFigurePaths logEnabled assetBuildDependencies
+        SlideAssetsPpt.pptxFigureBuild pptFigurePaths logEnabled assetBuildDependencies
     )
 
     Target.create "BuildMermaidSVGs" (fun _ ->
-        TransformAssetsImages.generateImageAssets imagePaths logEnabled assetBuildDependencies
-        TransformAssetsMermaid.generateMermaidSVGs toolPaths mermaidPaths logEnabled (mermaidBuildDependencies toolPaths)
+        SlideAssetsImages.generateImageAssets imagePaths logEnabled assetBuildDependencies
+        SlideAssetsMermaid.generateMermaidSVGs toolPaths mermaidPaths logEnabled (mermaidBuildDependencies toolPaths)
     )
 
     Target.create "BuildPresentations" (fun _ ->

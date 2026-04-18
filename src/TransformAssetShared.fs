@@ -1,4 +1,4 @@
-module TransformAssetShared
+module SlideAssetsShared
 
 open System
 open System.IO

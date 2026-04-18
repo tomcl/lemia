@@ -136,7 +136,7 @@ let tryGetLocalImageReferencePath (target: string) =
         | false, _ -> Some path
 
 /// Parses supported Mermaid fence attributes and folds them into the Mermaid text passed to rendering.
-let addAttributes (openingLine: string) (mermaidText: string) : {| Pad: int option; Font: int option; Text:string |} =
+let addMermaidAttributes (openingLine: string) (mermaidText: string) : {| Pad: int option; Font: int option; Text:string |} =
     let trimmed = openingLine.Trim()
 
     if not (startsWithIgnoreCase "```mermaid" trimmed) then
@@ -266,7 +266,7 @@ let collectMermaidBlocks (metaL: ParseOutput list) : ParseOutput list =
             match afterMMD with
             | [] -> failwith "Unterminated ```mermaid block in markdown."
             | _ :: rs ->
-                let mm = addAttributes openingLine mmdBlockText
+                let mm = addMermaidAttributes openingLine mmdBlockText
                 let mmDetails =
                     { MermaidText = mm.Text
                       PaddingPxOpt = mm.Pad }

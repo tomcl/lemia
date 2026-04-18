@@ -1,9 +1,9 @@
-module TransformAssetsImages
+module SlideAssetsImages
 
 open System
 open System.IO
 open BuildTypes
-open TransformAssetShared
+open SlideAssetsShared
 open Utilities
 open DefaultParameters
 
