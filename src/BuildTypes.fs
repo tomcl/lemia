@@ -196,36 +196,14 @@ type XYSize = { X: float; Y: float }
 let x_ = mkLens (fun x -> x.X) (fun xValue x -> { x with X = xValue })
 let y_ = mkLens (fun x -> x.Y) (fun yValue x -> { x with Y = yValue })
 
-type MermaidGenDetails =
-    { 
-      /// size of generated mermaid image in pixels.
-      MSize: XYSize
-      /// from attributes of mermaid block, or defaults when not specified
-      MFontSize: int option
-      /// from attributes of mermaid block, in pixels. NB MSize includes 2*padding in its dimensions
-      MPadding: int 
-    }
-
-let mSize_ = mkLens (fun x -> x.MSize) (fun mSize x -> { x with MSize = mSize })
-let mFontSize_ = mkLens (fun x -> x.MFontSize) (fun mFontSize x -> { x with MFontSize = mFontSize })
-let mPadding_ = mkLens (fun x -> x.MPadding) (fun mPadding x -> { x with MPadding = mPadding })
-
-
-
-type MermaidBlockInfo =
+type MermaidBlockData =
     { MermaidText: string
-      /// hash of the mermaid text, used for caching
-      Hash: string
-      /// padding in pixels from attributes, used for diagnostics and downstream processing
+      /// padding requested from mermaid block attributes and applied after rendering.
       PaddingPxOpt: int option
-      /// font size in points from attributes, used for diagnostics and downstream processing
-      FontSizePxOpt: int option
     }
 
 let mermaidText_ = mkLens (fun x -> x.MermaidText) (fun mermaidText x -> { x with MermaidText = mermaidText })
-let hash_ = mkLens (fun x -> x.Hash) (fun hash x -> { x with Hash = hash })
 let paddingPxOpt_ = mkLens (fun x -> x.PaddingPxOpt) (fun paddingPxOpt x -> { x with PaddingPxOpt = paddingPxOpt })
-let fontSizePxOpt_ = mkLens (fun x -> x.FontSizePxOpt) (fun fontSizePxOpt x -> { x with FontSizePxOpt = fontSizePxOpt })
 
 type ParseOutput =
     | MDLine of string
@@ -233,7 +211,7 @@ type ParseOutput =
     | MDSection of string
     | MDRule
     | VSpace of lineUnits: decimal * isDefault: bool
-    | MermaidBlock of MermaidBlockInfo
+    | MermaidBlock of MermaidBlockData
     | MetaData of SlideMeta
 
 
@@ -242,7 +220,7 @@ with member this.IsHeader = match this with | MDHeader _ | MDSection _ -> true |
 
 type MainPlaceHolderContent =
     | TextHolder of ParseOutput list
-    | MermaidHolder of MermaidBlockInfo * ParseOutput list
+    | MermaidHolder of ParseOutput list
     | OtherContent of ParseOutput list
 
 /// FirstSlideLayout is used when the first slide has a YAML block that specifies global slide metadata
@@ -528,6 +506,15 @@ let getMetadataForSlide (deck: Deck) (slideNumber: int) : DeckMetaData =
 
     DeckMetaData.applySlideOverrides slideMetaOpt deck.DeckMeta
 
+type MermaidMarkdownInfo =
+    { RunMermaid: string -> string -> unit
+      MermaidCmd: string
+      MermaidCacheDir: string }
+
+let runMermaid_ = mkLens (fun x -> x.RunMermaid) (fun runMermaid x -> { x with RunMermaid = runMermaid })
+let mermaidCmd_ = mkLens (fun x -> x.MermaidCmd) (fun mermaidCmd x -> { x with MermaidCmd = mermaidCmd })
+let mermaidCacheDir_ = mkLens (fun x -> x.MermaidCacheDir) (fun mermaidCacheDir x -> { x with MermaidCacheDir = mermaidCacheDir })
+
 
 type SourceData =
     { Deck: Deck
@@ -537,14 +524,12 @@ type SourceData =
       /// This is empty immediately after preprocessing and is populated after
       /// logical slide data from Deck has been mapped onto output slide numbers.
       ResolvedSlideData: (int * ResolvedOutputSlideData) list
-      MermaidBlockInfo: (string * MermaidGenDetails) list
       }
 
 let deck_ = mkLens (fun x -> x.Deck) (fun deck x -> { x with Deck = deck })
 let markdown_ = mkLens (fun x -> x.Markdown) (fun markdown x -> { x with Markdown = markdown })
 let parsedMarkdown_ = mkLens (fun x -> x.ParsedMarkdown) (fun parsedMarkdown x -> { x with ParsedMarkdown = parsedMarkdown })
 let resolvedSlideData_ = mkLens (fun x -> x.ResolvedSlideData) (fun resolvedSlideData x -> { x with ResolvedSlideData = resolvedSlideData })
-let mermaidBlockInfo_ = mkLens (fun x -> x.MermaidBlockInfo) (fun mermaidBlockInfo x -> { x with MermaidBlockInfo = mermaidBlockInfo })
 
 type SlideImageState =
     { TreeIndex: int }
@@ -623,85 +608,5 @@ let getWidthPct (ts:TreeSpec) = ts.WidthPct |> Option.defaultValue defaultTreeWi
 //-------------------- Functions for converting parsed content into Pandoc Markdown ---------------------//
 //-------------------------------------------------------------------------------------------------------//
 
-let private approxMarkdownBlankLinePts = 18m
-
-let private deckFontSizeOpt (pts: int) =
-    if pts > 0 then Some pts else None
-
-let private effectiveMarkdownTextFontPts (slideNumber: int) (deck: Deck) =
-    getMetadataForSlide deck slideNumber
-    |> fun md -> md.GlobalTextFontSize
-    |> deckFontSizeOpt
-    |> Option.map decimal
-    |> Option.defaultValue approxMarkdownBlankLinePts
-
-let private vSpaceBlankLines (slideNumber: int) (deck: Deck) (lineUnits: decimal) =
-    let textPts = effectiveMarkdownTextFontPts slideNumber deck
-
-    lineUnits * approxMarkdownBlankLinePts / textPts
-    |> float
-    |> Math.Ceiling
-    |> int
-    |> max 1
-    |> List.replicate <| ""
-            
-/// Create Pandoc Markdown syntax for two columns, given the content of each column as a list of ParseOutput.
-/// the returned value is a list of ParseOutput representing the full markdown for the two columns, 
-/// including the necessary column markers.
-let twoColumnMD (col1: string list) (col2: string list) : string list=
-    let colMark (s:string) = 
-        ":::" + if s = "" then "" else " " + s
-    let column colContent = 
-        [ colMark "column" ] @ colContent @ [ colMark "" ]
-    
-    [ colMark "columns" ] @
-    column col1 @
-    column col2 @
-    [ colMark "" ]
-
-/// When this function is called, the mermaid block should have been processed and the image has been generated and cached, 
-/// so we can construct the link to the cached image based on the hash.
-let getMermaidCacheLink (mmInfo: MermaidBlockInfo) : string option =
-    failwithf "not inmplemented"
-
-type ParseOutput with
-    member this.ToPandocMarkdown (slideNumber: int) (deck: Deck) =
-        match this with
-        | MDLine text -> [ text ]
-        | MDHeader text -> [ $"## {text}" ]
-        | MDSection text -> [ $"# {text}" ]
-        | MDRule -> [ "---" ]
-        | VSpace (lineUnits, isDefault) -> 
-            vSpaceBlankLines slideNumber deck lineUnits
-        | MermaidBlock mmInfo -> [ getMermaidCacheLink mmInfo |> Option.defaultValue "" ]
-        | MetaData metaData -> []
-
-type MainPlaceHolderContent with
-    member this.ToPandocMarkdown (slideNumber: int) (deck: Deck) =
-        match this with
-        | TextHolder po -> po
-        | MermaidHolder (mmInfo, po) -> po
-        | OtherContent po -> po
-        |> List.collect (fun po -> po.ToPandocMarkdown slideNumber deck)
-
-type PlaceHolderLayout with
-    member this.ToPandocMarkdown (slideNumber: int) (deck: Deck) =
-        match this with
-        | TwoColumn (lhs, rhs) ->
-            let lhsMD = lhs.ToPandocMarkdown slideNumber deck
-            let rhsMD = rhs.ToPandocMarkdown slideNumber deck
-            twoColumnMD lhsMD rhsMD
-        | OneColumn content ->
-            content.ToPandocMarkdown slideNumber deck
-        | Section title ->             
-            [ $"# {title}" ]
-
-
-type ParsedSlide with
-    member this.ToPandocMarkdown (deck: Deck) =
-        let titleText = this.SlideTitle |> Option.defaultValue ""
-        match this.Layout with
-        | Section s -> [ "" ; $"""# {s}"""]
-        | _ -> "" :: $"""# {titleText}""" :: this.Layout.ToPandocMarkdown this.SlideNumber deck
 
 

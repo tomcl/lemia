@@ -53,12 +53,12 @@ let tryResolveOutputSlideMetadata (state: PresentationPostProcessState) =
     let allOutputSlides = getOutputSlides state.UnzipDir
     let slidePositions =
         state.SourceData.Deck
-        |> slidePositionsMap
+        |> deckSlidePositionsMap
         |> Map.toList
 
     let slideMetadata =
         state.SourceData.Deck
-        |> resolvedOutputSlideDataMap
+        |> deckResolvedOutputSlideDataMap
         |> Map.toList
 
     tryResolveSlideNumberMap allOutputSlides slidePositions

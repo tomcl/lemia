@@ -12,6 +12,10 @@
     <Compile Include="src\DefaultParameters.fs" />
     <Compile Include="src\Utilities.fs" />
     <Compile Include="src\SlideImageRendering.fs" />
+    <Compile Include="src\PreprocessMetadata.fs" />
+    <Compile Include="src\PreprocessMarkdownParsing.fs" />
+    <Compile Include="src\PreprocessDeck.fs" />
+    <Compile Include="src\MarkdownCreation.fs" />
     <Compile Include="src\PptFigureRendering.fs" />
     <Compile Include="src\PptxHelpers.fs" />
     <Compile Include="src\PptxFooter.fs" />

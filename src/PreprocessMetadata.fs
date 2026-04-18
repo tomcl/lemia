@@ -1,0 +1,253 @@
+module PreprocessMetadata
+
+open System
+open System.IO
+open System.Text
+open BuildTypes
+open Utilities
+
+let metaDataSyntax =
+    """Slide metadata syntax goes inside an HTML comment placed on a slide, for example:
+<!-- tree treeindex=3 treewidth=33 -->
+
+Supported metadata:
+- `tree` enables a left tree/image panel on the slide.
+- `treeindex=<n>` selects which source tree image index to use for that slide.
+- `treewidth=<n>` sets the tree panel width percentage.
+- `colwidth=<n>` adjusts the main two-column slide split so the left column gets `<n>` percent.
+- `startindex=<n>` resets the running tree image index from this slide onward.
+- `mermaidfontsize=<n>` sets the Mermaid font size.
+- `mermaidminfontsize=<n>` sets the Mermaid minimum font size.
+- `mermaidmaxfontsize=<n>` sets the Mermaid maximum font size.
+- `table<tableIndex>col<colIndex>=<n>` sets one table column width percentage, for example `table1col2=30`.
+- Before the first slide header, metadata is allowed only for the optional untitled first slide, and only `tree`, `treewidth=<n>`, and `startindex=<n>` are supported there.
+
+Examples:
+- `<!-- tree -->`
+- `<!-- tree treewidth=40 -->`
+- `<!-- tree treeindex=2 treewidth=35 startindex=2 -->`
+- `<!-- mermaidfontsize=20 mermaidminfontsize=14 mermaidmaxfontsize=24 -->`
+- `<!-- colwidth=45 -->`
+- `<!-- table1col1=20 table1col2=50 table1col3=30 -->`
+- `<!-- table2col1=25 table2col2=75 -->`"""
+
+let private failMetadata fmt =
+    Printf.ksprintf (fun msg -> failwithf "%s%s%s" msg Environment.NewLine metaDataSyntax) fmt
+
+let normaliseNewlines (s: string) =
+    s.Replace("\r\n", "\n").Replace("\r", "\n")
+
+let private tryParseTableColKey (word: string) =
+    let m = System.Text.RegularExpressions.Regex.Match(word, "^table(?<table>\d+)col(?<col>\d+)$")
+
+    if not m.Success then
+        None
+    else
+        let tableText = m.Groups["table"].Value
+        let colText = m.Groups["col"].Value
+
+        match Int32.TryParse tableText, Int32.TryParse colText with
+        | (true, tableIndex), (true, colIndex) when tableIndex > 0 && colIndex > 0 ->
+            Some(tableIndex, colIndex)
+        | _ ->
+            failMetadata "Invalid table/column selector '%s'. Table and column indexes must be positive integers." word
+
+let (|MatchTableCol|_|) (words: string list) : (TableCol * string list) option =
+    let pairs = List.pairwise words
+
+    pairs
+    |> List.tryFindIndex (fun (k, _) -> tryParseTableColKey k |> Option.isSome)
+    |> Option.map (fun idx ->
+        let key, valueText = pairs.[idx]
+        let tableIndex, colIndex =
+            tryParseTableColKey key
+            |> Option.defaultWith (fun () -> failMetadata "Invalid table column metadata key '%s'" key)
+
+        match Int32.TryParse valueText with
+        | true, colAdjust when colAdjust >= 0 && colAdjust <= 100 ->
+            { TableIndex = tableIndex
+              ColIndex = colIndex
+              ColAdjust = colAdjust }, words[0..idx - 1] @ words[idx + 2..]
+        | true, _ ->
+            failMetadata "Value for metadata key '%s' must be between 0 and 100 in: %A" key words
+        | _ ->
+            failMetadata "Invalid value for metadata key '%s': %s" key valueText)
+
+let (|ProcessKey|_|) (alwaysMatch: bool) (maxKeyValue: int) (key: string) (words : string list) : (int option * string list) option =
+    let pairs = List.pairwise words
+    let keyCount = List.sumBy (fun (k,_v) -> if k = key then 1 else 0) pairs
+    match keyCount, alwaysMatch with
+    | 0, false -> None
+    | 0, true -> Some (None, words)
+    | 1, _ ->
+        if List.tryLast words = Some key then
+            failMetadata "Metadata key '%s' found without value in: %A" key words
+        else
+            List.tryFindIndex (fun (k,_v) -> k = key) pairs
+            |> Option.map (fun idx ->
+                let k, v = pairs.[idx]
+                match Int32.TryParse v with
+                | true, n when n >= 0 && n <= maxKeyValue ->
+                    Some n, words[0..idx-1] @ words[idx+2..]
+                | true, _ -> failMetadata "Value for metadata key '%s' must be between 0 and %d in: %A" key maxKeyValue words
+                | _ -> failMetadata "Invalid value for metadata key '%s': %s" k v)
+    | _ -> failMetadata "Metadata key '%s' found multiple times in: %A" key words
+
+let (|MatchBoolKey|_|) (key: string) (words : string list) : string list option =
+    let found, rest = List.partition (fun k -> k = key) words
+    if found = [] then None else Some rest
+
+let parseMetaLine (line: string) : SlideMeta =
+    let failIfRepeated (key: string) (words: string list) =
+        if (List.filter (fun w -> w = key) words).Length > 1 then
+            failMetadata "Metadata key '%s' found multiple times in: %A" key words
+
+    let failIfAnyRepeats (keys: string list) (words: string list) =
+        keys |> List.iter (fun key -> failIfRepeated key words)
+        words
+
+    let words =
+        line.Replace(",", " ")
+            .Replace("=", " ")
+            .ToLower()
+            .Split([|' '; '\t'|], StringSplitOptions.RemoveEmptyEntries)
+            |> Array.toList
+            |> failIfAnyRepeats ["tree";"treeindex"; "treewidth"; "colwidth"; "startindex"; "mermaidfontsize"; "mermaidminfontsize"; "mermaidmaxfontsize"]
+
+    let rec parse (acc: SlideMeta) (words: string list) =
+        match words with
+        | [] -> acc
+        | MatchTableCol (tableCol, rest) ->
+            if acc.TableColAdjust |> List.exists (fun tc -> tc.TableIndex = tableCol.TableIndex && tc.ColIndex = tableCol.ColIndex) then
+                failMetadata "Metadata key 'table%dcol%d' found multiple times in: %A" tableCol.TableIndex tableCol.ColIndex words
+
+            parse { acc with TableColAdjust = acc.TableColAdjust @ [ tableCol ] } rest
+        | MatchBoolKey "tree" (
+            ProcessKey true Int32.MaxValue "treeindex" (index,
+                ProcessKey true 100 "treewidth" (width,rest))) ->
+            parse { acc with Tree = Some { Index = index; WidthPct = width } } rest
+        | ProcessKey false 100 "tablefontsize" (Some v, rest) ->
+            parse { acc with TableFontSize = Some v } rest
+        | ProcessKey false 100 "textfontsize" (Some v, rest) ->
+            parse { acc with TextFontSize = Some v } rest
+        | ProcessKey false 100 "mermaidfontsize" (Some v, rest) ->
+            parse { acc with MermaidFontSize = Some v } rest
+        | ProcessKey false 100 "mermaidminfontsize" (Some v, rest) ->
+            parse { acc with MermaidMinFontSize = Some v } rest
+        | ProcessKey false 100 "mermaidmaxfontsize" (Some v, rest) ->
+            parse { acc with MermaidMaxFontSize = Some v } rest
+        | ProcessKey false Int32.MaxValue "startindex" (Some v, rest) ->
+            parse { acc with StartIndex = Some v } rest
+        | ProcessKey false 100 "colwidth" (Some v, rest) ->
+            parse { acc with ColAdjustWidthPct = Some v } rest
+        | _ -> failMetadata "Unknown or malformed metadata `%A` in line: `%s`" words line
+
+    parse SlideMeta.empty words
+
+let private parseSimpleYamlLines (yamlBlock: string list) =
+    yamlBlock
+    |> List.map (fun s -> s.Split ":")
+    |> List.collect (function | [| key; value |] -> [ key.Trim().ToLower(), value.Trim() ] | _ -> [])
+    |> Map.ofList
+
+let getYamlFrontMatterMap (src: string) : Map<string,string> =
+    let isYamlDelimiter (line: string) = line = "---"
+
+    src
+    |> normaliseNewlines
+    |> fun s -> s.Split('\n')
+    |> Array.map (fun l -> l.Trim())
+    |> Array.filter (fun line -> line.StartsWith "<!-" |> not)
+    |> Array.toList
+    |> List.takeWhile (fun line -> not <| line.StartsWith "#")
+    |> List.skipWhile (isYamlDelimiter >> not)
+    |> splitBeforeBy (fun line -> line = "---")
+    |> function
+        | [ (_hdr :: yamlBlock); _rest ] -> parseSimpleYamlLines yamlBlock
+        | _ -> Map.empty
+
+let private tryFindYamlString (yaml: Map<string, string>) (key: string) : string option =
+    Map.tryFind key yaml
+
+let private tryFindYamlInt (yaml: Map<string, string>) (key: string) : int option =
+    match Map.tryFind key yaml with
+    | Some v ->
+        match Int32.TryParse v with
+        | true, n -> Some n
+        | _ -> failwithf "Invalid integer value for YAML key '%s': %s" key v
+    | None ->
+        None
+
+let private tryFindYamlBoolOpt (yaml: Map<string, string>) (key: string) : bool option =
+    match Map.tryFind key yaml with
+    | Some v ->
+        match v.Trim().ToLowerInvariant() with
+        | "true"
+        | "yes"
+        | "on"
+        | "1" -> Some true
+        | "false"
+        | "no"
+        | "off"
+        | "0" -> Some false
+        | _ -> failwithf "Invalid boolean value for YAML key '%s': %s" key v
+    | None ->
+        None
+
+let private tryFindYamlBool (yaml: Map<string, string>) (key: string) : bool =
+    tryFindYamlBoolOpt yaml key |> Option.defaultValue false
+
+let deckMetaOverridesFromYaml (yaml: Map<string, string>) : DeckMetaOverrides =
+    { DeckMetaOverrides.empty with
+        AuthorOverride = tryFindYamlString yaml "author"
+        TitleOverride = tryFindYamlString yaml "title"
+        SubtitleOverride = tryFindYamlString yaml "subtitle"
+        FooterTextOverride = tryFindYamlString yaml "footer"
+        GlobalTextFontSizeOverride = tryFindYamlInt yaml "textfontsize"
+        GlobalTextSubListFontSizeOverride = tryFindYamlInt yaml "textsublistfontsize"
+        GlobalTableFontSizeOverride = tryFindYamlInt yaml "tablefontsize"
+        GlobalMermaidFontSizeOverride = tryFindYamlInt yaml "mermaidfontsize"
+        GlobalMermaidMinScaledFontSizeOverride = tryFindYamlInt yaml "mermaidminfontsize"
+        GlobalMermaidMaxInputFontSizeOverride = tryFindYamlInt yaml "mermaidmaxfontsize"
+        AutoCorrectWarningsOverride = tryFindYamlBoolOpt yaml "autocorrectwarnings" }
+
+let getYamlTreeDir inputMdPath =
+    File.ReadAllText(inputMdPath, Encoding.UTF8)
+    |> getYamlFrontMatterMap
+    |> Map.tryFind "treedir"
+    |> Option.filter (fun treeDir -> not (String.IsNullOrWhiteSpace treeDir))
+
+let private validateLeadingSlideMetadata (md: SlideMeta) =
+   if { md with Tree = None; StartIndex = None } <> SlideMeta.empty then
+        failwith "Metadata before the first slide header only supports 'tree', 'treewidth', and 'startindex'."
+
+let slideCommentMetadataFromParsed (parsed: ParseOutput list) : (int * SlideMeta) list =
+    let folder (currentSlide, beforeFirstHeader, acc) item =
+        match item with
+        | MDHeader _ | MDSection _ ->
+            let nextSlide = currentSlide + 1
+            nextSlide, false, acc
+        | MetaData md when beforeFirstHeader ->
+            validateLeadingSlideMetadata md
+            currentSlide, true, (0, item) :: acc
+        | MetaData _ ->
+            currentSlide, false, (currentSlide, item) :: acc
+        | _ ->
+            currentSlide, beforeFirstHeader, acc
+
+    let slideLines =
+        ((0, true, []), parsed)
+        ||> List.fold folder
+        |> fun (_, _, items) -> items
+        |> List.rev
+
+    let duplicatedMetadataSlides =
+        slideLines
+        |> List.countBy fst
+        |> List.filter (fun (_, count) -> count > 1)
+
+    match duplicatedMetadataSlides with
+    | [] ->
+        slideLines |> List.map (function | (n, MetaData md) -> n, md | _ -> failwith "What? Expected MetaData")
+    | (n, _) :: _ ->
+        failwithf $"Multiple metadata comments found for slide {n}"

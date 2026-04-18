@@ -58,7 +58,6 @@ let emptyPreprocessResult : SourceData =
       Markdown = ""
       ParsedMarkdown = []
       ResolvedSlideData = []
-      MermaidBlockInfo = []
       }
 
 let postProcessState (unzipDir: string) (parseOutput: SourceData) : PresentationPostProcessState =

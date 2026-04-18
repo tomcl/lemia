@@ -302,7 +302,7 @@ The next instruction will see the updated R3.
 
 
 
-<!-- table1col1=25 colwidth=40 -->
+<!-- table1col1=27 colwidth=35 -->
 
 ---
 
@@ -322,7 +322,7 @@ Notice: R3 was written last cycle. This cycle, we read the new value.
 
 The output of each instruction is available as input to the next.
 
-<!-- table1col1=25 colwidth=40 -->
+<!-- colwidth = 35 table1col1=25 -->
 
 
 
@@ -340,7 +340,7 @@ The output of each instruction is available as input to the next.
 
 ## Cycle 3: ADD R2, R1, R0
 
-<!-- table1col1=25 colwidth=40 -->
+<!-- table1col1=25 colwidth=35 -->
 
 Finally...
 
@@ -362,7 +362,7 @@ Each instruction changed only one register. Everything else carried forward — 
 
 This is the locality property from L1, and it is what makes sequential reasoning tractable.
 
-<!-- table1col1=20 colwidth=60 -->
+<!-- table1col1=25 colwidth=60 -->
 
 ---
 

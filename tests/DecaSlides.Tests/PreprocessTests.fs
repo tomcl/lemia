@@ -3,6 +3,7 @@ module PreprocessTests
 open System.IO
 open BuildTypes
 open Expecto
+open MarkdownCreation
 open Preprocess
 open TestHelpers
 
@@ -134,7 +135,7 @@ Second paragraph.
 
 [<Tests>]
 let pandocMarkdownTests =
-    testList "BuildTypes.ToPandocMarkdown" [
+    testList "MarkdownCreation.parseOutputToPandocMarkdown" [
         testCase "vspace blank lines use the effective slide text size" <| fun _ ->
             let slide =
                 { SlideNumber = 1
@@ -148,7 +149,7 @@ let pandocMarkdownTests =
                     DeckMeta = { emptyPreprocessResult.Deck.DeckMeta with GlobalTextFontSize = 18 }
                     Slides = [ slide ] }
 
-            let rendered = VSpace(1m, false).ToPandocMarkdown 1 deck
+            let rendered = parseOutputToPandocMarkdown None deck 1 (VSpace(1m, false))
 
             Expect.equal rendered [ ""; "" ] "slide-level text size should control blank-line expansion for vspace"
     ]
