@@ -28,6 +28,9 @@
 - In Preprocess, top-level get functions after `getDeck` should not exist; the processing pipeline should call `getDeck` and extract other data from the Deck, so such helpers should be deleted or refactored to take a Deck argument.
 - For future DeckCorrect work in this repo, per-slide/deck correction metadata should have authored metadata overriding automatically derived metadata; automatically derived metadata is deterministic from source but expensive to compute, so it should be cached on disk and loaded alongside the source markdown.
 
+## Solution Explorer Organization
+- For Solution Explorer organization in this repo, the markdown-related source folder should be named 'Preprocess', the build/orchestration folder should be named 'Transform', and build.fs should remain at the top level rather than under a subfolder.
+
 ## PPTX Quality Handling
 - For PPTX quality handling in this repo, prefer two modules `checkPptx` and `autoCorrectPptx`; reuse the existing pre/post slide mapping work to detect extra slide generation when helpful.
 - Use a 3-level outcome model of warning, warning with successful correction, warning with attempted but unsuccessful/incomplete correction, and error.

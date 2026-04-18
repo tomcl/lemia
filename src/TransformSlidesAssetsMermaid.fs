@@ -5,6 +5,7 @@ open System.IO
 open BuildTypes
 open TransformAssetShared
 open Utilities
+open DefaultParameters
 
 //------------------------------------------------------------------------------
 // ------------------------ Mermaid asset pipeline -----------------------------
@@ -43,8 +44,8 @@ let generateMermaidSVGs (toolPaths: ToolPaths) (paths: MermaidPaths) (logEnabled
         if needsRebuild outPng inputs then
             ensureDir (Path.GetDirectoryName outPng)
             ensureDir (Path.GetDirectoryName tempPng)
-            let args = sprintf "-i \"%s\" -o \"%s\" -e png -s 3" mmd tempPng
+            let args = sprintf "-i \"%s\" -o \"%s\" -e png -s 2" mmd tempPng
             run toolPaths.MmdcCmd args
-            PptFigureRendering.cropWhiteMarginsToPng PptFigureRendering.defaultRenderOptions tempPng outPng
+            PptFigureRendering.cropWhiteMarginsToPng defaultRenderOptions tempPng outPng
         else
             print $"Mermaid up-to-date: {relToLectures paths.MermaidLecturesDir mmd}"

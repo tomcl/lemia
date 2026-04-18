@@ -62,6 +62,35 @@ let outDir_ = mkLens (fun x -> x.OutDir) (fun outDir x -> { x with OutDir = outD
 let referenceTemplate_ = mkLens (fun x -> x.ReferenceTemplate) (fun referenceTemplate x -> { x with ReferenceTemplate = referenceTemplate })
 
 
+type XYSize = { X: float; Y: float }
+    with static member toXYSize (x: float, y: float) = { X = x; Y = y }
+
+let x_ = mkLens (fun x -> x.X) (fun xValue x -> { x with X = xValue })
+let y_ = mkLens (fun x -> x.Y) (fun yValue x -> { x with Y = yValue })
+
+
+type FigureRenderPaths =
+    { PptxPath: string
+      WorkDir: string
+      OutDir: string }
+
+type RenderOptions =
+    { RenderSize: XYSize
+      WhiteThreshold: byte  
+      TrimPaddingPixels: int }
+
+
+type ScreenSizes = {
+    /// The width of the screen in pixels.
+    ScreenSize: XYSize
+    OneColHolderSize: XYSize
+    TwoColHolderSize: XYSize
+    ScreenPixelWidth: int
+    }
+
+
+
+
 type TreeSpec =
     { Index: int option
       WidthPct: int option }
@@ -190,11 +219,6 @@ module SlideMeta =
 
         String.concat Environment.NewLine lines
 
-type XYSize = { X: float; Y: float }
-    with static member toXYSize (x: float, y: float) = { X = x; Y = y }
-
-let x_ = mkLens (fun x -> x.X) (fun xValue x -> { x with X = xValue })
-let y_ = mkLens (fun x -> x.Y) (fun yValue x -> { x with Y = yValue })
 
 type MermaidBlockData =
     { MermaidText: string
@@ -530,6 +554,23 @@ let deck_ = mkLens (fun x -> x.Deck) (fun deck x -> { x with Deck = deck })
 let markdown_ = mkLens (fun x -> x.Markdown) (fun markdown x -> { x with Markdown = markdown })
 let parsedMarkdown_ = mkLens (fun x -> x.ParsedMarkdown) (fun parsedMarkdown x -> { x with ParsedMarkdown = parsedMarkdown })
 let resolvedSlideData_ = mkLens (fun x -> x.ResolvedSlideData) (fun resolvedSlideData x -> { x with ResolvedSlideData = resolvedSlideData })
+
+type MarkdownPassComparison =
+    { Pass1Markdown: string
+      Pass2Markdown: string
+      OutputDir: string
+      Pass1Path: string
+      Pass2Path: string
+      SummaryPath: string
+      Summary: string }
+
+let pass1Markdown_ = mkLens (fun x -> x.Pass1Markdown) (fun pass1Markdown x -> { x with Pass1Markdown = pass1Markdown })
+let pass2Markdown_ = mkLens (fun x -> x.Pass2Markdown) (fun pass2Markdown x -> { x with Pass2Markdown = pass2Markdown })
+let markdownComparisonOutputDir_ = mkLens (fun x -> x.OutputDir) (fun outputDir x -> { x with OutputDir = outputDir })
+let pass1Path_ = mkLens (fun x -> x.Pass1Path) (fun pass1Path x -> { x with Pass1Path = pass1Path })
+let pass2Path_ = mkLens (fun x -> x.Pass2Path) (fun pass2Path x -> { x with Pass2Path = pass2Path })
+let summaryPath_ = mkLens (fun x -> x.SummaryPath) (fun summaryPath x -> { x with SummaryPath = summaryPath })
+let summary_ = mkLens (fun x -> x.Summary) (fun summary x -> { x with Summary = summary })
 
 type SlideImageState =
     { TreeIndex: int }

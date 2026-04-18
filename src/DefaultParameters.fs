@@ -26,3 +26,17 @@ let deckDefaults : DeckMetaData =
       AutoCorrectWarnings = false }
 
 let defaultMermaidFontSizePx = 16.0
+
+
+
+let defaultRenderOptions: RenderOptions =
+    { RenderSize = XYSize.toXYSize(3840.0, 216)
+      WhiteThreshold = 250uy
+      TrimPaddingPixels = 8 }
+
+let defaultScreenSizes : ScreenSizes = {
+    ScreenSize = XYSize.toXYSize (25.4, 14.288)
+    OneColHolderSize = XYSize.toXYSize (23.84, 9.43)
+    TwoColHolderSize = XYSize.toXYSize (11.69, 9.43)
+    ScreenPixelWidth = 2048
+    }

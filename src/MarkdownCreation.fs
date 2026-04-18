@@ -104,9 +104,12 @@ let private twoColumnMarkdown (col1: string list) (col2: string list) : string l
     @ column col2
     @ [ colMark "" ]
 
-let rec parseOutputToPandocMarkdown (mermaidInfo: MermaidMarkdownInfo option) (deck: Deck) (slideNumber: int) (item: ParseOutput) : string list =
+let rec parseOutputToPandocMarkdown (paths: PreprocessParsing.MermaidAssetPaths option) (mermaidInfo: MermaidMarkdownInfo option) (deck: Deck) (slideNumber: int) (item: ParseOutput) : string list =
     match item with
-    | MDLine text -> [ text ]
+    | MDLine text ->
+        match paths with
+        | Some assetPaths -> [ PreprocessParsing.rewriteMarkdownImageReferences assetPaths text ]
+        | None -> [ text ]
     | MDHeader _ -> []
     | MDSection _ -> []
     | MDRule -> [ "---" ]
@@ -122,43 +125,43 @@ let rec parseOutputToPandocMarkdown (mermaidInfo: MermaidMarkdownInfo option) (d
             failwithf "Mermaid block on slide %d requires Mermaid markdown creation info." slideNumber
     | MetaData _ -> []
 
-let mainPlaceHolderContentToPandocMarkdown (mermaidInfo: MermaidMarkdownInfo option) (deck: Deck) (slideNumber: int) (content: MainPlaceHolderContent) : string list =
+let mainPlaceHolderContentToPandocMarkdown (paths: PreprocessParsing.MermaidAssetPaths option) (mermaidInfo: MermaidMarkdownInfo option) (deck: Deck) (slideNumber: int) (content: MainPlaceHolderContent) : string list =
     match content with
     | TextHolder po
     | MermaidHolder po
     | OtherContent po ->
-        po |> List.collect (parseOutputToPandocMarkdown mermaidInfo deck slideNumber)
+        po |> List.collect (parseOutputToPandocMarkdown paths mermaidInfo deck slideNumber)
 
-let placeHolderLayoutToPandocMarkdown (mermaidInfo: MermaidMarkdownInfo option) (deck: Deck) (slideNumber: int) (layout: PlaceHolderLayout) : string list =
+let placeHolderLayoutToPandocMarkdown (paths: PreprocessParsing.MermaidAssetPaths option) (mermaidInfo: MermaidMarkdownInfo option) (deck: Deck) (slideNumber: int) (layout: PlaceHolderLayout) : string list =
     match layout with
     | TwoColumn (lhs, rhs) ->
-        let lhsMD = mainPlaceHolderContentToPandocMarkdown mermaidInfo deck slideNumber lhs
-        let rhsMD = mainPlaceHolderContentToPandocMarkdown mermaidInfo deck slideNumber rhs
+        let lhsMD = mainPlaceHolderContentToPandocMarkdown paths mermaidInfo deck slideNumber lhs
+        let rhsMD = mainPlaceHolderContentToPandocMarkdown paths mermaidInfo deck slideNumber rhs
         twoColumnMarkdown lhsMD rhsMD
     | OneColumn content ->
-        mainPlaceHolderContentToPandocMarkdown mermaidInfo deck slideNumber content
+        mainPlaceHolderContentToPandocMarkdown paths mermaidInfo deck slideNumber content
     | Section title ->
         [ $"# {title}" ]
 
-let parsedSlideToPandocMarkdown (mermaidInfo: MermaidMarkdownInfo option) (deck: Deck) (slide: ParsedSlide) : string list =
+let parsedSlideToPandocMarkdown (paths: PreprocessParsing.MermaidAssetPaths option) (mermaidInfo: MermaidMarkdownInfo option) (deck: Deck) (slide: ParsedSlide) : string list =
     match slide.Layout with
     | Section s ->
-        [ ""; $"# {s}" ]
+        [ ""; $"{s}" ]
     | _ ->
         let titleText =
             slide.SlideTitle
             |> Option.defaultWith (fun () -> failwithf "Logical slide %d is missing a slide title." slide.SlideNumber)
 
-        "" :: $"## {titleText}" :: placeHolderLayoutToPandocMarkdown mermaidInfo deck slide.SlideNumber slide.Layout
+        "" :: $"## {titleText}" :: placeHolderLayoutToPandocMarkdown paths mermaidInfo deck slide.SlideNumber slide.Layout
 
-let deckToPandocMarkdown (mermaidInfo: MermaidMarkdownInfo option) (deck: Deck) : string =
+let deckToPandocMarkdown (paths: PreprocessParsing.MermaidAssetPaths option) (mermaidInfo: MermaidMarkdownInfo option) (deck: Deck) : string =
     let firstSlide =
         deck.FirstSlide
-        |> List.collect (parseOutputToPandocMarkdown mermaidInfo deck 0)
+        |> List.collect (parseOutputToPandocMarkdown paths mermaidInfo deck 0)
 
     let slides =
         deck.Slides
-        |> List.collect (parsedSlideToPandocMarkdown mermaidInfo deck)
+        |> List.collect (parsedSlideToPandocMarkdown paths mermaidInfo deck)
 
     firstSlide @ slides
     |> String.concat "\n"

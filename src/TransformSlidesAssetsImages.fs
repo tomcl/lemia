@@ -5,6 +5,7 @@ open System.IO
 open BuildTypes
 open TransformAssetShared
 open Utilities
+open DefaultParameters
 
 //------------------------------------------------------------------------------
 // -------------------------- Named image assets -------------------------------
@@ -26,6 +27,6 @@ let generateImageAssets (paths: NamedImagePaths) (logEnabled: bool) (sharedDepen
 
         if needsRebuild outPng inputs then
             ensureDir (Path.GetDirectoryName outPng)
-            PptFigureRendering.cropWhiteMarginsToPng PptFigureRendering.defaultRenderOptions inputPng outPng
+            PptFigureRendering.cropWhiteMarginsToPng defaultRenderOptions inputPng outPng
         else
             print $"Image asset up-to-date: {rel}"

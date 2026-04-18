@@ -5,6 +5,8 @@ open System.IO
 open BuildTypes
 open TransformAssetShared
 open Utilities
+open DefaultParameters
+
 
 //------------------------------------------------------------------------------
 // ---------------------- PowerPoint figure asset pipeline ---------------------
@@ -31,13 +33,13 @@ let buildPptFigures (paths: PptFigurePaths) (logEnabled: bool) (sharedDependenci
 
         cleanDir workDir
 
-        let renderPaths: PptFigureRendering.FigureRenderPaths =
+        let renderPaths: FigureRenderPaths =
             { PptxPath = pptxPath
               WorkDir = workDir
               OutDir = outDir }
 
         print $"Exporting PowerPoint to PNG: {relPptx}"
-        PptFigureRendering.exportTrimmedSlides PptFigureRendering.defaultRenderOptions renderPaths
+        PptFigureRendering.exportTrimmedSlides defaultRenderOptions renderPaths
 
         writeStampFile stampPath
 

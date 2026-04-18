@@ -57,6 +57,7 @@ let private classifySlideBlock (items: SlideBlockItem list) =
         elif isTableBlock lines then Table
         else Eligible
 
+/// Groups parsed markdown items by logical slide number, excluding pre-header content.
 let slideItemsByNumber (parsed: ParseOutput list) =
     let folder (currentSlide, acc) item =
         match item with
@@ -267,6 +268,7 @@ let private buildSlide
           SlidePosition = slidePositionMap |> Map.tryFind slideNumber |> Option.defaultValue ResolvedOutputSlideData.emptyPosition }
       Layout = slideLayoutFromItems slideNumber items }
 
+/// Builds the semantic `Deck` model from parsed markdown, YAML metadata, and derived preprocessing summaries.
 let buildDeck (yaml: Map<string, string>) (parsed: ParseOutput list) (assetSummaries: (string * int) list) : Deck =
     let slideMetaMap =
         parsed
@@ -292,10 +294,11 @@ let buildDeck (yaml: Map<string, string>) (parsed: ParseOutput list) (assetSumma
       DeckInfo = DeckInfo.empty
       AssetSummaries = assetSummaries }
 
+/// Collects all markdown image targets preserved in parsed markdown content.
 let getMarkdownImageReferences (parsed: ParseOutput list) =
     parsed
     |> List.collect (fun item ->
         item
-        |> PreprocessMarkdownParsing.tryGetMarkdownText
-        |> Option.map PreprocessMarkdownParsing.getImageReferenceTargets
+        |> PreprocessParsing.tryGetMarkdownText
+        |> Option.map PreprocessParsing.getImageReferenceTargets
         |> Option.defaultValue [])

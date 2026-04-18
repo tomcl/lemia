@@ -131,6 +131,66 @@ Second paragraph.
                     { BoundaryIndex = 1; Region = Sole; LineUnits = 0.5m }
                 ] "paragraph spacing markers should become slide metadata"
                 Expect.equal (getYamlTreeDir mdPath) (Some "customTreeDir") "treeDir should be available from YAML")
+
+        testCase "exposes pass1 and pass2 markdown for comparison" <| fun _ ->
+            withTempDir "preprocess-passes" (fun root ->
+                let paths = presentationPaths root
+                let mdPath = Path.Combine(paths.LecturesDir, "topic", "lecture.md")
+                let assetDir = Path.Combine(paths.AssetsDir, "topic", "lecture_")
+                let sharedAssetDir = Path.Combine(paths.AssetsDir, "topic")
+
+                Directory.CreateDirectory assetDir |> ignore
+                Directory.CreateDirectory sharedAssetDir |> ignore
+
+                writeAllText mdPath "---
+title: Week 1 lecture
+footer: Week 1
+autocorrectwarnings: yes
+---
+# Section
+## Intro
+First paragraph."
+
+                let mermaidPaths: MermaidAssetPaths =
+                    { AssetDir = assetDir
+                      SharedAssetDir = Some sharedAssetDir
+                      AssetCacheDir = paths.AssetCacheDir }
+
+                let result = preprocessMarkdown (fun _ _ -> ()) "mmdc" mermaidPaths mdPath
+                let outputDir = Path.Combine(root, "compare")
+                let comparison = compareMarkdownPasses (fun _ _ -> ()) "mmdc" mermaidPaths mdPath outputDir
+
+                Expect.equal comparison.Pass2Markdown result.Markdown "comparison helper should expose the active pass2 markdown"
+                Expect.stringContains comparison.Pass2Markdown "## Intro" "pass2 should render slide headings from the Deck"
+                Expect.isGreaterThan comparison.Pass2Markdown.Length 0 "pass2 markdown should not be empty"
+                Expect.isTrue (File.Exists comparison.Pass1Path) "pass1 markdown should be saved for inspection"
+                Expect.isTrue (File.Exists comparison.Pass2Path) "pass2 markdown should be saved for inspection"
+                Expect.isTrue (File.Exists comparison.SummaryPath) "comparison summary should be saved for inspection")
+
+        testCase "pass2 rewrites markdown image references to absolute asset paths" <| fun _ ->
+            withTempDir "preprocess-images" (fun root ->
+                let paths = presentationPaths root
+                let mdPath = Path.Combine(paths.LecturesDir, "topic", "lecture.md")
+                let assetDir = Path.Combine(paths.AssetsDir, "topic", "lecture_")
+                let sharedAssetDir = Path.Combine(paths.AssetsDir, "topic")
+                let imagePath = Path.Combine(assetDir, "figure.png")
+
+                Directory.CreateDirectory assetDir |> ignore
+                Directory.CreateDirectory sharedAssetDir |> ignore
+                File.WriteAllBytes(imagePath, [||])
+
+                writeAllText mdPath "## Intro
+![](figure.png)"
+
+                let mermaidPaths: MermaidAssetPaths =
+                    { AssetDir = assetDir
+                      SharedAssetDir = Some sharedAssetDir
+                      AssetCacheDir = paths.AssetCacheDir }
+
+                let result = preprocessMarkdown (fun _ _ -> ()) "mmdc" mermaidPaths mdPath
+                let expectedPath = Path.GetFullPath(imagePath).Replace('\\', '/')
+
+                Expect.stringContains result.Markdown expectedPath "pass2 should rewrite markdown image references to absolute asset paths")
     ]
 
 [<Tests>]
@@ -149,7 +209,7 @@ let pandocMarkdownTests =
                     DeckMeta = { emptyPreprocessResult.Deck.DeckMeta with GlobalTextFontSize = 18 }
                     Slides = [ slide ] }
 
-            let rendered = parseOutputToPandocMarkdown None deck 1 (VSpace(1m, false))
+            let rendered = parseOutputToPandocMarkdown None None deck 1 (VSpace(1m, false))
 
             Expect.equal rendered [ ""; "" ] "slide-level text size should control blank-line expansion for vspace"
     ]

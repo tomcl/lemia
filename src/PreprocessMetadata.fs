@@ -6,6 +6,7 @@ open System.Text
 open BuildTypes
 open Utilities
 
+/// Human-readable syntax help for supported slide metadata comments.
 let metaDataSyntax =
     """Slide metadata syntax goes inside an HTML comment placed on a slide, for example:
 <!-- tree treeindex=3 treewidth=33 -->
@@ -34,6 +35,7 @@ Examples:
 let private failMetadata fmt =
     Printf.ksprintf (fun msg -> failwithf "%s%s%s" msg Environment.NewLine metaDataSyntax) fmt
 
+/// Normalizes all newline variants to `\n` before metadata processing.
 let normaliseNewlines (s: string) =
     s.Replace("\r\n", "\n").Replace("\r", "\n")
 
@@ -97,6 +99,7 @@ let (|MatchBoolKey|_|) (key: string) (words : string list) : string list option 
     let found, rest = List.partition (fun k -> k = key) words
     if found = [] then None else Some rest
 
+/// Parses one HTML-comment metadata payload into structured slide metadata.
 let parseMetaLine (line: string) : SlideMeta =
     let failIfRepeated (key: string) (words: string list) =
         if (List.filter (fun w -> w = key) words).Length > 1 then
@@ -150,6 +153,7 @@ let private parseSimpleYamlLines (yamlBlock: string list) =
     |> List.collect (function | [| key; value |] -> [ key.Trim().ToLower(), value.Trim() ] | _ -> [])
     |> Map.ofList
 
+/// Reads the leading simple YAML front matter block into a lowercase key/value map.
 let getYamlFrontMatterMap (src: string) : Map<string,string> =
     let isYamlDelimiter (line: string) = line = "---"
 
@@ -197,6 +201,7 @@ let private tryFindYamlBoolOpt (yaml: Map<string, string>) (key: string) : bool 
 let private tryFindYamlBool (yaml: Map<string, string>) (key: string) : bool =
     tryFindYamlBoolOpt yaml key |> Option.defaultValue false
 
+/// Converts supported YAML front matter keys into deck metadata overrides.
 let deckMetaOverridesFromYaml (yaml: Map<string, string>) : DeckMetaOverrides =
     { DeckMetaOverrides.empty with
         AuthorOverride = tryFindYamlString yaml "author"
@@ -211,6 +216,7 @@ let deckMetaOverridesFromYaml (yaml: Map<string, string>) : DeckMetaOverrides =
         GlobalMermaidMaxInputFontSizeOverride = tryFindYamlInt yaml "mermaidmaxfontsize"
         AutoCorrectWarningsOverride = tryFindYamlBoolOpt yaml "autocorrectwarnings" }
 
+/// Reads the optional `treedir` YAML value from a markdown source file.
 let getYamlTreeDir inputMdPath =
     File.ReadAllText(inputMdPath, Encoding.UTF8)
     |> getYamlFrontMatterMap
@@ -221,6 +227,7 @@ let private validateLeadingSlideMetadata (md: SlideMeta) =
    if { md with Tree = None; StartIndex = None } <> SlideMeta.empty then
         failwith "Metadata before the first slide header only supports 'tree', 'treewidth', and 'startindex'."
 
+/// Extracts at most one slide metadata comment per slide from parsed markdown, validating the special pre-header case.
 let slideCommentMetadataFromParsed (parsed: ParseOutput list) : (int * SlideMeta) list =
     let folder (currentSlide, beforeFirstHeader, acc) item =
         match item with

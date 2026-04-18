@@ -7,23 +7,10 @@ open SixLabors.ImageSharp
 open SixLabors.ImageSharp.PixelFormats
 open SixLabors.ImageSharp.Processing
 open Utilities
+open BuildTypes
+open DefaultParameters
 
-type FigureRenderPaths =
-    { PptxPath: string
-      WorkDir: string
-      OutDir: string }
 
-type RenderOptions =
-    { Width: int
-      Height: int
-      WhiteThreshold: byte
-      TrimPaddingPixels: int }
-
-let defaultRenderOptions =
-    { Width = 3840
-      Height = 2160
-      WhiteThreshold = 250uy
-      TrimPaddingPixels = 8 }
 
 let isPowerPointAvailable () =
     not (isNull (Type.GetTypeFromProgID("PowerPoint.Application")))
@@ -89,7 +76,7 @@ let private exportSlidesToPng (options: RenderOptions) (paths: FigureRenderPaths
             invokeMethod presentations "Open" [| box paths.PptxPath; box true; box false; box false |]
 
         try
-            invokeMethod presentation "Export" [| box paths.WorkDir; box "PNG"; box options.Width; box options.Height |]
+            invokeMethod presentation "Export" [| box paths.WorkDir; box "PNG"; box options.RenderSize.X; box options.RenderSize.Y |]
             |> ignore
         finally
             invokeMethod presentation "Close" [||] |> ignore

@@ -1,4 +1,4 @@
-module PreprocessMarkdownParsing
+module PreprocessParsing
 
 open System
 open System.Globalization
@@ -15,6 +15,7 @@ type MermaidAssetPaths =
 let private imageReferencePattern = Regex("!\[(?<alt>[^\]]*)\]\((?<target>[^)]+)\)", RegexOptions.Compiled)
 let private vSpacePattern = Regex("^@@(?<amount>\d+(?:\.\d+)?)(?<isDefault>\*)?$", RegexOptions.Compiled)
 
+/// Normalizes all newline variants to `\n`.
 let normaliseNewlines (s: string) =
     s.Replace("\r\n", "\n").Replace("\r", "\n")
 
@@ -111,12 +112,18 @@ let private rewriteImageReferences (paths: MermaidAssetPaths) (line: string) =
             let rewrittenTarget = rewriteImageTarget paths target
             $"![{altText}]({rewrittenTarget})"))
 
+/// Rewrites markdown image targets on one line to the absolute asset paths expected by Pandoc.
+let rewriteMarkdownImageReferences (paths: MermaidAssetPaths) (line: string) =
+    rewriteImageReferences paths line
+
+/// Returns the raw markdown image targets referenced on one line.
 let getImageReferenceTargets (line: string) =
     imageReferencePattern.Matches line
     |> Seq.cast<Match>
     |> Seq.map (fun m -> m.Groups["target"].Value)
     |> Seq.toList
 
+/// Returns a local file path for a markdown image target when the target refers to a file rather than a URL or anchor.
 let tryGetLocalImageReferencePath (target: string) =
     let path, _, _ = splitMarkdownTarget target
 
@@ -128,6 +135,7 @@ let tryGetLocalImageReferencePath (target: string) =
         | true, _ -> None
         | false, _ -> Some path
 
+/// Parses supported Mermaid fence attributes and folds them into the Mermaid text passed to rendering.
 let addAttributes (openingLine: string) (mermaidText: string) : {| Pad: int option; Font: int option; Text:string |} =
     let trimmed = openingLine.Trim()
 
@@ -201,6 +209,7 @@ config:
     applyMermaidFontHeader fontSize
     |> fun mmText -> {| Pad = paddingOpt; Font = fontSize; Text = mmText |}
 
+/// Converts two parsed content columns into explicit Pandoc column markers.
 let twoColumnMD (col1: ParseOutput list) (col2: ParseOutput list) : ParseOutput list =
     let colMark (s: string) =
         ":::" + if s = "" then "" else " " + s
@@ -217,6 +226,7 @@ let twoColumnMD (col1: ParseOutput list) (col2: ParseOutput list) : ParseOutput 
     ]
     |> List.concat
 
+/// Rewrites parsed slide bodies into the restricted form expected by later deck construction and Pandoc generation.
 let processSlideContent (content: ParseOutput list) : ParseOutput list =
     content
     |> splitBeforeBy _.IsHeader
@@ -235,6 +245,7 @@ let processSlideContent (content: ParseOutput list) : ParseOutput list =
         | chunk -> chunk)
     |> List.concat
 
+/// Collapses Mermaid fence lines and their body lines into single `MermaidBlock` entries.
 let collectMermaidBlocks (metaL: ParseOutput list) : ParseOutput list =
     let rec loop acc remaining =
         match remaining with
@@ -265,6 +276,7 @@ let collectMermaidBlocks (metaL: ParseOutput list) : ParseOutput list =
 
     loop [] metaL
 
+/// Parses markdown source into `ParseOutput`, recognizing headers, metadata comments, spacing markers, and Mermaid blocks.
 let parseMarkdown (src: string) : ParseOutput list =
     let lines =
         src
@@ -316,22 +328,25 @@ let parseMarkdown (src: string) : ParseOutput list =
     |> List.rev
     |> collectMermaidBlocks
 
+/// Returns the original markdown text for parse items that preserve a direct markdown line.
 let tryGetMarkdownText = function
     | MDLine line
     | MDHeader line
     | MDSection line -> Some line
     | _ -> None
 
-let renderProcessedMarkdown (paths: MermaidAssetPaths) (processed: ParseOutput list) =
+/// Serializes the pass-1 parsed markdown stream back into markdown text after Mermaid blocks have been replaced by links.
+let parseOutputToMarkdownPass1 (paths: MermaidAssetPaths) (processed: ParseOutput list) =
     processed
     |> List.choose (fun item ->
         item
         |> tryGetMarkdownText
-        |> Option.map (rewriteImageReferences paths)
+        |> Option.map (rewriteMarkdownImageReferences paths)
         |> Option.orElseWith (fun () ->
             match item with
             | MDRule -> Some "---"
             | VSpace _ -> Some ""
             | MetaData _ -> None
-            | MermaidBlock _ -> failwith "Mermaid blocks should have been replaced by markdown image links before rendering."))
+            | MermaidBlock _ -> failwith "Mermaid blocks should have been replaced by markdown image links before rendering."
+            | _ -> failwithf "What?? Can't happen"))
     |> String.concat "\n"
