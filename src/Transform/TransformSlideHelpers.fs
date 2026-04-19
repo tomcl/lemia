@@ -276,6 +276,7 @@ let validateMarkdownAssets (paths: PresentationPaths) (mdPath: string) =
         |> Preprocess.parseMarkdown
 
     parsed
+    |> fun parsedMarkdown -> parsedMarkdown.ParseOutput
     |> Preprocess.getMarkdownImageReferences
     |> List.iter (fun refText ->
         match tryResolveRef paths refText mdPath with

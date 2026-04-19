@@ -230,7 +230,7 @@ let private slideLayoutFromItems (slideNumber: int) (items: ParseOutput list) : 
         | [ lhsItems; (_rule :: rhsItems) ] ->
             TwoColumn(classifyPlaceHolderContent lhsItems, classifyPlaceHolderContent rhsItems)
         | [ _bodyItems ] ->
-            OneColumn(classifyPlaceHolderContent items)
+            OneColumn(classifyPlaceHolderContent rest)
         | [] ->
             OneColumn(OtherContent [])
         | _chunks ->

@@ -5,6 +5,8 @@ open BuildTypes
 open Expecto
 open MarkdownCreation
 open Preprocess
+open SixLabors.ImageSharp
+open SixLabors.ImageSharp.PixelFormats
 open TestHelpers
 
 [<Tests>]
@@ -72,6 +74,43 @@ let deckMetadataTests =
 [<Tests>]
 let preprocessMarkdownTests =
     testList "Preprocess.preprocessMarkdownWithMermaid" [
+        testCase "collectMermaidBlocks is a separate explicit preprocessing stage" <| fun _ ->
+            let src = "## Intro
+```mermaid
+graph TD
+    A --> B
+```"
+
+            let parsed = parseMarkdown src
+            let collected = collectMermaidBlocks parsed
+
+            Expect.equal parsed.ParseOutput [
+                MDHeader "## Intro"
+                MermaidBlock { MermaidText = "```mermaid"; PaddingPxOpt = None; FontSizePxOpt = None }
+                MDLine "graph TD"
+                MDLine "    A --> B"
+                MDLine "```"
+            ] "raw parse should leave Mermaid fences expanded until the explicit collection stage"
+
+            Expect.equal collected.ParseOutput [
+                MDHeader "## Intro"
+                MermaidBlock { MermaidText = "graph TD\n    A --> B"; PaddingPxOpt = None; FontSizePxOpt = None }
+            ] "collectMermaidBlocks should collapse Mermaid fences into a single MermaidBlock"
+
+        testCase "collectMermaidBlocks keeps explicit Mermaid font and padding attributes separate from the body" <| fun _ ->
+            let src = "## Intro
+```mermaid{fontSize=24 padding=10}
+graph TD
+    A --> B
+```"
+
+            let collected = parseMarkdown src |> collectMermaidBlocks
+
+            Expect.equal collected.ParseOutput [
+                MDHeader "## Intro"
+                MermaidBlock { MermaidText = "graph TD\n    A --> B"; PaddingPxOpt = Some 10; FontSizePxOpt = Some 24 }
+            ] "Mermaid fence attributes should be preserved for later path-2 rendering rather than being injected into the parsed body"
+
         testCase "reads YAML settings and slide metadata without external tools" <| fun _ ->
             withTempDir "preprocess" (fun root ->
                 let paths = presentationPaths root
@@ -191,6 +230,75 @@ First paragraph."
                 let expectedPath = Path.GetFullPath(imagePath).Replace('\\', '/')
 
                 Expect.stringContains result.Markdown expectedPath "pass2 should rewrite markdown image references to absolute asset paths")
+
+        testCase "addPNGToCacheIfNeeded includes render parameters in the cache filename and CLI geometry" <| fun _ ->
+            withTempDir "mermaid-cache-key" (fun root ->
+                let cacheDir = Path.Combine(root, "assetCache")
+                let mutable seenArgs = ""
+                let mutable seenMmd = ""
+
+                let info : MermaidMarkdownInfo =
+                    { RunMermaid = fun (_: string) (args: string) ->
+                        seenArgs <- args
+
+                        let parts = args.Split('"')
+                        let mmdPath = parts.[1]
+                        let pngPath = parts.[3]
+                        seenMmd <- File.ReadAllText mmdPath
+                        Directory.CreateDirectory(Path.GetDirectoryName pngPath) |> ignore
+                        use image = new Image<Rgba32>(4, 3)
+                        image.SaveAsPng pngPath
+                      MermaidCmd = "mmdc"
+                      MermaidCacheDir = cacheDir }
+
+                let pngPath = addPNGToCacheIfNeeded info "graph TD\nA --> B" 0 40 (Some(2048, 1024))
+
+                Expect.stringContains (Path.GetFileName pngPath) "_pad=0_font=40_size=2048x1024.png" "cache filename should expose the render parameters"
+                Expect.stringContains seenArgs "-s 2" "Mermaid renders should use the path-2 base scale"
+                Expect.stringContains seenArgs "-w 2048" "geometry width should be passed to Mermaid CLI"
+                Expect.stringContains seenArgs "-H 1024" "geometry height should be passed to Mermaid CLI"
+                Expect.stringContains seenMmd "layout: elk" "Mermaid front matter should request ELK layout"
+                Expect.stringContains seenMmd "fontSize: 40px" "Mermaid front matter should carry the chosen font size"
+                Expect.stringContains seenMmd "padding: 0" "Mermaid front matter should carry the chosen padding")
+
+        testCase "preprocessMarkdown uses one-column Mermaid geometry from the deck layout" <| fun _ ->
+            withTempDir "mermaid-layout" (fun root ->
+                let paths = presentationPaths root
+                let mdPath = Path.Combine(paths.LecturesDir, "topic", "lecture.md")
+                let assetDir = Path.Combine(paths.AssetsDir, "topic", "lecture_")
+                let sharedAssetDir = Path.Combine(paths.AssetsDir, "topic")
+                let mutable runCount = 0
+                let mutable seenArgs = []
+
+                Directory.CreateDirectory assetDir |> ignore
+                Directory.CreateDirectory sharedAssetDir |> ignore
+
+                writeAllText mdPath "## Intro
+```mermaid
+graph TD
+    A --> B
+```"
+
+                let mermaidPaths: MermaidAssetPaths =
+                    { AssetDir = assetDir
+                      SharedAssetDir = Some sharedAssetDir
+                      AssetCacheDir = paths.AssetCacheDir }
+
+                let run (_: string) (args: string) =
+                    runCount <- runCount + 1
+                    seenArgs <- args :: seenArgs
+
+                    let parts = args.Split('"')
+                    let pngPath = parts.[3]
+                    Directory.CreateDirectory(Path.GetDirectoryName pngPath) |> ignore
+                    use image = new Image<Rgba32>(1922, 760)
+                    image.SaveAsPng pngPath
+
+                let result = preprocessMarkdown run "mmdc" mermaidPaths mdPath
+
+                Expect.equal runCount 1 "pre-caching plus markdown generation should reuse the same cached Mermaid PNG"
+                Expect.isTrue (seenArgs |> List.exists (fun args -> args.Contains "-w 1922" && args.Contains "-H 760")) "one-column Mermaid slides should render against the one-column holder geometry"
+                Expect.stringContains result.Markdown "_size=1922x760.png" "the final markdown should link to the geometry-specific cached PNG")
     ]
 
 [<Tests>]
@@ -209,7 +317,7 @@ let pandocMarkdownTests =
                     DeckMeta = { emptyPreprocessResult.Deck.DeckMeta with GlobalTextFontSize = 18 }
                     Slides = [ slide ] }
 
-            let rendered = parseOutputToPandocMarkdown None None deck 1 (VSpace(1m, false))
+            let rendered = parseOutputToPandocMarkdown None None deck None NoMermaidGeometry 1 (VSpace(1m, false))
 
             Expect.equal rendered [ ""; "" ] "slide-level text size should control blank-line expansion for vspace"
     ]

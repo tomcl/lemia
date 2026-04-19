@@ -45,7 +45,7 @@ let generateMermaidSVGs (toolPaths: ToolPaths) (paths: MermaidPaths) (logEnabled
             ensureDir (Path.GetDirectoryName outPng)
             ensureDir (Path.GetDirectoryName tempPng)
             let args = sprintf "-i \"%s\" -o \"%s\" -e png -s 2" mmd tempPng
-            run toolPaths.MmdcCmd args
+            runQuiet toolPaths.MmdcCmd args
             PptFigureRendering.cropWhiteMarginsToPng defaultRenderOptions tempPng outPng
         else
             print $"Mermaid up-to-date: {relToLectures paths.MermaidLecturesDir mmd}"

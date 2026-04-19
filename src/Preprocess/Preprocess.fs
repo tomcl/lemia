@@ -11,6 +11,10 @@ open PreprocessDeck
 
 type MermaidAssetPaths = PreprocessParsing.MermaidAssetPaths
 
+/// Transitional parsed markdown state carried between raw parsing and deck construction.
+type ParsedMarkdown =
+    { ParseOutput: ParseOutput list }
+
 /// Syntax help text for supported slide metadata comments.
 let metaDataSyntax = PreprocessMetadata.metaDataSyntax
 
@@ -20,10 +24,22 @@ let parseMetaLine = PreprocessMetadata.parseMetaLine
 /// Reads the optional `treedir` YAML setting from a markdown source file.
 let getYamlTreeDir = PreprocessMetadata.getYamlTreeDir
 
-/// Parses markdown source into the temporary `ParseOutput` representation.
-let parseMarkdown = PreprocessParsing.parseMarkdown
+/// Reads UTF-8 markdown source text from a file path.
+let readMarkdown (inputMdPath: string) =
+    File.ReadAllText(inputMdPath, Encoding.UTF8)
 
-/// Rewrites parsed slide content into the restricted Pandoc-compatible form used by preprocessing.
+/// Extracts YAML front matter metadata from the source markdown text.
+let extractYaml = PreprocessMetadata.getYamlFrontMatterMap
+
+/// Parses markdown source into the temporary `ParseOutput` representation used by preprocessing.
+let parseMarkdown (src: string) : ParsedMarkdown =
+    { ParseOutput = PreprocessParsing.parseMarkdown src }
+
+/// Collapses embedded Mermaid fences into `MermaidBlock` values after raw markdown parsing.
+let collectMermaidBlocks (parsed: ParsedMarkdown) : ParsedMarkdown =
+    { parsed with ParseOutput = PreprocessParsing.collectMermaidBlocks parsed.ParseOutput }
+
+/// Rewrites parsed slide content into the restricted Pandoc-compatible form used by deprecated path 1.
 let processSlideContent = PreprocessParsing.processSlideContent
 
 /// Resolves a markdown image target to a local file path when the target is file-based.
@@ -32,33 +48,56 @@ let tryGetLocalImageReferencePath = PreprocessParsing.tryGetLocalImageReferenceP
 /// Collects markdown image targets from parsed markdown content.
 let getMarkdownImageReferences = PreprocessDeck.getMarkdownImageReferences
 
-let private readMarkdownSource
+let private getMermaidInfo
         (run: string -> string -> unit)
         (mmdcCmd: string)
-        (paths: MermaidAssetPaths)
-        (inputMdPath: string) =
-    let src = File.ReadAllText(inputMdPath, Encoding.UTF8)
-    let yaml = PreprocessMetadata.getYamlFrontMatterMap src
-    let parsed = src |> PreprocessParsing.parseMarkdown
+        (paths: MermaidAssetPaths) =
     let mermaidInfo : MermaidMarkdownInfo =
         { RunMermaid = run
           MermaidCmd = mmdcCmd
           MermaidCacheDir = paths.AssetCacheDir }
 
-    let processed = parsed |> PreprocessParsing.processSlideContent
+    mermaidInfo
 
-    let mermaidCount =
-        processed
-        |> List.sumBy (function | MermaidBlock _ -> 1 | _ -> 0)
+let private countEmbeddedMermaidBlocks (parsed: ParseOutput list) =
+    parsed
+    |> List.sumBy (function | MermaidBlock _ -> 1 | _ -> 0)
 
+/// Builds transitional `SourceData` from deck-ready parsed markdown, keeping `Markdown` empty until the final render step.
+let buildDeck (yaml: Map<string, string>) (parsed: ParsedMarkdown) : SourceData =
     let assetSummaries =
         [
-            if mermaidCount > 0 then
-                "embedded Mermaid", mermaidCount
+            match countEmbeddedMermaidBlocks parsed.ParseOutput with
+            | 0 -> ()
+            | mermaidCount -> yield "embedded Mermaid", mermaidCount
         ]
 
-    let deck = PreprocessDeck.buildDeck yaml parsed assetSummaries
-    parsed, processed, mermaidInfo, deck, assetSummaries
+    let deck = PreprocessDeck.buildDeck yaml parsed.ParseOutput assetSummaries
+
+    { Deck = deck
+      Markdown = ""
+      ParsedMarkdown = parsed.ParseOutput
+      ResolvedSlideData = [] }
+
+/// Creates cached PNGs for embedded Mermaid blocks already discovered in `SourceData.ParsedMarkdown`.
+let createMermaidPngs (mermaidInfo: MermaidMarkdownInfo) (sourceData: SourceData) : SourceData =
+    MarkdownCreation.cacheDeckMermaidPngs mermaidInfo sourceData.Deck
+
+    sourceData
+
+/// Renders deprecated path-1 markdown from `SourceData.ParsedMarkdown` for comparison purposes.
+let renderMarkdownPath1 (paths: MermaidAssetPaths) (mermaidInfo: MermaidMarkdownInfo) (sourceData: SourceData) : string =
+    sourceData.ParsedMarkdown
+    |> processSlideContent
+    |> MarkdownCreation.replaceMermaidBlocksWithLinks mermaidInfo
+    |> parseOutputToMarkdownPath1 paths
+
+/// Renders the active path-2 Pandoc markdown into `SourceData.Markdown`.
+let renderMarkdown (paths: MermaidAssetPaths) (mermaidInfo: MermaidMarkdownInfo) (sourceData: SourceData) : SourceData =
+    { sourceData with
+        Markdown =
+            sourceData.Deck
+            |> MarkdownCreation.deckToPandocMarkdown (Some paths) (Some mermaidInfo) }
 
 let private splitLines (text: string) =
     text.Replace("\r\n", "\n").Split('\n') |> Array.toList
@@ -99,16 +138,25 @@ let compareMarkdownPaths
         (inputMdPath: string)
         (outputDir: string)
     : MarkdownPassComparison =
-    let _, processed, mermaidInfo, deck, _ = readMarkdownSource run mmdcCmd paths inputMdPath
+    let mermaidInfo = getMermaidInfo run mmdcCmd paths
+    let src = readMarkdown inputMdPath
+    let yaml = extractYaml src
+
+    let sourceData =
+        src
+        |> parseMarkdown
+        |> collectMermaidBlocks
+        |> buildDeck yaml
+        |> createMermaidPngs mermaidInfo
 
     let path1 =
-        processed
-        |> MarkdownCreation.replaceMermaidBlocksWithLinks mermaidInfo
-        |> PreprocessParsing.parseOutputToMarkdownPath1 paths
+        sourceData
+        |> renderMarkdownPath1 paths mermaidInfo
 
     let path2 =
-        deck
-        |> MarkdownCreation.deckToPandocMarkdown (Some paths) (Some mermaidInfo)
+        sourceData
+        |> renderMarkdown paths mermaidInfo
+        |> _.Markdown
 
     let pass1LineCount, pass2LineCount, mismatchCount, firstDiffLine, firstDiffPass1, firstDiffPass2 =
         compareLines path1 path2
@@ -154,16 +202,16 @@ let preprocessMarkdown
         (paths: MermaidAssetPaths)
         (inputMdPath: string)
     : SourceData =
-    let parsed, processed, mermaidInfo, deck, _ = readMarkdownSource run mmdcCmd paths inputMdPath
+    let mermaidInfo = getMermaidInfo run mmdcCmd paths
+    let src = readMarkdown inputMdPath
+    let yaml = extractYaml src
 
-    let markdown =
-        deck
-        |> MarkdownCreation.deckToPandocMarkdown (Some paths) (Some mermaidInfo)
-
-    { Deck = deck
-      Markdown = markdown
-      ParsedMarkdown = parsed
-      ResolvedSlideData = [] }
+    src
+    |> parseMarkdown
+    |> collectMermaidBlocks
+    |> buildDeck yaml
+    |> createMermaidPngs mermaidInfo
+    |> renderMarkdown paths mermaidInfo
 
 
 

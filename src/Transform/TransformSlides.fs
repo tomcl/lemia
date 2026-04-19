@@ -95,7 +95,7 @@ let rebuildOnePresentation
             mdPath
 
         let preprocessMd mdPath =
-            Preprocess.preprocessMarkdown run toolPaths.MmdcCmd mermaidAssetPaths mdPath
+            Preprocess.preprocessMarkdown runQuiet toolPaths.MmdcCmd mermaidAssetPaths mdPath
 
         let logPreprocess parseOutput =
             parseOutput.Deck.AssetSummaries

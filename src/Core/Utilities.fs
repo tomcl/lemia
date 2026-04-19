@@ -194,3 +194,33 @@ let run cmd args =
     if p.ExitCode <> 0 then
         failwithf "Command failed with exit code %d: %s %s" p.ExitCode cmd args
 
+/// Runs a command quietly and fails if the command exits with a non-zero code.
+let runQuiet cmd args =
+    let psi = ProcessStartInfo()
+    psi.FileName <- cmd
+    psi.Arguments <- args
+    psi.UseShellExecute <- false
+    psi.RedirectStandardOutput <- true
+    psi.RedirectStandardError <- true
+    psi.CreateNoWindow <- true
+
+    use p = new Process()
+    p.StartInfo <- psi
+
+    p.Start() |> ignore
+
+    let stdout = p.StandardOutput.ReadToEnd()
+    let stderr = p.StandardError.ReadToEnd()
+
+    p.WaitForExit()
+
+    if p.ExitCode <> 0 then
+        let output =
+            [ stdout; stderr ]
+            |> List.filter (String.IsNullOrWhiteSpace >> not)
+            |> String.concat Environment.NewLine
+
+        match output with
+        | "" -> failwithf "Command failed with exit code %d: %s %s" p.ExitCode cmd args
+        | text -> failwithf "Command failed with exit code %d: %s %s%s%s" p.ExitCode cmd args Environment.NewLine text
+

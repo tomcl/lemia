@@ -222,12 +222,14 @@ module SlideMeta =
 
 type MermaidBlockData =
     { MermaidText: string
-      /// padding requested from mermaid block attributes and applied after rendering.
+      /// padding requested from mermaid block attributes and applied during rendering.
       PaddingPxOpt: int option
+      FontSizePxOpt: int option
     }
 
 let mermaidText_ = mkLens (fun x -> x.MermaidText) (fun mermaidText x -> { x with MermaidText = mermaidText })
 let paddingPxOpt_ = mkLens (fun x -> x.PaddingPxOpt) (fun paddingPxOpt x -> { x with PaddingPxOpt = paddingPxOpt })
+let fontSizePxOpt_ = mkLens (fun x -> x.FontSizePxOpt) (fun fontSizePxOpt x -> { x with FontSizePxOpt = fontSizePxOpt })
 
 type ParseOutput =
     | MDLine of string

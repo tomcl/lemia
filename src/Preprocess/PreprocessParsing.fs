@@ -143,8 +143,8 @@ let tryGetLocalImageReferencePath (target: string) =
         | true, _ -> None
         | false, _ -> Some path
 
-/// Parses supported Mermaid fence attributes and folds them into the Mermaid text passed to rendering.
-/// Mermaid front matter is also added here, since it needs to be included in the hash of the Mermaid text used for caching.
+/// Parses supported Mermaid fence attributes and returns them alongside the raw Mermaid body.
+/// Rendering-specific front matter is added later so path-2 autosizing can choose the final variant.
 let addMermaidAttributes (openingLine: string) (mermaidText: string) : {| Pad: int option; Font: int option; Text:string |} =
     let trimmed = openingLine.Trim()
 
@@ -196,27 +196,13 @@ let addMermaidAttributes (openingLine: string) (mermaidText: string) : {| Pad: i
         | x :: _ -> failwithf "Unknown mermaid attribute '%s' in: %s" x openingLine
         | [] -> ()
 
-    let applyMermaidFontHeader fontSize =
-        match fontSize with
-        | None -> mermaidText
-        | Some n ->
-            let header = $"""---
-config:
-  theme: base
-  themeVariables:
-    fontSize: {n}px
----
-"""
-            header + "\n" + mermaidText
-
     let attrs = parseMermaidAttrs rest
     let fontSize = tryGetPositiveIntAttr "fontSize" attrs
     let paddingOpt = tryGetPositiveIntAttr "padding" attrs
 
     validateAllowedMermaidAttrs attrs
 
-    applyMermaidFontHeader fontSize
-    |> fun mmText -> {| Pad = paddingOpt; Font = fontSize; Text = mmText |}
+    {| Pad = paddingOpt; Font = fontSize; Text = mermaidText |}
 
 /// Converts two parsed content columns into explicit Pandoc column markers.
 /// Only ued by legacy Path-1.
@@ -258,7 +244,6 @@ let processSlideContent (content: ParseOutput list) : ParseOutput list =
     |> List.concat
 
 /// Collapses Mermaid fence lines and their body lines into single `MermaidBlock` entries.
-/// used as part of the initial markdown parsing.
 let collectMermaidBlocks (metaL: ParseOutput list) : ParseOutput list =
     let rec loop acc remaining =
         match remaining with
@@ -282,14 +267,16 @@ let collectMermaidBlocks (metaL: ParseOutput list) : ParseOutput list =
                 let mm = addMermaidAttributes openingLine mmdBlockText
                 let mmDetails =
                     { MermaidText = mm.Text
-                      PaddingPxOpt = mm.Pad }
+                      PaddingPxOpt = mm.Pad
+                      FontSizePxOpt = mm.Font }
                 loop (MermaidBlock mmDetails :: acc) rs
         | line :: rest ->
             loop (line :: acc) rest
 
     loop [] metaL
 
-/// Parses markdown source into `ParseOutput`, recognizing headers, metadata comments, spacing markers, and Mermaid blocks.
+/// Parses markdown source into raw `ParseOutput`, recognizing headers, metadata comments, spacing markers, and Mermaid fences.
+/// Mermaid fences are left expanded in the returned line-oriented output and can be collapsed later via `collectMermaidBlocks`.
 let parseMarkdown (src: string) : ParseOutput list =
     let lines =
         src
@@ -315,7 +302,8 @@ let parseMarkdown (src: string) : ParseOutput list =
                     | StartsWith "```mermaid" _ as mermaidFence ->
                         let mmBlock =
                             { MermaidText = mermaidFence
-                              PaddingPxOpt = None }
+                              PaddingPxOpt = None
+                              FontSizePxOpt = None }
                         {| Fence = Some "mermaid"
                            Lines = MermaidBlock mmBlock :: state.Lines |}
                     | StartsWith "```" _ ->
@@ -339,7 +327,6 @@ let parseMarkdown (src: string) : ParseOutput list =
 
     parsed.Lines
     |> List.rev
-    |> collectMermaidBlocks
 
 /// Returns the original markdown text for parse items that preserve a direct markdown line.
 let tryGetMarkdownText = function
