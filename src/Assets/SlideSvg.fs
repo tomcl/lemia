@@ -1,0 +1,240 @@
+module SlideSvg
+
+open System
+open System.Globalization
+open System.Text.RegularExpressions
+open System.Xml.Linq
+open BuildTypes
+open DefaultParameters
+
+let private svgNs = XNamespace.Get "http://www.w3.org/2000/svg"
+
+let private tryParseFloatInvariant (text: string) =
+    match Double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture) with
+    | true, value -> Some value
+    | _ -> None
+
+let private tryParseSvgLength (text: string) =
+    if String.IsNullOrWhiteSpace text then
+        None
+    else
+        let trimmed = text.Trim()
+        let numericText =
+            trimmed
+                .TrimEnd([| 'p'; 'x'; '%' |])
+                .TrimEnd([| 'p'; 't' |])
+                .TrimEnd([| 'c'; 'm' |])
+                .TrimEnd([| 'm'; 'm' |])
+                .TrimEnd([| 'i'; 'n' |])
+                .TrimEnd([| 'p'; 'c' |])
+                .TrimEnd([| 'e'; 'm' |])
+                .TrimEnd([| 'e'; 'x' |])
+        tryParseFloatInvariant numericText
+
+let private getRoot (svgText: string) =
+    let doc = XDocument.Parse svgText
+    let root = doc.Root
+
+    if isNull root || root.Name <> svgNs + "svg" then
+        failwith "Expected SVG root element."
+
+    doc, root
+
+let private tryGetViewBoxSize (root: XElement) =
+    match root.Attribute(XName.Get "viewBox") with
+    | null -> None
+    | attr ->
+        let parts =
+            attr.Value.Split([| ' '; '\t'; '\r'; '\n'; ',' |], StringSplitOptions.RemoveEmptyEntries)
+            |> Array.toList
+
+        match parts with
+        | [ _minX; _minY; widthText; heightText ] ->
+            match tryParseFloatInvariant widthText, tryParseFloatInvariant heightText with
+            | Some width, Some height when width > 0.0 && height > 0.0 -> Some(XYSize.toXYSize(width, height))
+            | _ -> failwithf "Invalid SVG viewBox: %s" attr.Value
+        | _ ->
+            failwithf "Invalid SVG viewBox: %s" attr.Value
+
+let private getWidthHeightSize (root: XElement) =
+    let widthAttr = root.Attribute(XName.Get "width")
+    let heightAttr = root.Attribute(XName.Get "height")
+
+    match widthAttr, heightAttr with
+    | null, _
+    | _, null ->
+        None
+    | widthAttr, heightAttr ->
+        match tryParseSvgLength widthAttr.Value, tryParseSvgLength heightAttr.Value with
+        | Some width, Some height when width > 0.0 && height > 0.0 -> Some(XYSize.toXYSize(width, height))
+        | _ -> failwithf "Invalid SVG width/height: width=%s height=%s" widthAttr.Value heightAttr.Value
+
+let svgViewportSize (svgText: string) : XYSize =
+    let _, root = getRoot svgText
+
+    match tryGetViewBoxSize root with
+    | Some size -> size
+    | None ->
+        match getWidthHeightSize root with
+        | Some size -> size
+        | None -> failwith "SVG is missing both a usable viewBox and width/height."
+
+let private formatFloat (value: float) =
+    value.ToString("0.###", CultureInfo.InvariantCulture)
+
+let private hasClass (className: string) (el: XElement) =
+    match el.Attribute(XName.Get "class") with
+    | null -> false
+    | attr ->
+        attr.Value.Split([| ' '; '\t'; '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries)
+        |> Array.exists ((=) className)
+
+let private tryGetSvgFontSizePx (doc: XDocument) =
+    doc.Descendants(svgNs + "style")
+    |> Seq.tryPick (fun styleEl ->
+        let m = Regex.Match(styleEl.Value, @"font-size\s*:\s*(?<size>[0-9.]+)px", RegexOptions.IgnoreCase)
+
+        if m.Success then
+            tryParseFloatInvariant m.Groups["size"].Value
+        else
+            None)
+
+let private normalizeWhitespace (text: string) =
+    Regex.Replace(text, "\s+", " ").Trim()
+
+let private wrapText (maxChars: int) (text: string) =
+    if maxChars <= 0 then
+        [ text ]
+    else
+        let words = text.Split([| ' ' |], StringSplitOptions.RemoveEmptyEntries) |> Array.toList
+
+        let rec loop (currentLine: string list) (currentLen: int) (remaining: string list) (acc: string list) =
+            match remaining with
+            | [] ->
+                match currentLine with
+                | [] -> List.rev acc
+                | _ -> currentLine |> List.rev |> String.concat " " |> fun line -> List.rev (line :: acc)
+            | word :: rest ->
+                let nextLen = if currentLen = 0 then word.Length else currentLen + 1 + word.Length
+
+                if currentLen > 0 && nextLen > maxChars then
+                    let line = currentLine |> List.rev |> String.concat " "
+                    loop [ word ] word.Length rest (line :: acc)
+                else
+                    loop (word :: currentLine) nextLen rest acc
+
+        loop [] 0 words []
+
+let private foreignObjectTextLines (fontSizePx: float) (fo: XElement) =
+    let paragraphs =
+        fo.Descendants()
+        |> Seq.filter (fun el -> el.Name.LocalName = "p")
+        |> Seq.map (fun p -> p.Value |> normalizeWhitespace)
+        |> Seq.filter (String.IsNullOrWhiteSpace >> not)
+        |> Seq.toList
+
+    let textBlocks =
+        match paragraphs with
+        | [] ->
+            let text = fo.Value |> normalizeWhitespace
+            if String.IsNullOrWhiteSpace text then [] else [ text ]
+        | xs -> xs
+
+    let width =
+        match fo.Attribute(XName.Get "width") with
+        | null -> 0.0
+        | attr -> tryParseSvgLength attr.Value |> Option.defaultValue 0.0
+
+    let maxChars =
+        if width <= 0.0 then Int32.MaxValue
+        else width / (fontSizePx * 0.6) |> Math.Floor |> int
+
+    textBlocks
+    |> List.collect (wrapText maxChars)
+
+let private nodeLabelTextElement (fontSizePx: float) (fo: XElement) =
+    let width =
+        match fo.Attribute(XName.Get "width") with
+        | null -> 0.0
+        | attr -> tryParseSvgLength attr.Value |> Option.defaultValue 0.0
+
+    let height =
+        match fo.Attribute(XName.Get "height") with
+        | null -> 0.0
+        | attr -> tryParseSvgLength attr.Value |> Option.defaultValue fontSizePx
+
+    let lines = foreignObjectTextLines fontSizePx fo
+
+    if List.isEmpty lines then
+        None
+    else
+        let lineHeight = fontSizePx * 1.5
+        let textHeight = lineHeight * float lines.Length
+        let startY = ((height - textHeight) / 2.0) + (fontSizePx * 0.95)
+        let centerX = width / 2.0
+        let textEl = XElement(svgNs + "text")
+
+        textEl.SetAttributeValue(XName.Get "class", "nodeLabel")
+        textEl.SetAttributeValue(XName.Get "x", formatFloat centerX)
+        textEl.SetAttributeValue(XName.Get "y", formatFloat startY)
+        textEl.SetAttributeValue(XName.Get "text-anchor", "middle")
+        textEl.SetAttributeValue(XName.Get "dominant-baseline", "alphabetic")
+
+        lines
+        |> List.iteri (fun i line ->
+            let tspan = XElement(svgNs + "tspan")
+            tspan.SetAttributeValue(XName.Get "x", formatFloat centerX)
+
+            if i > 0 then
+                tspan.SetAttributeValue(XName.Get "dy", formatFloat lineHeight)
+
+            tspan.Value <- line
+            textEl.Add tspan)
+
+        Some textEl
+
+let private isNodeLabelForeignObject (fo: XElement) =
+    fo.Name = svgNs + "foreignObject"
+    && (fo.Ancestors(svgNs + "g") |> Seq.exists (hasClass "node"))
+
+let svgPowerPointText (svgText: string) : string =
+    let doc, _ = getRoot svgText
+    let fontSizePx = tryGetSvgFontSizePx doc |> Option.defaultValue defaultMermaidFontSizePx
+
+    doc.Descendants(svgNs + "foreignObject")
+    |> Seq.filter isNodeLabelForeignObject
+    |> Seq.toList
+    |> List.iter (fun fo ->
+        match nodeLabelTextElement fontSizePx fo with
+        | Some textEl -> fo.ReplaceWith textEl
+        | None -> ())
+
+    doc.ToString(SaveOptions.DisableFormatting)
+
+let svgScaleXY (svgText: string) (xScale: float) (yScale: float) : string =
+    if xScale < 1.0 || yScale < 1.0 then
+        failwithf "SVG scales must be >= 1.0, got %.2fx%.2f" xScale yScale
+
+    if xScale = 1.0 && yScale = 1.0 then
+        svgText
+    else
+        let doc, root = getRoot svgText
+        let viewport: XYSize = svgViewportSize svgText
+        let scaledWidth = viewport.X * xScale
+        let scaledHeight = viewport.Y * yScale
+        let offsetX = (scaledWidth - viewport.X) / 2.0
+        let offsetY = (scaledHeight - viewport.Y) / 2.0
+        let viewBoxText =
+            String.concat " "
+                [ formatFloat -offsetX
+                  formatFloat -offsetY
+                  formatFloat scaledWidth
+                  formatFloat scaledHeight ]
+
+        root.SetAttributeValue(XName.Get "viewBox", viewBoxText)
+        root.SetAttributeValue(XName.Get "width", formatFloat scaledWidth)
+        root.SetAttributeValue(XName.Get "height", formatFloat scaledHeight)
+        doc.ToString(SaveOptions.DisableFormatting)
+
+let svgScale (svgText: string) (scale: float) : string =
+    svgScaleXY svgText scale scale

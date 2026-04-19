@@ -5,8 +5,7 @@ open BuildTypes
 open Expecto
 open MarkdownCreation
 open Preprocess
-open SixLabors.ImageSharp
-open SixLabors.ImageSharp.PixelFormats
+open SlideSvg
 open TestHelpers
 
 [<Tests>]
@@ -86,7 +85,7 @@ graph TD
 
             Expect.equal parsed.ParseOutput [
                 MDHeader "## Intro"
-                MermaidBlock { MermaidText = "```mermaid"; PaddingPxOpt = None; FontSizePxOpt = None }
+                MermaidBlock { MermaidText = "```mermaid"; ScaleOpt = None; FontSizePxOpt = None }
                 MDLine "graph TD"
                 MDLine "    A --> B"
                 MDLine "```"
@@ -94,12 +93,12 @@ graph TD
 
             Expect.equal collected.ParseOutput [
                 MDHeader "## Intro"
-                MermaidBlock { MermaidText = "graph TD\n    A --> B"; PaddingPxOpt = None; FontSizePxOpt = None }
+                MermaidBlock { MermaidText = "graph TD\n    A --> B"; ScaleOpt = None; FontSizePxOpt = None }
             ] "collectMermaidBlocks should collapse Mermaid fences into a single MermaidBlock"
 
-        testCase "collectMermaidBlocks keeps explicit Mermaid font and padding attributes separate from the body" <| fun _ ->
+        testCase "collectMermaidBlocks keeps explicit Mermaid font and scale attributes separate from the body" <| fun _ ->
             let src = "## Intro
-```mermaid{fontSize=24 padding=10}
+```mermaid{fontSize=24 scale=1.25}
 graph TD
     A --> B
 ```"
@@ -108,7 +107,7 @@ graph TD
 
             Expect.equal collected.ParseOutput [
                 MDHeader "## Intro"
-                MermaidBlock { MermaidText = "graph TD\n    A --> B"; PaddingPxOpt = Some 10; FontSizePxOpt = Some 24 }
+                MermaidBlock { MermaidText = "graph TD\n    A --> B"; ScaleOpt = Some 1.25; FontSizePxOpt = Some 24 }
             ] "Mermaid fence attributes should be preserved for later path-2 rendering rather than being injected into the parsed body"
 
         testCase "reads YAML settings and slide metadata without external tools" <| fun _ ->
@@ -231,7 +230,7 @@ First paragraph."
 
                 Expect.stringContains result.Markdown expectedPath "pass2 should rewrite markdown image references to absolute asset paths")
 
-        testCase "addPNGToCacheIfNeeded includes render parameters in the cache filename and CLI geometry" <| fun _ ->
+        testCase "addSVGToCacheIfNeeded includes font and scale in the cache filename and requests svg output" <| fun _ ->
             withTempDir "mermaid-cache-key" (fun root ->
                 let cacheDir = Path.Combine(root, "assetCache")
                 let mutable seenArgs = ""
@@ -243,25 +242,35 @@ First paragraph."
 
                         let parts = args.Split('"')
                         let mmdPath = parts.[1]
-                        let pngPath = parts.[3]
+                        let svgPath = parts.[3]
                         seenMmd <- File.ReadAllText mmdPath
-                        Directory.CreateDirectory(Path.GetDirectoryName pngPath) |> ignore
-                        use image = new Image<Rgba32>(4, 3)
-                        image.SaveAsPng pngPath
+                        Directory.CreateDirectory(Path.GetDirectoryName svgPath) |> ignore
+                        writeAllText svgPath "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"2048\" height=\"1024\" viewBox=\"0 0 2048 1024\"></svg>"
                       MermaidCmd = "mmdc"
-                      MermaidCacheDir = cacheDir }
+                      MermaidCacheDir = cacheDir
+                      LectureName = Some "lecture1"
+                      DeckMeta = None }
 
-                let pngPath = addPNGToCacheIfNeeded info "graph TD\nA --> B" 0 40 (Some(2048, 1024))
+                let svgPath = addSVGToCacheIfNeeded info "graph TD\nA --> B" 40 1.00 1.00
 
-                Expect.stringContains (Path.GetFileName pngPath) "_pad=0_font=40_size=2048x1024.png" "cache filename should expose the render parameters"
-                Expect.stringContains seenArgs "-s 2" "Mermaid renders should use the path-2 base scale"
-                Expect.stringContains seenArgs "-w 2048" "geometry width should be passed to Mermaid CLI"
-                Expect.stringContains seenArgs "-H 1024" "geometry height should be passed to Mermaid CLI"
+                Expect.stringContains (Path.GetFileName svgPath) "_font=40_scale=1.00x1.00.svg" "cache filename should expose the render parameters"
+                Expect.stringContains seenArgs "-e svg" "Mermaid renders should use svg output"
+                Expect.isFalse (seenArgs.Contains "-s ") "Mermaid renders should not use the old PNG scale flag"
+                Expect.isFalse (seenArgs.Contains "-w ") "geometry width should not be passed to Mermaid CLI"
+                Expect.isFalse (seenArgs.Contains "-H ") "geometry height should not be passed to Mermaid CLI"
                 Expect.stringContains seenMmd "layout: elk" "Mermaid front matter should request ELK layout"
                 Expect.stringContains seenMmd "fontSize: 40px" "Mermaid front matter should carry the chosen font size"
-                Expect.stringContains seenMmd "padding: 0" "Mermaid front matter should carry the chosen padding")
+                Expect.stringContains seenMmd "useMaxWidth: false" "Mermaid front matter should disable useMaxWidth"
+                Expect.isFalse (seenMmd.Contains "padding:") "Mermaid front matter should not carry padding anymore")
 
-        testCase "preprocessMarkdown uses one-column Mermaid geometry from the deck layout" <| fun _ ->
+        testCase "svgScale pads the svg viewport without scaling inner content" <| fun _ ->
+            let scaled = svgScale "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"200\" height=\"100\" viewBox=\"0 0 200 100\"><rect x=\"0\" y=\"0\" width=\"200\" height=\"100\"/></svg>" 1.50
+            let size = svgViewportSize scaled
+
+            Expect.equal size (XYSize.toXYSize(300.0, 150.0)) "scaling should enlarge the outer svg viewport"
+            Expect.stringContains scaled "viewBox=\"-50 -25 300 150\"" "scaled SVG should pad symmetrically around the original content"
+
+        testCase "preprocessMarkdown caches one-column Mermaid slides as svg and links the final svg" <| fun _ ->
             withTempDir "mermaid-layout" (fun root ->
                 let paths = presentationPaths root
                 let mdPath = Path.Combine(paths.LecturesDir, "topic", "lecture.md")
@@ -289,16 +298,15 @@ graph TD
                     seenArgs <- args :: seenArgs
 
                     let parts = args.Split('"')
-                    let pngPath = parts.[3]
-                    Directory.CreateDirectory(Path.GetDirectoryName pngPath) |> ignore
-                    use image = new Image<Rgba32>(1922, 760)
-                    image.SaveAsPng pngPath
+                    let svgPath = parts.[3]
+                    Directory.CreateDirectory(Path.GetDirectoryName svgPath) |> ignore
+                    writeAllText svgPath "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1922\" height=\"760\" viewBox=\"0 0 1922 760\"></svg>"
 
                 let result = preprocessMarkdown run "mmdc" mermaidPaths mdPath
 
-                Expect.equal runCount 1 "pre-caching plus markdown generation should reuse the same cached Mermaid PNG"
-                Expect.isTrue (seenArgs |> List.exists (fun args -> args.Contains "-w 1922" && args.Contains "-H 760")) "one-column Mermaid slides should render against the one-column holder geometry"
-                Expect.stringContains result.Markdown "_size=1922x760.png" "the final markdown should link to the geometry-specific cached PNG")
+                Expect.equal runCount 1 "pre-caching plus markdown generation should reuse the same cached Mermaid SVG"
+                Expect.isTrue (seenArgs |> List.forall (fun args -> not (args.Contains "-w ") && not (args.Contains "-H "))) "path-2 Mermaid SVG renders should not pass geometry to Mermaid CLI"
+                Expect.stringContains result.Markdown "_font=16_scale=" "the final markdown should link to the cached SVG variant")
     ]
 
 [<Tests>]

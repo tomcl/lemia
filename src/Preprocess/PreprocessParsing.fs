@@ -145,7 +145,7 @@ let tryGetLocalImageReferencePath (target: string) =
 
 /// Parses supported Mermaid fence attributes and returns them alongside the raw Mermaid body.
 /// Rendering-specific front matter is added later so path-2 autosizing can choose the final variant.
-let addMermaidAttributes (openingLine: string) (mermaidText: string) : {| Pad: int option; Font: int option; Text:string |} =
+let addMermaidAttributes (openingLine: string) (mermaidText: string) : {| Scale: float option; Font: int option; Text:string |} =
     let trimmed = openingLine.Trim()
 
     if not (startsWithIgnoreCase "```mermaid" trimmed) then
@@ -185,12 +185,20 @@ let addMermaidAttributes (openingLine: string) (mermaidText: string) : {| Pad: i
             | true, n when n > 0 -> Some n
             | _ -> failwithf "Invalid mermaid {attrName} '%s' in: %s" v openingLine
 
+    let tryGetScaleAttr (attrs: Map<string, string>) =
+        match Map.tryFind "scale" attrs with
+        | None -> None
+        | Some v ->
+            match Double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture) with
+            | true, scale when scale >= 1.0 -> Some scale
+            | _ -> failwithf "Invalid mermaid scale '%s' in: %s" v openingLine
+
     let validateAllowedMermaidAttrs (attrs: Map<string, string>) =
         let unknownAttrs =
             attrs
             |> Map.toList
             |> List.map fst
-            |> List.filter (fun k -> k <> "fontSize" && k <> "padding")
+            |> List.filter (fun k -> k <> "fontSize" && k <> "scale")
 
         match unknownAttrs with
         | x :: _ -> failwithf "Unknown mermaid attribute '%s' in: %s" x openingLine
@@ -198,11 +206,11 @@ let addMermaidAttributes (openingLine: string) (mermaidText: string) : {| Pad: i
 
     let attrs = parseMermaidAttrs rest
     let fontSize = tryGetPositiveIntAttr "fontSize" attrs
-    let paddingOpt = tryGetPositiveIntAttr "padding" attrs
+    let scaleOpt = tryGetScaleAttr attrs
 
     validateAllowedMermaidAttrs attrs
 
-    {| Pad = paddingOpt; Font = fontSize; Text = mermaidText |}
+    {| Scale = scaleOpt; Font = fontSize; Text = mermaidText |}
 
 /// Converts two parsed content columns into explicit Pandoc column markers.
 /// Only ued by legacy Path-1.
@@ -267,7 +275,7 @@ let collectMermaidBlocks (metaL: ParseOutput list) : ParseOutput list =
                 let mm = addMermaidAttributes openingLine mmdBlockText
                 let mmDetails =
                     { MermaidText = mm.Text
-                      PaddingPxOpt = mm.Pad
+                      ScaleOpt = mm.Scale
                       FontSizePxOpt = mm.Font }
                 loop (MermaidBlock mmDetails :: acc) rs
         | line :: rest ->
@@ -302,7 +310,7 @@ let parseMarkdown (src: string) : ParseOutput list =
                     | StartsWith "```mermaid" _ as mermaidFence ->
                         let mmBlock =
                             { MermaidText = mermaidFence
-                              PaddingPxOpt = None
+                              ScaleOpt = None
                               FontSizePxOpt = None }
                         {| Fence = Some "mermaid"
                            Lines = MermaidBlock mmBlock :: state.Lines |}

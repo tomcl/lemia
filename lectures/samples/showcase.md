@@ -31,7 +31,7 @@ This slide shows an embedded Mermaid block with explicit render attributes.
 
 ---
 
-```mermaid{fontSize=20 padding=20}
+```mermaid{fontSize=20 scale=1.50}
 flowchart LR
     MD[Markdown] --> PP[Preprocess]
     PP --> PNG[Rendered PNG assets]
@@ -125,7 +125,7 @@ The table below uses explicit per-column width metadata.
 
 | Feature | What it does | Notes |
 | --- | --- | --- |
-| Mermaid | Renders diagrams to PNG | Supports `fontSize` and `padding` |
+| Mermaid | Renders diagrams to PNG | Supports `fontSize` and `scale` |
 | Tree panel | Adds a left-hand image panel | Controlled per slide |
 | Tables | Can be post-adjusted | Per-column metadata is supported |
 | Math | Pandoc math into PPTX | Check visual output in PowerPoint |

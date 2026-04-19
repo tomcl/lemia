@@ -27,13 +27,13 @@ This slide should help test the layout Pandoc chooses when text is followed by a
 
 ![](datapath.png)
 
-## Mermaid default font size with padding
+## Mermaid default font size with scaling
 
 This Mermaid block has no attributes, so your preprocessor should apply the default Mermaid text size.
 
 ---
 
-```mermaid{padding=100}
+```mermaid{scale=1.5}
 flowchart LR
     RF[Register File] --> MUX1[MUX1]
     IMM[Immediate] --> MUX1

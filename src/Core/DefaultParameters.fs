@@ -16,6 +16,8 @@ let fontSizeDecrement (fs: int) = (float fs*fontSizeDownscale) |> int
 
 let deckDefaults : DeckMetaData =
     { Overrides = DeckMetaOverrides.empty
+      SourceMdPath = None
+      SlideNumberingStart = 1
       Author = None
       Title = None
       Subtitle = None
@@ -23,12 +25,12 @@ let deckDefaults : DeckMetaData =
       GlobalTextFontSize = defaultFontSize
       GlobalTextSubListFontSize = fontSizeDecrement defaultFontSize
       GlobalTableFontSize = 16
-      GlobalMermaidFontSize = 16
+      GlobalMermaidFontSize = 20
       GlobalMermaidMinScaledFontSize = mermaidMinScaledFont
       GlobalMermaidMaxInputFontSize = mermaidMaxInputFont
       AutoCorrectWarnings = false }
 
-let defaultMermaidFontSizePx = 16.0
+let defaultMermaidFontSizePx = 20.0
 
 
 

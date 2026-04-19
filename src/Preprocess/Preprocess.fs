@@ -51,11 +51,14 @@ let getMarkdownImageReferences = PreprocessDeck.getMarkdownImageReferences
 let private getMermaidInfo
         (run: string -> string -> unit)
         (mmdcCmd: string)
-        (paths: MermaidAssetPaths) =
+        (paths: MermaidAssetPaths)
+        (inputMdPath: string) =
     let mermaidInfo : MermaidMarkdownInfo =
         { RunMermaid = run
           MermaidCmd = mmdcCmd
-          MermaidCacheDir = paths.AssetCacheDir }
+          MermaidCacheDir = paths.AssetCacheDir
+          LectureName = Some (Path.GetFileNameWithoutExtension inputMdPath)
+          DeckMeta = None }
 
     mermaidInfo
 
@@ -64,7 +67,7 @@ let private countEmbeddedMermaidBlocks (parsed: ParseOutput list) =
     |> List.sumBy (function | MermaidBlock _ -> 1 | _ -> 0)
 
 /// Builds transitional `SourceData` from deck-ready parsed markdown, keeping `Markdown` empty until the final render step.
-let buildDeck (yaml: Map<string, string>) (parsed: ParsedMarkdown) : SourceData =
+let buildDeck (inputMdPath: string) (yaml: Map<string, string>) (parsed: ParsedMarkdown) : SourceData =
     let assetSummaries =
         [
             match countEmbeddedMermaidBlocks parsed.ParseOutput with
@@ -72,16 +75,16 @@ let buildDeck (yaml: Map<string, string>) (parsed: ParsedMarkdown) : SourceData 
             | mermaidCount -> yield "embedded Mermaid", mermaidCount
         ]
 
-    let deck = PreprocessDeck.buildDeck yaml parsed.ParseOutput assetSummaries
+    let deck = PreprocessDeck.buildDeck inputMdPath yaml parsed.ParseOutput assetSummaries
 
     { Deck = deck
       Markdown = ""
       ParsedMarkdown = parsed.ParseOutput
       ResolvedSlideData = [] }
 
-/// Creates cached PNGs for embedded Mermaid blocks already discovered in `SourceData.ParsedMarkdown`.
-let createMermaidPngs (mermaidInfo: MermaidMarkdownInfo) (sourceData: SourceData) : SourceData =
-    MarkdownCreation.cacheDeckMermaidPngs mermaidInfo sourceData.Deck
+/// Creates cached SVGs for embedded Mermaid blocks already discovered in `SourceData.ParsedMarkdown`.
+let createMermaidSvgs (mermaidInfo: MermaidMarkdownInfo) (sourceData: SourceData) : SourceData =
+    MarkdownCreation.cacheDeckMermaidSvgs { mermaidInfo with DeckMeta = Some sourceData.Deck.DeckMeta } sourceData.Deck
 
     sourceData
 
@@ -97,7 +100,7 @@ let renderMarkdown (paths: MermaidAssetPaths) (mermaidInfo: MermaidMarkdownInfo)
     { sourceData with
         Markdown =
             sourceData.Deck
-            |> MarkdownCreation.deckToPandocMarkdown (Some paths) (Some mermaidInfo) }
+            |> MarkdownCreation.deckToPandocMarkdown (Some paths) (Some { mermaidInfo with DeckMeta = Some sourceData.Deck.DeckMeta }) }
 
 let private splitLines (text: string) =
     text.Replace("\r\n", "\n").Split('\n') |> Array.toList
@@ -138,7 +141,7 @@ let compareMarkdownPaths
         (inputMdPath: string)
         (outputDir: string)
     : MarkdownPassComparison =
-    let mermaidInfo = getMermaidInfo run mmdcCmd paths
+    let mermaidInfo = getMermaidInfo run mmdcCmd paths inputMdPath
     let src = readMarkdown inputMdPath
     let yaml = extractYaml src
 
@@ -146,8 +149,8 @@ let compareMarkdownPaths
         src
         |> parseMarkdown
         |> collectMermaidBlocks
-        |> buildDeck yaml
-        |> createMermaidPngs mermaidInfo
+        |> buildDeck inputMdPath yaml
+        |> createMermaidSvgs mermaidInfo
 
     let path1 =
         sourceData
@@ -202,15 +205,15 @@ let preprocessMarkdown
         (paths: MermaidAssetPaths)
         (inputMdPath: string)
     : SourceData =
-    let mermaidInfo = getMermaidInfo run mmdcCmd paths
+    let mermaidInfo = getMermaidInfo run mmdcCmd paths inputMdPath
     let src = readMarkdown inputMdPath
     let yaml = extractYaml src
 
     src
     |> parseMarkdown
     |> collectMermaidBlocks
-    |> buildDeck yaml
-    |> createMermaidPngs mermaidInfo
+    |> buildDeck inputMdPath yaml
+    |> createMermaidSvgs mermaidInfo
     |> renderMarkdown paths mermaidInfo
 
 

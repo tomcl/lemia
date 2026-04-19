@@ -1,12 +1,14 @@
 module MarkdownCreation
 
 open System
+open System.Globalization
 open System.IO
 open System.Security.Cryptography
 open BuildTypes
 open DefaultParameters
 open Utilities
 open PreprocessParsing
+open SlideSvg
 
 let private approxMarkdownBlankLinePts = 18m
 
@@ -47,12 +49,19 @@ type private MermaidCacheResult =
     { Path: string
       Created: bool }
 
+type private MermaidScale =
+    { X: float
+      Y: float }
+
 type private MermaidRenderResult =
     { Path: string
       Created: bool
       Iteration: int
+      LectureName: string option
+      SlideNumber: int
       TargetFontSize: int
       InputFontSize: int
+      Scale: MermaidScale
       SizeErrorPctOpt: float option }
 
 type MermaidPlacement =
@@ -69,84 +78,6 @@ let private toPixels (cm: float) =
     |> int
     |> max 1
 
-let private geometryToTuple (geometryOpt: MermaidGeometry option) =
-    geometryOpt |> Option.map (fun g -> g.WidthPx, g.HeightPx)
-
-let private geometrySuffix (geometryOpt: MermaidGeometry option) =
-    geometryOpt
-    |> Option.map (fun g -> $"{g.WidthPx}x{g.HeightPx}")
-    |> Option.defaultValue "auto"
-
-let private mermaidVariantSuffix (pad: int) (fontSize: int) (geometryOpt: MermaidGeometry option) =
-    $"_pad={pad}_font={fontSize}_size={geometrySuffix geometryOpt}"
-
-let private addMermaidFrontMatter (pad: int) (fontSize: int) (mermaidText: string) =
-    $"""---
-config:
-  theme: base
-  layout: {DefaultParameters.mermaidLayoutType}
-  flowchart:
-    defaultRenderer: {DefaultParameters.mermaidLayoutType}
-  padding: {pad}
-  themeVariables:
-    fontSize: {fontSize}px
----
-
-{mermaidText}"""
-
-let private addPngVariantToCache
-        (info: MermaidMarkdownInfo)
-        (mermaidText: string)
-        (pad: int)
-        (fontSize: int)
-        (geometryOpt: (int * int) option)
-    : MermaidCacheResult =
-    ensureDir info.MermaidCacheDir
-
-    let geometry =
-        geometryOpt
-        |> Option.map (fun (widthPx, heightPx) ->
-            { WidthPx = widthPx
-              HeightPx = heightPx })
-
-    let configuredText = addMermaidFrontMatter pad fontSize mermaidText
-    let hash = getHash256 configuredText
-    let stem = hash + mermaidVariantSuffix pad fontSize geometry
-    let pngPath = Path.Combine(info.MermaidCacheDir, stem + ".png")
-
-    let created = not (File.Exists pngPath)
-
-    if created then
-        let mmdPath = Path.Combine(info.MermaidCacheDir, stem + ".mmd")
-        writeUtf8NoBom mmdPath configuredText
-
-        let geometryArgs =
-            geometry
-            |> Option.map (fun g -> $" -w {g.WidthPx} -H {g.HeightPx}")
-            |> Option.defaultValue ""
-
-        let args = $"-i \"{mmdPath}\" -o \"{pngPath}\" -e png -s 2{geometryArgs}"
-        info.RunMermaid info.MermaidCmd args
-
-        if not (File.Exists pngPath) then
-            failwithf "Mermaid CLI did not generate expected PNG: %s" pngPath
-
-        if File.Exists mmdPath then
-            File.Delete mmdPath
-
-    { Path = pngPath
-      Created = created }
-
-let addPNGToCacheIfNeeded
-        (info: MermaidMarkdownInfo)
-        (mermaidText: string)
-        (pad: int)
-        (fontSize: int)
-        (geometryOpt: (int * int) option)
-    : string =
-    addPngVariantToCache info mermaidText pad fontSize geometryOpt
-    |> _.Path
-
 let private oneColumnGeometry =
     { WidthPx = toPixels defaultScreenSizes.OneColHolderSize.X
       HeightPx = toPixels defaultScreenSizes.OneColHolderSize.Y }
@@ -155,35 +86,215 @@ let private twoColumnGeometry =
     { WidthPx = toPixels defaultScreenSizes.TwoColHolderSize.X
       HeightPx = toPixels defaultScreenSizes.TwoColHolderSize.Y }
 
-let private scaleWidth (widthPx: int) (pct: int) =
-    float widthPx * float pct / 50.0
-    |> Math.Round
-    |> int
-    |> max 1
+let private scaleGeometry (pct: int) (geometry: MermaidGeometry) =
+    let scale = float pct / 50.0
+
+    { WidthPx = float geometry.WidthPx * scale |> Math.Round |> int |> max 1
+      HeightPx = float geometry.HeightPx * scale |> Math.Round |> int |> max 1 }
+
+let private treeReducedGeometry (slideMetaOpt: SlideMeta option) (geometry: MermaidGeometry) =
+    match slideMetaOpt |> Option.bind _.Tree with
+    | Some tree ->
+        let treeWidthPct = tree.WidthPct |> Option.defaultValue defaultTreeWidthPct
+        let contentPct = 100 - treeWidthPct
+
+        { WidthPx = float geometry.WidthPx * float contentPct / 100.0 |> Math.Round |> int |> max 1
+          HeightPx = float geometry.HeightPx * float contentPct / 100.0 |> Math.Round |> int |> max 1 }
+    | None ->
+        geometry
+
+let private colAdjustedGeometry (slideMetaOpt: SlideMeta option) (pctSelector: int -> int) (geometry: MermaidGeometry) =
+    slideMetaOpt
+    |> Option.bind _.ColAdjustWidthPct
+    |> Option.map pctSelector
+    |> Option.map (fun pct -> if pct = 50 then geometry else scaleGeometry pct geometry)
+    |> Option.defaultValue geometry
 
 let private geometryForPlacement (slide: ParsedSlide) placement =
+    let slideMeta = slide.SlideMeta
+
     match placement with
     | NoMermaidGeometry -> None
-    | OneColumnPlacement -> Some oneColumnGeometry
+    | OneColumnPlacement ->
+        oneColumnGeometry
+        |> treeReducedGeometry slideMeta
+        |> Some
     | LeftColumnPlacement ->
-        let widthPx =
-            slide.SlideMeta
-            |> Option.bind _.ColAdjustWidthPct
-            |> Option.map (scaleWidth twoColumnGeometry.WidthPx)
-            |> Option.defaultValue twoColumnGeometry.WidthPx
-
-        Some { twoColumnGeometry with WidthPx = widthPx }
+        twoColumnGeometry
+        |> colAdjustedGeometry slideMeta id
+        |> treeReducedGeometry slideMeta
+        |> Some
     | RightColumnPlacement ->
-        let widthPx =
-            slide.SlideMeta
-            |> Option.bind _.ColAdjustWidthPct
-            |> Option.map (fun pct -> scaleWidth twoColumnGeometry.WidthPx (100 - pct))
-            |> Option.defaultValue twoColumnGeometry.WidthPx
-
-        Some { twoColumnGeometry with WidthPx = widthPx }
+        twoColumnGeometry
+        |> colAdjustedGeometry slideMeta (fun pct -> 100 - pct)
+        |> treeReducedGeometry slideMeta
+        |> Some
 
 let private clampFontSize (minFont: int) (maxFont: int) (fontSize: int) =
     fontSize |> max minFont |> min maxFont
+
+let private quantizeScale (scale: float) =
+    Math.Round(scale, 2, MidpointRounding.AwayFromZero)
+
+let private quantizeScale2 (scale: MermaidScale) =
+    { X = quantizeScale scale.X
+      Y = quantizeScale scale.Y }
+
+let private formatScale (scale: float) =
+    quantizeScale scale
+    |> fun s -> s.ToString("0.00", CultureInfo.InvariantCulture)
+
+let private formatScale2 (scale: MermaidScale) =
+    $"{formatScale scale.X}x{formatScale scale.Y}"
+
+let private unitScale = { X = 1.0; Y = 1.0 }
+
+let private sanitizeCachePrefixPart (text: string) =
+    text
+    |> Seq.map (fun ch -> if Char.IsLetterOrDigit ch then Char.ToLowerInvariant ch else '_')
+    |> Seq.toArray
+    |> String
+    |> fun s -> s.Trim '_'
+
+let private cacheDebugPrefix (info: MermaidMarkdownInfo) (slide: ParsedSlide option) =
+    match info.LectureName, slide with
+    | Some lectureName, Some slideData ->
+        let lecturePart = sanitizeCachePrefixPart lectureName
+        let pptSlideNumber =
+            info.DeckMeta
+            |> Option.bind (DeckMetaData.pptSlideNumber slideData.SlideNumber)
+            |> Option.defaultValue slideData.SlideNumber
+        if String.IsNullOrWhiteSpace lecturePart then
+            ""
+        else
+            $"{lecturePart}_{pptSlideNumber}_"
+    | _ ->
+        ""
+
+let private fitToAspectScale (target: MermaidGeometry) (actual: XYSize) =
+    let targetAspect = float target.WidthPx / float target.HeightPx
+    let actualAspect = actual.X / actual.Y
+
+    if actualAspect < targetAspect then
+        { X = quantizeScale (targetAspect / actualAspect)
+          Y = 1.0 }
+    elif actualAspect > targetAspect then
+        { X = 1.0
+          Y = quantizeScale (actualAspect / targetAspect) }
+    else
+        unitScale
+
+let private aspectPaddedSize (actual: XYSize) (scale: MermaidScale) =
+    XYSize.toXYSize(actual.X * scale.X, actual.Y * scale.Y)
+
+let private mergeScale (left: MermaidScale) (right: MermaidScale) =
+    { X = left.X * right.X |> quantizeScale
+      Y = left.Y * right.Y |> quantizeScale }
+
+let private addMermaidFrontMatter (fontSize: int) (mermaidText: string) =
+    $"""---
+config:
+  theme: base
+  layout: {DefaultParameters.mermaidLayoutType}
+  flowchart:
+    defaultRenderer: {DefaultParameters.mermaidLayoutType}
+    htmlLabels: false
+    useMaxWidth: false
+  themeVariables:
+    fontSize: {fontSize}px
+---
+
+{mermaidText}"""
+
+let private cacheStem (prefix: string) (hash: string) (fontSize: int) (scale: MermaidScale) =
+    $"{prefix}{hash}_font={fontSize}_scale={formatScale2 scale}"
+
+let private addSvgVariantToCache
+        (info: MermaidMarkdownInfo)
+        (slide: ParsedSlide option)
+        (mermaidText: string)
+        (fontSize: int)
+        (scale: MermaidScale)
+    : MermaidCacheResult =
+    if scale.X < 1.0 || scale.Y < 1.0 then
+        failwithf "Mermaid scale must be >= 1.0 in both dimensions, got %s" (formatScale2 scale)
+
+    ensureDir info.MermaidCacheDir
+
+    let actualScale = quantizeScale2 scale
+    let configuredText = addMermaidFrontMatter fontSize mermaidText
+    let hash = getHash256 configuredText
+    let prefix = cacheDebugPrefix info slide
+    let baseStem = cacheStem prefix hash fontSize unitScale
+    let baseSvgPath = Path.Combine(info.MermaidCacheDir, baseStem + ".svg")
+    let mutable created = false
+
+    if not (File.Exists baseSvgPath) then
+        created <- true
+        let mmdPath = Path.Combine(info.MermaidCacheDir, baseStem + ".mmd")
+        writeUtf8NoBom mmdPath configuredText
+        let args = $"-i \"{mmdPath}\" -o \"{baseSvgPath}\" -e svg"
+        info.RunMermaid info.MermaidCmd args
+
+        if not (File.Exists baseSvgPath) then
+            failwithf "Mermaid CLI did not generate expected SVG: %s" baseSvgPath
+
+        File.ReadAllText baseSvgPath
+        |> svgPowerPointText
+        |> writeUtf8NoBom baseSvgPath
+
+        if File.Exists mmdPath then
+            File.Delete mmdPath
+
+    if actualScale = unitScale then
+        { Path = baseSvgPath
+          Created = created }
+    else
+        let scaledStem = cacheStem prefix hash fontSize actualScale
+        let scaledSvgPath = Path.Combine(info.MermaidCacheDir, scaledStem + ".svg")
+        let scaledCreated = not (File.Exists scaledSvgPath)
+
+        if scaledCreated then
+            created <- true
+            File.ReadAllText baseSvgPath
+            |> fun svg -> svgScaleXY svg actualScale.X actualScale.Y
+            |> writeUtf8NoBom scaledSvgPath
+
+        { Path = scaledSvgPath
+          Created = created || scaledCreated }
+
+let addSVGToCacheIfNeeded
+        (info: MermaidMarkdownInfo)
+        (mermaidText: string)
+        (fontSize: int)
+        (xScale: float)
+        (yScale: float)
+    : string =
+    addSvgVariantToCache info None mermaidText fontSize { X = xScale; Y = yScale }
+    |> _.Path
+
+let private viewportSize (path: string) =
+    File.ReadAllText path
+    |> svgViewportSize
+
+let private fitScale (target: MermaidGeometry) (actual: XYSize) =
+    min (float target.WidthPx / actual.X) (float target.HeightPx / actual.Y)
+
+let private apparentFontSize (inputFontSize: int) (target: MermaidGeometry) (actual: XYSize) =
+    float inputFontSize * fitScale target actual
+
+let private fontSizeErrorPct (targetFontSize: int) (inputFontSize: int) (target: MermaidGeometry) (actual: XYSize) =
+    let apparent = apparentFontSize inputFontSize target actual
+    (apparent / float targetFontSize - 1.0) * 100.0
+
+let private slideLabel (slide: ParsedSlide option) =
+    match slide with
+    | Some s ->
+        match s.SlideTitle with
+        | Some title -> $"logical slide {s.SlideNumber} ({title})"
+        | None -> $"logical slide {s.SlideNumber}"
+    | None ->
+        "unknown slide"
 
 let private printMermaidRenderSummary (result: MermaidRenderResult) =
     let tolPct = DefaultParameters.mermaidPositiveSizeErrorTolerance * 100.0
@@ -201,109 +312,37 @@ let private printMermaidRenderSummary (result: MermaidRenderResult) =
         | Some err when err < 0.0 -> $" input font size {result.InputFontSize}"
         | _ -> ""
 
-    printfn $"Mermaid iteration {result.Iteration} target font size {result.TargetFontSize}{inputText} size error {errText}"
+    let lectureText = result.LectureName |> Option.defaultValue "unknown-lecture"
+    printfn $"Mermaid {lectureText} slide {result.SlideNumber} iteration {result.Iteration} target font size {result.TargetFontSize}{inputText} scale={formatScale2 result.Scale} size error {errText}"
 
-let private fitScale (target: MermaidGeometry) (actualWidth: int, actualHeight: int) =
-    min (float target.WidthPx / float actualWidth) (float target.HeightPx / float actualHeight)
+let private tryAdjustedScale (currentScale: MermaidScale) (targetFontSize: int) (inputFontSize: int) (target: MermaidGeometry) (actual: XYSize) =
+    let apparent = apparentFontSize inputFontSize target actual
+    let desiredScale =
+        { currentScale with
+            X = currentScale.X * apparent / float targetFontSize |> quantizeScale }
 
-let private apparentFontSize (inputFontSize: int) (target: MermaidGeometry) (actualWidth: int, actualHeight: int) =
-    float inputFontSize * fitScale target (actualWidth, actualHeight)
+    if desiredScale.X > currentScale.X then Some desiredScale else None
 
-let private fontSizeErrorPct (targetFontSize: int) (inputFontSize: int) (target: MermaidGeometry) (actualWidth: int, actualHeight: int) =
-    let apparent = apparentFontSize inputFontSize target (actualWidth, actualHeight)
-    (apparent / float targetFontSize - 1.0) * 100.0
-
-let private desiredApparentScale (targetFontSize: int) (inputFontSize: int) =
-    float targetFontSize / float inputFontSize
-
-let private desiredCanvasForApparentFont (target: MermaidGeometry) (targetFontSize: int) (inputFontSize: int) =
-    let scale = desiredApparentScale targetFontSize inputFontSize
-
-    { WidthPx = int (Math.Ceiling(float target.WidthPx / scale))
-      HeightPx = int (Math.Ceiling(float target.HeightPx / scale)) }
-
-let private slideLabel (slide: ParsedSlide option) =
-    match slide with
-    | Some s ->
-        match s.SlideTitle with
-        | Some title -> $"logical slide {s.SlideNumber} ({title})"
-        | None -> $"logical slide {s.SlideNumber}"
-    | None ->
-        "unknown slide"
-
-let private tryGetPaddingForDesiredCanvas (desired: MermaidGeometry) (actualWidth: int, actualHeight: int) =
-    let padX =
-        if actualWidth < desired.WidthPx then
-            int (Math.Ceiling(float (desired.WidthPx - actualWidth) / 2.0))
-        else
-            0
-
-    let padY =
-        if actualHeight < desired.HeightPx then
-            int (Math.Ceiling(float (desired.HeightPx - actualHeight) / 2.0))
-        else
-            0
-
-    [ padX; padY ]
-    |> List.filter ((<) 0)
-    |> List.sort
-    |> List.tryHead
-
-let private tryRefinePaddingForFit
-        (desired: MermaidGeometry)
-        (baseWidth: int, baseHeight: int)
-        (currentPad: int)
-        (padDelta: int)
-        (paddedWidth: int, paddedHeight: int) =
-    let widthDelta = paddedWidth - baseWidth
-    let heightDelta = paddedHeight - baseHeight
-
-    match widthDelta, heightDelta with
-    | deltaWidth, deltaHeight when padDelta <= 0 || (deltaWidth <= 0 && deltaHeight <= 0) ->
-        None
-    | deltaWidth, deltaHeight ->
-        [ if deltaWidth > 0 && paddedWidth < desired.WidthPx then
-              yield float (desired.WidthPx - paddedWidth) * float padDelta / float deltaWidth
-          if deltaHeight > 0 && paddedHeight < desired.HeightPx then
-              yield float (desired.HeightPx - paddedHeight) * float padDelta / float deltaHeight ]
-        |> List.filter (fun extra -> extra > 0.0)
-        |> List.sort
-        |> List.tryHead
-        |> Option.map (fun extra -> currentPad + int (Math.Ceiling extra))
-
-let private renderWithPaddingForApparentFont
-        (info: MermaidMarkdownInfo)
-        (mermaidText: string)
-        (target: MermaidGeometry)
-        (targetFontSize: int)
-        (inputFontSize: int)
-        (currentPad: int) =
-    let desiredCanvas = desiredCanvasForApparentFont target targetFontSize inputFontSize
-    let initial = addPngVariantToCache info mermaidText currentPad inputFontSize (Some(target.WidthPx, target.HeightPx))
-    let initialSize = SlideImageRendering.getPngSize initial.Path
-
-    match tryGetPaddingForDesiredCanvas desiredCanvas initialSize with
-    | Some pad when pad > currentPad ->
-        let firstPadded = addPngVariantToCache info mermaidText pad inputFontSize (Some(target.WidthPx, target.HeightPx))
-        let firstPaddedSize = SlideImageRendering.getPngSize firstPadded.Path
-
-        match tryRefinePaddingForFit desiredCanvas initialSize pad (pad - currentPad) firstPaddedSize with
-        | Some refinedPad when refinedPad > pad ->
-            let refined = addPngVariantToCache info mermaidText refinedPad inputFontSize (Some(target.WidthPx, target.HeightPx))
-            refined, 0.0
-        | _ ->
-            firstPadded, 0.0
-    | _ ->
-        initial, fontSizeErrorPct targetFontSize inputFontSize target initialSize
-
-let private renderMermaidPng
+let private renderMermaidSvg
         (info: MermaidMarkdownInfo)
         (deckMeta: DeckMetaData option)
         (slide: ParsedSlide option)
         (placement: MermaidPlacement)
         (mmd: MermaidBlockData) =
     let slideText = slideLabel slide
-
+    let lectureName =
+        deckMeta
+        |> Option.bind _.SourceMdPath
+        |> Option.map Path.GetFileNameWithoutExtension
+        |> Option.orElse info.LectureName
+    let slideNumber =
+        match deckMeta, slide with
+        | Some meta, Some slideData ->
+            DeckMetaData.pptSlideNumber slideData.SlideNumber meta |> Option.defaultValue slideData.SlideNumber
+        | _, Some slideData ->
+            slideData.SlideNumber
+        | _ ->
+            0
     let targetFontSize =
         match mmd.FontSizePxOpt, deckMeta with
         | Some fontSize, _ -> fontSize
@@ -311,100 +350,80 @@ let private renderMermaidPng
         | None, None -> DefaultParameters.deckDefaults.GlobalMermaidFontSize
 
     let geometryOpt = slide |> Option.bind (fun s -> geometryForPlacement s placement)
-    let requestedPadding = mmd.PaddingPxOpt |> Option.defaultValue 0
-    let baseResult = addPngVariantToCache info mmd.MermaidText requestedPadding targetFontSize (geometryToTuple geometryOpt)
+    let requestedScale = { X = (mmd.ScaleOpt |> Option.defaultValue 1.0 |> quantizeScale); Y = 1.0 }
+    let aspectScale =
+        geometryOpt
+        |> Option.map (fun target -> fitToAspectScale target (viewportSize (addSvgVariantToCache info slide mmd.MermaidText targetFontSize unitScale).Path))
+        |> Option.defaultValue unitScale
+    let baseScale = mergeScale requestedScale aspectScale
+    let baseResult = addSvgVariantToCache info slide mmd.MermaidText targetFontSize baseScale
+
+    let mkResult path created iteration inputFont scale errOpt =
+        { Path = path
+          Created = created
+          Iteration = iteration
+          LectureName = lectureName
+          SlideNumber = slideNumber
+          TargetFontSize = targetFontSize
+          InputFontSize = inputFont
+          Scale = scale
+          SizeErrorPctOpt = errOpt }
 
     let finalResult =
-        match mmd.FontSizePxOpt, deckMeta, geometryOpt with
-        | _, _, None
-        | None, None, _ ->
-            { Path = baseResult.Path
-              Created = baseResult.Created
-              Iteration = 1
-              TargetFontSize = targetFontSize
-              InputFontSize = targetFontSize
-              SizeErrorPctOpt = None }
-        | Some _, _, Some target ->
-            let actualSize = SlideImageRendering.getPngSize baseResult.Path
-            let errPct = fontSizeErrorPct targetFontSize targetFontSize target actualSize
+        match geometryOpt, deckMeta with
+        | None, _
+        | _, None ->
+            mkResult baseResult.Path baseResult.Created 1 targetFontSize baseScale None
+        | Some target, Some meta when mmd.FontSizePxOpt.IsSome ->
+            let errPct = fontSizeErrorPct targetFontSize targetFontSize target (viewportSize baseResult.Path)
+            mkResult baseResult.Path baseResult.Created 1 targetFontSize baseScale (Some errPct)
+        | Some target, Some meta ->
+            let tolPct = DefaultParameters.mermaidPositiveSizeErrorTolerance * 100.0
+            let initialSize = viewportSize baseResult.Path
+            let initialErrPct = fontSizeErrorPct targetFontSize targetFontSize target initialSize
 
-            { Path = baseResult.Path
-              Created = baseResult.Created
-              Iteration = 1
-              TargetFontSize = targetFontSize
-              InputFontSize = targetFontSize
-              SizeErrorPctOpt = Some errPct }
-        | None, Some meta, Some target ->
-            let actualSize = SlideImageRendering.getPngSize baseResult.Path
-            let scale = fitScale target actualSize
+            if initialErrPct > tolPct then
+                match tryAdjustedScale baseScale targetFontSize targetFontSize target initialSize with
+                | Some finalScale ->
+                    let final = addSvgVariantToCache info slide mmd.MermaidText targetFontSize finalScale
+                    let finalErrPct = fontSizeErrorPct targetFontSize targetFontSize target (viewportSize final.Path)
 
-            if scale > 1.05 then
-                let final, finalErrorPct =
-                    renderWithPaddingForApparentFont info mmd.MermaidText target targetFontSize targetFontSize requestedPadding
+                    if finalErrPct > tolPct then
+                        failwithf "Mermaid autosizing produced an unexpected positive size error of %.1f%% after scaling on %s." finalErrPct slideText
 
-                if finalErrorPct > DefaultParameters.mermaidPositiveSizeErrorTolerance * 100.0 then
-                    failwithf "Mermaid autosizing produced an unexpected positive size error of %.1f%% after padding on %s." finalErrorPct slideText
-
-                if final.Path <> baseResult.Path then
-                    { Path = final.Path
-                      Created = final.Created
-                      Iteration = 2
-                      TargetFontSize = targetFontSize
-                      InputFontSize = targetFontSize
-                      SizeErrorPctOpt = Some finalErrorPct }
-                else
-                    let errPct = fontSizeErrorPct targetFontSize targetFontSize target actualSize
-
-                    if errPct > DefaultParameters.mermaidPositiveSizeErrorTolerance * 100.0 then
-                        failwithf "Mermaid autosizing left an unexpected positive size error of %.1f%% without padding adjustment on %s." errPct slideText
-
-                    { Path = baseResult.Path
-                      Created = baseResult.Created
-                      Iteration = 1
-                      TargetFontSize = targetFontSize
-                      InputFontSize = targetFontSize
-                      SizeErrorPctOpt = Some errPct }
-            elif scale < 0.95 then
-                let desiredInputFontSize =
-                    float targetFontSize / scale
-                    |> Math.Ceiling
-                    |> int
-
+                    mkResult final.Path final.Created 2 targetFontSize finalScale (Some finalErrPct)
+                | None ->
+                    failwithf "Mermaid autosizing could not increase scale to eliminate a positive size error of %.1f%% on %s." initialErrPct slideText
+            elif initialErrPct < -5.0 then
+                let fit = fitScale target initialSize
+                let desiredInputFontSize = float targetFontSize / fit |> Math.Ceiling |> int
                 let actualInputFontSize =
                     desiredInputFontSize
                     |> clampFontSize meta.GlobalMermaidMinScaledFontSize meta.GlobalMermaidMaxInputFontSize
 
                 if actualInputFontSize > targetFontSize then
-                    let final, finalErrorPct =
-                        renderWithPaddingForApparentFont info mmd.MermaidText target targetFontSize actualInputFontSize requestedPadding
+                    let rerendered = addSvgVariantToCache info slide mmd.MermaidText actualInputFontSize baseScale
+                    let rerenderedSize = viewportSize rerendered.Path
+                    let rerenderedErrPct = fontSizeErrorPct targetFontSize actualInputFontSize target rerenderedSize
 
-                    if finalErrorPct > DefaultParameters.mermaidPositiveSizeErrorTolerance * 100.0 then
-                        failwithf "Mermaid autosizing produced an unexpected positive size error of %.1f%% after font adjustment on %s." finalErrorPct slideText
+                    if rerenderedErrPct > tolPct then
+                        match tryAdjustedScale baseScale targetFontSize actualInputFontSize target rerenderedSize with
+                        | Some finalScale ->
+                            let final = addSvgVariantToCache info slide mmd.MermaidText actualInputFontSize finalScale
+                            let finalErrPct = fontSizeErrorPct targetFontSize actualInputFontSize target (viewportSize final.Path)
 
-                    { Path = final.Path
-                      Created = final.Created
-                      Iteration = 2
-                      TargetFontSize = targetFontSize
-                      InputFontSize = actualInputFontSize
-                      SizeErrorPctOpt = Some finalErrorPct }
+                            if finalErrPct > tolPct then
+                                failwithf "Mermaid autosizing produced an unexpected positive size error of %.1f%% after font adjustment on %s." finalErrPct slideText
+
+                            mkResult final.Path final.Created 2 actualInputFontSize finalScale (Some finalErrPct)
+                        | None ->
+                            failwithf "Mermaid autosizing could not increase scale after font adjustment despite a positive size error of %.1f%% on %s." rerenderedErrPct slideText
+                    else
+                        mkResult rerendered.Path rerendered.Created 2 actualInputFontSize baseScale (Some rerenderedErrPct)
                 else
-                    let errPct = fontSizeErrorPct targetFontSize targetFontSize target actualSize
-
-                    { Path = baseResult.Path
-                      Created = baseResult.Created
-                      Iteration = 1
-                      TargetFontSize = targetFontSize
-                      InputFontSize = targetFontSize
-                      SizeErrorPctOpt = Some errPct }
+                    mkResult baseResult.Path baseResult.Created 1 targetFontSize baseScale (Some initialErrPct)
             else
-                let errPct = fontSizeErrorPct targetFontSize targetFontSize target actualSize
-
-                { Path = baseResult.Path
-                  Created = baseResult.Created
-                  Iteration = 1
-                  TargetFontSize = targetFontSize
-                  InputFontSize = targetFontSize
-                  SizeErrorPctOpt = Some errPct }
+                mkResult baseResult.Path baseResult.Created 1 targetFontSize baseScale (Some initialErrPct)
 
     if finalResult.Created && mmd.FontSizePxOpt.IsNone && deckMeta.IsSome && geometryOpt.IsSome then
         printMermaidRenderSummary finalResult
@@ -418,8 +437,8 @@ let private createMermaidLinkWithPlacement
         (placement: MermaidPlacement)
         (mmd: MermaidBlockData)
     : ParseOutput =
-    let pngPath = renderMermaidPng info deckMeta slide placement mmd
-    MDLine $"![]({toMarkdownAbsolutePath pngPath})"
+    let svgPath = renderMermaidSvg info deckMeta slide placement mmd
+    MDLine $"![]({toMarkdownAbsolutePath svgPath})"
 
 let createMermaidLink (info: MermaidMarkdownInfo) (mmd: MermaidBlockData) : ParseOutput =
     createMermaidLinkWithPlacement info None None NoMermaidGeometry mmd
@@ -542,7 +561,7 @@ let deckToPandocMarkdown (paths: MermaidAssetPaths option) (mermaidInfo: Mermaid
     firstSlide @ slides
     |> String.concat "\n"
 
-let private cacheMermaidContentPngs (info: MermaidMarkdownInfo) (deck: Deck) (slide: ParsedSlide) placement content =
+let private cacheMermaidContentSvgs (info: MermaidMarkdownInfo) (deck: Deck) (slide: ParsedSlide) placement content =
     let effectivePlacement =
         match content with
         | MermaidHolder _ -> placement
@@ -559,16 +578,16 @@ let private cacheMermaidContentPngs (info: MermaidMarkdownInfo) (deck: Deck) (sl
 
     items
     |> List.iter (function
-        | MermaidBlock mmd -> renderMermaidPng info (Some deckMeta) (Some slide) effectivePlacement mmd |> ignore
+        | MermaidBlock mmd -> renderMermaidSvg info (Some deckMeta) (Some slide) effectivePlacement mmd |> ignore
         | _ -> ())
 
-let cacheDeckMermaidPngs (info: MermaidMarkdownInfo) (deck: Deck) =
+let cacheDeckMermaidSvgs (info: MermaidMarkdownInfo) (deck: Deck) =
     deck.Slides
     |> List.iter (fun slide ->
         match slide.Layout with
         | Section _ -> ()
         | OneColumn content ->
-            cacheMermaidContentPngs info deck slide OneColumnPlacement content
+            cacheMermaidContentSvgs info deck slide OneColumnPlacement content
         | TwoColumn (lhs, rhs) ->
-            cacheMermaidContentPngs info deck slide LeftColumnPlacement lhs
-            cacheMermaidContentPngs info deck slide RightColumnPlacement rhs)
+            cacheMermaidContentSvgs info deck slide LeftColumnPlacement lhs
+            cacheMermaidContentSvgs info deck slide RightColumnPlacement rhs)

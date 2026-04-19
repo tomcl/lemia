@@ -1,0 +1,291 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">
+  <p:cSld>
+    <p:spTree>
+      <p:nvGrpSpPr>
+        <p:cNvPr id="1" name="" />
+        <p:cNvGrpSpPr />
+        <p:nvPr />
+      </p:nvGrpSpPr>
+      <p:grpSpPr>
+        <a:xfrm>
+          <a:off x="0" y="0" />
+          <a:ext cx="0" cy="0" />
+          <a:chOff x="0" y="0" />
+          <a:chExt cx="0" cy="0" />
+        </a:xfrm>
+      </p:grpSpPr>
+      <p:sp>
+        <p:nvSpPr>
+          <p:cNvPr id="2" name="Title 1" />
+          <p:cNvSpPr>
+            <a:spLocks noGrp="1" />
+          </p:cNvSpPr>
+          <p:nvPr>
+            <p:ph type="title" />
+          </p:nvPr>
+        </p:nvSpPr>
+        <p:spPr>
+          <a:xfrm>
+            <a:off x="291947" y="205979" />
+            <a:ext cx="8582139" cy="857250" />
+          </a:xfrm>
+        </p:spPr>
+        <p:txBody>
+          <a:bodyPr />
+          <a:lstStyle />
+          <a:p>
+            <a:pPr lvl="0" indent="0" marL="0">
+              <a:buNone />
+            </a:pPr>
+            <a:r>
+              <a:rPr />
+              <a:t>What the ISA specifies</a:t>
+            </a:r>
+          </a:p>
+        </p:txBody>
+      </p:sp>
+      <mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">
+        <mc:Choice xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" Requires="a14">
+          <p:sp>
+            <p:nvSpPr>
+              <p:cNvPr id="3" name="Content Placeholder 2" />
+              <p:cNvSpPr>
+                <a:spLocks noGrp="1" />
+              </p:cNvSpPr>
+              <p:nvPr>
+                <p:ph idx="1" />
+              </p:nvPr>
+            </p:nvSpPr>
+            <p:spPr>
+              <a:xfrm>
+                <a:off x="291947" y="1200151" />
+                <a:ext cx="8582139" cy="3394472" />
+              </a:xfrm>
+            </p:spPr>
+            <p:txBody>
+              <a:bodyPr />
+              <a:lstStyle />
+              <a:p>
+                <a:pPr lvl="0" />
+                <a:r>
+                  <a:rPr sz="2000" />
+                  <a:t>The encoding map: </a:t>
+                </a:r>
+                <a14:m>
+                  <m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+                    <m:r>
+                      <m:t>ι</m:t>
+                    </m:r>
+                    <m:r>
+                      <m:rPr>
+                        <m:sty m:val="p" />
+                      </m:rPr>
+                      <m:t>↔</m:t>
+                    </m:r>
+                    <m:sSub>
+                      <m:e>
+                        <m:r>
+                          <m:rPr>
+                            <m:nor />
+                            <m:sty m:val="p" />
+                          </m:rPr>
+                          <m:t>enc</m:t>
+                        </m:r>
+                      </m:e>
+                      <m:sub>
+                        <m:r>
+                          <m:t>ι</m:t>
+                        </m:r>
+                      </m:sub>
+                    </m:sSub>
+                  </m:oMath>
+                </a14:m>
+                <a:r>
+                  <a:rPr sz="2000" />
+                  <a:t> between instructions and bit patterns</a:t>
+                </a:r>
+                <a:endParaRPr sz="2000" />
+              </a:p>
+              <a:p>
+                <a:pPr lvl="0" />
+                <a:r>
+                  <a:rPr sz="2000" />
+                  <a:t>The semantic map: </a:t>
+                </a:r>
+                <a14:m>
+                  <m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+                    <m:r>
+                      <m:t>ι</m:t>
+                    </m:r>
+                    <m:r>
+                      <m:rPr>
+                        <m:sty m:val="p" />
+                      </m:rPr>
+                      <m:t>→</m:t>
+                    </m:r>
+                    <m:sSub>
+                      <m:e>
+                        <m:r>
+                          <m:t>f</m:t>
+                        </m:r>
+                      </m:e>
+                      <m:sub>
+                        <m:r>
+                          <m:t>ι</m:t>
+                        </m:r>
+                      </m:sub>
+                    </m:sSub>
+                  </m:oMath>
+                </a14:m>
+                <a:endParaRPr sz="2000" />
+              </a:p>
+              <a:p>
+                <a:pPr lvl="0" />
+                <a:r>
+                  <a:rPr sz="2000" />
+                  <a:t>The programmer-visible state: registers, PC</a:t>
+                </a:r>
+                <a:endParaRPr sz="2000" />
+              </a:p>
+              <a:p>
+                <a:pPr lvl="0" />
+                <a:r>
+                  <a:rPr sz="2000" />
+                  <a:t>The rule for sequencing: </a:t>
+                </a:r>
+                <a14:m>
+                  <m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+                    <m:r>
+                      <m:t>P</m:t>
+                    </m:r>
+                    <m:sSub>
+                      <m:e>
+                        <m:r>
+                          <m:t>C</m:t>
+                        </m:r>
+                      </m:e>
+                      <m:sub>
+                        <m:r>
+                          <m:rPr>
+                            <m:nor />
+                            <m:sty m:val="p" />
+                          </m:rPr>
+                          <m:t>next</m:t>
+                        </m:r>
+                      </m:sub>
+                    </m:sSub>
+                    <m:r>
+                      <m:rPr>
+                        <m:sty m:val="p" />
+                      </m:rPr>
+                      <m:t>=</m:t>
+                    </m:r>
+                    <m:r>
+                      <m:t>P</m:t>
+                    </m:r>
+                    <m:r>
+                      <m:t>C</m:t>
+                    </m:r>
+                    <m:r>
+                      <m:rPr>
+                        <m:sty m:val="p" />
+                      </m:rPr>
+                      <m:t>+</m:t>
+                    </m:r>
+                    <m:r>
+                      <m:t>1</m:t>
+                    </m:r>
+                  </m:oMath>
+                </a14:m>
+                <a:r>
+                  <a:rPr sz="2000" />
+                  <a:t> (for now)</a:t>
+                </a:r>
+                <a:endParaRPr sz="2000" />
+              </a:p>
+              <a:p>
+                <a:pPr lvl="0" indent="0" marL="0">
+                  <a:buNone />
+                </a:pPr>
+                <a:r>
+                  <a:rPr sz="2000" />
+                  <a:t>What the ISA does </a:t>
+                </a:r>
+                <a:r>
+                  <a:rPr b="1" sz="2000" />
+                  <a:t>not</a:t>
+                </a:r>
+                <a:r>
+                  <a:rPr sz="2000" />
+                  <a:t> specify: how the ALU works, how the register file is built, how fast the clock runs, how many gates are used.</a:t>
+                </a:r>
+                <a:endParaRPr sz="2000" />
+              </a:p>
+              <a:p>
+                <a:pPr lvl="0" indent="0" marL="0">
+                  <a:buNone />
+                </a:pPr>
+                <a:r>
+                  <a:rPr sz="2000" />
+                  <a:t>Next week (L3): we go below the ISA and look inside the datapath.</a:t>
+                </a:r>
+                <a:endParaRPr sz="2000" />
+              </a:p>
+            </p:txBody>
+          </p:sp>
+        </mc:Choice>
+      </mc:AlternateContent>
+      <p:sp>
+        <p:nvSpPr>
+          <p:cNvPr id="5" name="Footer Placeholder 4" />
+          <p:cNvSpPr>
+            <a:spLocks noGrp="1" />
+          </p:cNvSpPr>
+          <p:nvPr>
+            <p:ph idx="11" sz="quarter" type="ftr" />
+          </p:nvPr>
+        </p:nvSpPr>
+        <p:spPr />
+        <p:txBody>
+          <a:bodyPr />
+          <a:lstStyle />
+          <a:p>
+            <a:r>
+              <a:rPr lang="en-US" />
+              <a:t>DECA2 Lecture 2</a:t>
+            </a:r>
+          </a:p>
+        </p:txBody>
+      </p:sp>
+      <p:sp>
+        <p:nvSpPr>
+          <p:cNvPr id="6" name="Slide Number Placeholder 5" />
+          <p:cNvSpPr>
+            <a:spLocks noGrp="1" />
+          </p:cNvSpPr>
+          <p:nvPr>
+            <p:ph idx="12" sz="quarter" type="sldNum" />
+          </p:nvPr>
+        </p:nvSpPr>
+        <p:spPr>
+          <a:xfrm>
+            <a:off x="6553200" y="4767263" />
+            <a:ext cx="2320886" cy="273844" />
+          </a:xfrm>
+        </p:spPr>
+        <p:txBody>
+          <a:bodyPr />
+          <a:lstStyle />
+          <a:p>
+            <a:fld id="{C5EF2332-01BF-834F-8236-50238282D533}" type="slidenum">
+              <a:rPr lang="en-US" smtClean="0" />
+              <a:t>‹#›</a:t>
+            </a:fld>
+            <a:endParaRPr lang="en-US" />
+          </a:p>
+        </p:txBody>
+      </p:sp>
+    </p:spTree>
+  </p:cSld>
+</p:sld>

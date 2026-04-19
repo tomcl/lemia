@@ -269,7 +269,7 @@ let private buildSlide
       Layout = slideLayoutFromItems slideNumber items }
 
 /// Builds the semantic `Deck` model from parsed markdown, YAML metadata, and derived preprocessing summaries.
-let buildDeck (yaml: Map<string, string>) (parsed: ParseOutput list) (assetSummaries: (string * int) list) : Deck =
+let buildDeck (inputMdPath: string) (yaml: Map<string, string>) (parsed: ParseOutput list) (assetSummaries: (string * int) list) : Deck =
     let slideMetaMap =
         parsed
         |> mapSlideEntries slideMetadataEntriesFromParsed
@@ -288,9 +288,17 @@ let buildDeck (yaml: Map<string, string>) (parsed: ParseOutput list) (assetSumma
         |> slideItemsByNumber
         |> List.map (buildSlide slideMetaMap slideSpacingMap slidePositionMap)
 
+    let hasTitleSlide = not (Map.isEmpty yaml)
+    let deckMeta =
+        DeckMetaData.applyOverrides (PreprocessMetadata.deckMetaOverridesFromYaml yaml) DefaultParameters.deckDefaults
+        |> fun meta ->
+            { meta with
+                SourceMdPath = Some inputMdPath
+                SlideNumberingStart = if hasTitleSlide then 2 else 1 }
+
     { Slides = slides
-      HasTitleSlide = not (Map.isEmpty yaml)
-      DeckMeta = DeckMetaData.applyOverrides (PreprocessMetadata.deckMetaOverridesFromYaml yaml) DefaultParameters.deckDefaults
+      HasTitleSlide = hasTitleSlide
+      DeckMeta = deckMeta
       DeckInfo = DeckInfo.empty
       AssetSummaries = assetSummaries }
 

@@ -222,13 +222,13 @@ module SlideMeta =
 
 type MermaidBlockData =
     { MermaidText: string
-      /// padding requested from mermaid block attributes and applied during rendering.
-      PaddingPxOpt: int option
+      /// post-generation SVG scale requested from mermaid block attributes and applied during rendering.
+      ScaleOpt: float option
       FontSizePxOpt: int option
     }
 
 let mermaidText_ = mkLens (fun x -> x.MermaidText) (fun mermaidText x -> { x with MermaidText = mermaidText })
-let paddingPxOpt_ = mkLens (fun x -> x.PaddingPxOpt) (fun paddingPxOpt x -> { x with PaddingPxOpt = paddingPxOpt })
+let scaleOpt_ = mkLens (fun x -> x.ScaleOpt) (fun scaleOpt x -> { x with ScaleOpt = scaleOpt })
 let fontSizePxOpt_ = mkLens (fun x -> x.FontSizePxOpt) (fun fontSizePxOpt x -> { x with FontSizePxOpt = fontSizePxOpt })
 
 type ParseOutput =
@@ -302,7 +302,7 @@ module ResolvedOutputSlideData =
 type ParsedSlide =
     { 
       /// logical slide number in the source markdown, starting at 1 for the first slide. 
-      /// Pandoc may inbtroduce "overflow2 slides but this is an error that will stop processing.
+      /// Pandoc may inbtroduce "overflow" slides but this is an error that will stop processing.
       /// with no such errors than logical slide number should match the output slide number, 
       /// but in the presence of overflow slides, logical slide number will be less than output slide number.
       SlideNumber: int
@@ -378,6 +378,8 @@ type DeckMetaData =
     { 
       /// Authored YAML overrides before deck defaults are applied.
       Overrides: DeckMetaOverrides
+      SourceMdPath: string option
+      SlideNumberingStart: int
       Author: string option
       Title: string option
       Subtitle: string option
@@ -393,6 +395,8 @@ type DeckMetaData =
     }
 
 let overrides_ = mkLens (fun x -> x.Overrides) (fun overrides x -> { x with Overrides = overrides })
+let sourceMdPath_ = mkLens (fun x -> x.SourceMdPath) (fun sourceMdPath x -> { x with SourceMdPath = sourceMdPath })
+let slideNumberingStart_ = mkLens (fun x -> x.SlideNumberingStart) (fun slideNumberingStart x -> { x with SlideNumberingStart = slideNumberingStart })
 let author_ = mkLens (fun x -> x.Author) (fun author x -> { x with Author = author })
 let title_ = mkLens (fun x -> x.Title) (fun title x -> { x with Title = title })
 let subtitle_ = mkLens (fun x -> x.Subtitle) (fun subtitle x -> { x with Subtitle = subtitle })
@@ -409,6 +413,8 @@ module DeckMetaData =
     let applyOverrides (overrides: DeckMetaOverrides) (defaults: DeckMetaData) : DeckMetaData =
         { defaults with
             Overrides = overrides
+            SourceMdPath = defaults.SourceMdPath
+            SlideNumberingStart = defaults.SlideNumberingStart
             Author = overrides.AuthorOverride |> Option.orElse defaults.Author
             Title = overrides.TitleOverride |> Option.orElse defaults.Title
             Subtitle = overrides.SubtitleOverride |> Option.orElse defaults.Subtitle
@@ -432,6 +438,10 @@ module DeckMetaData =
                 GlobalMermaidFontSize = slideMeta.MermaidFontSize |> Option.defaultValue deckMeta.GlobalMermaidFontSize
                 GlobalMermaidMinScaledFontSize = slideMeta.MermaidMinFontSize |> Option.defaultValue deckMeta.GlobalMermaidMinScaledFontSize
                 GlobalMermaidMaxInputFontSize = slideMeta.MermaidMaxFontSize |> Option.defaultValue deckMeta.GlobalMermaidMaxInputFontSize }
+
+    let pptSlideNumber (logicalSlideNumber: int) (meta: DeckMetaData) =
+        if logicalSlideNumber <= 0 then None
+        else Some (meta.SlideNumberingStart + logicalSlideNumber - 1)
 
     let getYamlEntries (meta: DeckMetaData) : (string * string) list =
         let stringEntries =
@@ -535,11 +545,15 @@ let getMetadataForSlide (deck: Deck) (slideNumber: int) : DeckMetaData =
 type MermaidMarkdownInfo =
     { RunMermaid: string -> string -> unit
       MermaidCmd: string
-      MermaidCacheDir: string }
+      MermaidCacheDir: string
+      LectureName: string option
+      DeckMeta: DeckMetaData option }
 
 let runMermaid_ = mkLens (fun x -> x.RunMermaid) (fun runMermaid x -> { x with RunMermaid = runMermaid })
 let mermaidCmd_ = mkLens (fun x -> x.MermaidCmd) (fun mermaidCmd x -> { x with MermaidCmd = mermaidCmd })
 let mermaidCacheDir_ = mkLens (fun x -> x.MermaidCacheDir) (fun mermaidCacheDir x -> { x with MermaidCacheDir = mermaidCacheDir })
+let mermaidLectureName_ = mkLens (fun x -> x.LectureName) (fun lectureName x -> { x with LectureName = lectureName })
+let mermaidDeckMeta_ = mkLens (fun x -> x.DeckMeta) (fun deckMeta x -> { x with DeckMeta = deckMeta })
 
 
 type SourceData =

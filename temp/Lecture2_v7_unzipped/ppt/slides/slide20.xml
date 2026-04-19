@@ -1,0 +1,453 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
+  <p:cSld>
+    <p:spTree>
+      <p:nvGrpSpPr>
+        <p:cNvPr id="1" name="" />
+        <p:cNvGrpSpPr />
+        <p:nvPr />
+      </p:nvGrpSpPr>
+      <p:grpSpPr>
+        <a:xfrm>
+          <a:off x="0" y="0" />
+          <a:ext cx="0" cy="0" />
+          <a:chOff x="0" y="0" />
+          <a:chExt cx="0" cy="0" />
+        </a:xfrm>
+      </p:grpSpPr>
+      <p:sp>
+        <p:nvSpPr>
+          <p:cNvPr id="2" name="Title 1" />
+          <p:cNvSpPr>
+            <a:spLocks noGrp="1" />
+          </p:cNvSpPr>
+          <p:nvPr>
+            <p:ph type="title" />
+          </p:nvPr>
+        </p:nvSpPr>
+        <p:spPr>
+          <a:xfrm>
+            <a:off x="286439" y="205979" />
+            <a:ext cx="8609681" cy="857250" />
+          </a:xfrm>
+        </p:spPr>
+        <p:txBody>
+          <a:bodyPr />
+          <a:lstStyle />
+          <a:p>
+            <a:pPr lvl="0" indent="0" marL="0">
+              <a:buNone />
+            </a:pPr>
+            <a:r>
+              <a:rPr />
+              <a:t>Cycle 1: ADD R3, R0, R1</a:t>
+            </a:r>
+          </a:p>
+        </p:txBody>
+      </p:sp>
+      <p:sp>
+        <p:nvSpPr>
+          <p:cNvPr id="3" name="Content Placeholder 2" />
+          <p:cNvSpPr>
+            <a:spLocks noGrp="1" />
+          </p:cNvSpPr>
+          <p:nvPr>
+            <p:ph idx="1" sz="half" />
+          </p:nvPr>
+        </p:nvSpPr>
+        <p:spPr>
+          <a:xfrm>
+            <a:off x="286439" y="1200151" />
+            <a:ext cx="2957906" cy="3394472" />
+          </a:xfrm>
+        </p:spPr>
+        <p:txBody>
+          <a:bodyPr />
+          <a:lstStyle />
+          <a:p>
+            <a:pPr lvl="0" indent="0" marL="0">
+              <a:buNone />
+            </a:pPr>
+            <a:r>
+              <a:rPr sz="2000" />
+              <a:t>R3 was 0. This cycle, we write a new value to R3.</a:t>
+            </a:r>
+            <a:endParaRPr sz="2000" />
+          </a:p>
+          <a:p>
+            <a:pPr lvl="0" indent="0" marL="0">
+              <a:buNone />
+            </a:pPr>
+            <a:r>
+              <a:rPr sz="2000" />
+              <a:t>The next instruction will see the updated R3.</a:t>
+            </a:r>
+            <a:endParaRPr sz="2000" />
+          </a:p>
+        </p:txBody>
+      </p:sp>
+      <p:graphicFrame>
+        <p:nvGraphicFramePr>
+          <p:cNvPr id="6" name="Content Placeholder 5" />
+          <p:cNvGraphicFramePr>
+            <a:graphicFrameLocks noGrp="1" />
+          </p:cNvGraphicFramePr>
+          <p:nvPr>
+            <p:ph idx="1" />
+          </p:nvPr>
+        </p:nvGraphicFramePr>
+        <p:xfrm>
+          <a:off x="3396745" y="1193800" />
+          <a:ext cx="5493255" cy="3390900" />
+        </p:xfrm>
+        <a:graphic>
+          <a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table">
+            <a:tbl>
+              <a:tblPr firstRow="1" bandRow="1">
+                <a:tableStyleId>{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}</a:tableStyleId>
+              </a:tblPr>
+              <a:tblGrid>
+                <a:gridCol w="1483179" />
+                <a:gridCol w="4010076" />
+              </a:tblGrid>
+              <a:tr h="0">
+                <a:tc>
+                  <a:txBody>
+                    <a:bodyPr />
+                    <a:lstStyle />
+                    <a:p>
+                      <a:pPr lvl="0" indent="0" marL="0">
+                        <a:buNone />
+                      </a:pPr>
+                      <a:r>
+                        <a:rPr sz="1600" />
+                        <a:t>Level</a:t>
+                      </a:r>
+                      <a:endParaRPr sz="1600" />
+                    </a:p>
+                  </a:txBody>
+                  <a:tcPr />
+                </a:tc>
+                <a:tc>
+                  <a:txBody>
+                    <a:bodyPr />
+                    <a:lstStyle />
+                    <a:p>
+                      <a:pPr lvl="0" indent="0" marL="0">
+                        <a:buNone />
+                      </a:pPr>
+                      <a:r>
+                        <a:rPr sz="1600" />
+                        <a:t>Detail</a:t>
+                      </a:r>
+                      <a:endParaRPr sz="1600" />
+                    </a:p>
+                  </a:txBody>
+                  <a:tcPr />
+                </a:tc>
+              </a:tr>
+              <a:tr h="0">
+                <a:tc>
+                  <a:txBody>
+                    <a:bodyPr />
+                    <a:lstStyle />
+                    <a:p>
+                      <a:pPr lvl="0" indent="0" marL="0">
+                        <a:buNone />
+                      </a:pPr>
+                      <a:r>
+                        <a:rPr b="1" sz="1600" />
+                        <a:t>PC</a:t>
+                      </a:r>
+                      <a:endParaRPr sz="1600" />
+                    </a:p>
+                  </a:txBody>
+                </a:tc>
+                <a:tc>
+                  <a:txBody>
+                    <a:bodyPr />
+                    <a:lstStyle />
+                    <a:p>
+                      <a:pPr lvl="0" indent="0" marL="0">
+                        <a:buNone />
+                      </a:pPr>
+                      <a:r>
+                        <a:rPr sz="1600" />
+                        <a:t>0</a:t>
+                      </a:r>
+                      <a:endParaRPr sz="1600" />
+                    </a:p>
+                  </a:txBody>
+                </a:tc>
+              </a:tr>
+              <a:tr h="0">
+                <a:tc>
+                  <a:txBody>
+                    <a:bodyPr />
+                    <a:lstStyle />
+                    <a:p>
+                      <a:pPr lvl="0" indent="0" marL="0">
+                        <a:buNone />
+                      </a:pPr>
+                      <a:r>
+                        <a:rPr b="1" sz="1600" />
+                        <a:t>Assembler</a:t>
+                      </a:r>
+                      <a:endParaRPr sz="1600" />
+                    </a:p>
+                  </a:txBody>
+                </a:tc>
+                <a:tc>
+                  <a:txBody>
+                    <a:bodyPr />
+                    <a:lstStyle />
+                    <a:p>
+                      <a:pPr lvl="0" indent="0" marL="0">
+                        <a:buNone />
+                      </a:pPr>
+                      <a:r>
+                        <a:rPr sz="1600" />
+                        <a:t>ADD R3, R0, R1</a:t>
+                      </a:r>
+                      <a:endParaRPr sz="1600" />
+                    </a:p>
+                  </a:txBody>
+                </a:tc>
+              </a:tr>
+              <a:tr h="0">
+                <a:tc>
+                  <a:txBody>
+                    <a:bodyPr />
+                    <a:lstStyle />
+                    <a:p>
+                      <a:pPr lvl="0" indent="0" marL="0">
+                        <a:buNone />
+                      </a:pPr>
+                      <a:r>
+                        <a:rPr b="1" sz="1600" />
+                        <a:t>Machine code</a:t>
+                      </a:r>
+                      <a:endParaRPr sz="1600" />
+                    </a:p>
+                  </a:txBody>
+                </a:tc>
+                <a:tc>
+                  <a:txBody>
+                    <a:bodyPr />
+                    <a:lstStyle />
+                    <a:p>
+                      <a:pPr lvl="0" indent="0" marL="0">
+                        <a:buNone />
+                      </a:pPr>
+                      <a:r>
+                        <a:rPr sz="1600">
+                          <a:latin typeface="Courier" />
+                        </a:rPr>
+                        <a:t>[00 | 011 | 000 | 001]</a:t>
+                      </a:r>
+                      <a:endParaRPr sz="1600" />
+                    </a:p>
+                  </a:txBody>
+                </a:tc>
+              </a:tr>
+              <a:tr h="0">
+                <a:tc>
+                  <a:txBody>
+                    <a:bodyPr />
+                    <a:lstStyle />
+                    <a:p>
+                      <a:pPr lvl="0" indent="0" marL="0">
+                        <a:buNone />
+                      </a:pPr>
+                      <a:r>
+                        <a:rPr b="1" sz="1600" />
+                        <a:t>Decode</a:t>
+                      </a:r>
+                      <a:endParaRPr sz="1600" />
+                    </a:p>
+                  </a:txBody>
+                </a:tc>
+                <a:tc>
+                  <a:txBody>
+                    <a:bodyPr />
+                    <a:lstStyle />
+                    <a:p>
+                      <a:pPr lvl="0" indent="0" marL="0">
+                        <a:buNone />
+                      </a:pPr>
+                      <a:r>
+                        <a:rPr sz="1600" />
+                        <a:t>opcode → ADD, rc → R3, ra → R0, rb → R1</a:t>
+                      </a:r>
+                      <a:endParaRPr sz="1600" />
+                    </a:p>
+                  </a:txBody>
+                </a:tc>
+              </a:tr>
+              <a:tr h="0">
+                <a:tc>
+                  <a:txBody>
+                    <a:bodyPr />
+                    <a:lstStyle />
+                    <a:p>
+                      <a:pPr lvl="0" indent="0" marL="0">
+                        <a:buNone />
+                      </a:pPr>
+                      <a:r>
+                        <a:rPr b="1" sz="1600" />
+                        <a:t>Control signals</a:t>
+                      </a:r>
+                      <a:endParaRPr sz="1600" />
+                    </a:p>
+                  </a:txBody>
+                </a:tc>
+                <a:tc>
+                  <a:txBody>
+                    <a:bodyPr />
+                    <a:lstStyle />
+                    <a:p>
+                      <a:pPr lvl="0" indent="0" marL="0">
+                        <a:buNone />
+                      </a:pPr>
+                      <a:r>
+                        <a:rPr sz="1600" />
+                        <a:t>ALU: ADD, read R0 and R1, write R3</a:t>
+                      </a:r>
+                      <a:endParaRPr sz="1600" />
+                    </a:p>
+                  </a:txBody>
+                </a:tc>
+              </a:tr>
+              <a:tr h="0">
+                <a:tc>
+                  <a:txBody>
+                    <a:bodyPr />
+                    <a:lstStyle />
+                    <a:p>
+                      <a:pPr lvl="0" indent="0" marL="0">
+                        <a:buNone />
+                      </a:pPr>
+                      <a:r>
+                        <a:rPr b="1" sz="1600" />
+                        <a:t>Computation</a:t>
+                      </a:r>
+                      <a:endParaRPr sz="1600" />
+                    </a:p>
+                  </a:txBody>
+                </a:tc>
+                <a:tc>
+                  <a:txBody>
+                    <a:bodyPr />
+                    <a:lstStyle />
+                    <a:p>
+                      <a:pPr lvl="0" indent="0" marL="0">
+                        <a:buNone />
+                      </a:pPr>
+                      <a:r>
+                        <a:rPr sz="1600" />
+                        <a:t>3 + 5 = 8</a:t>
+                      </a:r>
+                      <a:endParaRPr sz="1600" />
+                    </a:p>
+                  </a:txBody>
+                </a:tc>
+              </a:tr>
+              <a:tr h="0">
+                <a:tc>
+                  <a:txBody>
+                    <a:bodyPr />
+                    <a:lstStyle />
+                    <a:p>
+                      <a:pPr lvl="0" indent="0" marL="0">
+                        <a:buNone />
+                      </a:pPr>
+                      <a:r>
+                        <a:rPr b="1" sz="1600" />
+                        <a:t>State after</a:t>
+                      </a:r>
+                      <a:endParaRPr sz="1600" />
+                    </a:p>
+                  </a:txBody>
+                </a:tc>
+                <a:tc>
+                  <a:txBody>
+                    <a:bodyPr />
+                    <a:lstStyle />
+                    <a:p>
+                      <a:pPr lvl="0" indent="0" marL="0">
+                        <a:buNone />
+                      </a:pPr>
+                      <a:r>
+                        <a:rPr sz="1600" />
+                        <a:t>R0=3, R1=5, R2=7, </a:t>
+                      </a:r>
+                      <a:r>
+                        <a:rPr b="1" sz="1600" />
+                        <a:t>R3=8</a:t>
+                      </a:r>
+                      <a:r>
+                        <a:rPr sz="1600" />
+                        <a:t>, PC=1</a:t>
+                      </a:r>
+                      <a:endParaRPr sz="1600" />
+                    </a:p>
+                  </a:txBody>
+                </a:tc>
+              </a:tr>
+            </a:tbl>
+          </a:graphicData>
+        </a:graphic>
+      </p:graphicFrame>
+      <p:sp>
+        <p:nvSpPr>
+          <p:cNvPr id="6" name="Footer Placeholder 5" />
+          <p:cNvSpPr>
+            <a:spLocks noGrp="1" />
+          </p:cNvSpPr>
+          <p:nvPr>
+            <p:ph idx="11" sz="quarter" type="ftr" />
+          </p:nvPr>
+        </p:nvSpPr>
+        <p:spPr />
+        <p:txBody>
+          <a:bodyPr />
+          <a:lstStyle />
+          <a:p>
+            <a:r>
+              <a:rPr lang="en-US" />
+              <a:t>DECA2 Lecture 2</a:t>
+            </a:r>
+          </a:p>
+        </p:txBody>
+      </p:sp>
+      <p:sp>
+        <p:nvSpPr>
+          <p:cNvPr id="7" name="Slide Number Placeholder 6" />
+          <p:cNvSpPr>
+            <a:spLocks noGrp="1" />
+          </p:cNvSpPr>
+          <p:nvPr>
+            <p:ph idx="12" sz="quarter" type="sldNum" />
+          </p:nvPr>
+        </p:nvSpPr>
+        <p:spPr>
+          <a:xfrm>
+            <a:off x="6696416" y="4767263" />
+            <a:ext cx="2199704" cy="273844" />
+          </a:xfrm>
+        </p:spPr>
+        <p:txBody>
+          <a:bodyPr />
+          <a:lstStyle />
+          <a:p>
+            <a:fld id="{C5EF2332-01BF-834F-8236-50238282D533}" type="slidenum">
+              <a:rPr lang="en-US" smtClean="0" />
+              <a:t>‹#›</a:t>
+            </a:fld>
+            <a:endParaRPr lang="en-US" />
+          </a:p>
+        </p:txBody>
+      </p:sp>
+    </p:spTree>
+  </p:cSld>
+</p:sld>

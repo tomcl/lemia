@@ -11,6 +11,7 @@
     <Compile Include="src\Core\BuildTypes.fs" />
     <Compile Include="src\Core\DefaultParameters.fs" />
     <Compile Include="src\Core\Utilities.fs" />
+    <Compile Include="src\Assets\SlideSvg.fs" />
     <Compile Include="src\Assets\SlideImageRendering.fs" />
     <Compile Include="src\Assets\PptFigureRendering.fs" />
     <Compile Include="src\Assets\SlideAssetsShared.fs" />
