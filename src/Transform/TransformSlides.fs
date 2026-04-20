@@ -8,6 +8,7 @@ open DeckQualityHelpers
 open SlideAssetsShared
 open TransformSlideHelpers
 open Utilities
+open ErrorHandling
 
 let printAlways = log true
 
@@ -30,156 +31,161 @@ let discoverToolPaths () =
 
 /// Rebuilds one markdown presentation when its inputs, assets, or tree-image directory have changed.
 let rebuildOnePresentation 
-        (sharedDependencies: seq<string>)
-        (toolPaths: ToolPaths)
-        (paths: PresentationPaths) 
-        (outputTempMd: bool)
-        (debugMeta: bool)
-        (logEnabled: bool)
-        (treeDirOverride: string option)
-        ((state,rebuilt): SlideImageState * string list) 
-        (md: string) =
+            (sharedDependencies: seq<string>)
+            (toolPaths: ToolPaths)
+            (paths: PresentationPaths) 
+            (outputTempMd: bool)
+            (debugMeta: bool)
+            (logEnabled: bool)
+            (treeDirOverride: string option)
+            ((state,rebuilt): SlideImageState * string list) 
+            (md: string) : Result<SlideImageState * string list, PresentationBuildError> =
 
-        let print = log logEnabled
+        try
 
-        let slideImagePaths: PptxEditing.SlideImagePaths =
-            { PictureDir = paths.PictureDir
-              TreeCacheDir = Path.Combine(paths.AssetCacheDir, "tree-images") }
+            let print = log logEnabled
 
-
-        let relMd = relToLectures paths.LecturesDir md
-        let relDir = Path.GetDirectoryName relMd
-        let name = Path.GetFileNameWithoutExtension md
-
-        let getSubDir path =
-            if String.IsNullOrWhiteSpace relDir then path
-            else Path.Combine(path, relDir)
-            |> fun dir -> ensureDir dir; dir
-
-        let outSubdir = getSubDir paths.OutDir
-        let tempSubdir = getSubDir paths.TempDir
-        let cacheSubdir = getSubDir (Path.Combine(paths.AssetCacheDir, "presentation"))
-
-        let outPptx = Path.Combine(outSubdir, name + ".pptx")
-        let out1md = Path.Combine(outSubdir, name + "tmp" + ".md")
-        let tempMd = Path.Combine(tempSubdir, name + ".md")
+            let slideImagePaths: PptxEditing.SlideImagePaths =
+                { PictureDir = paths.PictureDir
+                  TreeCacheDir = Path.Combine(paths.AssetCacheDir, "tree-images") }
 
 
-        let lectureAssetDir = assetDirFor paths.AssetsDir paths.LecturesDir md
-        let sharedAssetDir = sharedAssetDirFor paths.AssetsDir paths.LecturesDir md
-        let mermaidAssetPaths: Preprocess.MermaidAssetPaths =
-            { AssetDir = lectureAssetDir
-              SharedAssetDir = Some sharedAssetDir
-              AssetCacheDir = Path.Combine(paths.AssetCacheDir, "mermaid") }
+            let relMd = relToLectures paths.LecturesDir md
+            let relDir = Path.GetDirectoryName relMd
+            let name = Path.GetFileNameWithoutExtension md
 
-        let allAssetPaths =
-            [ Path.GetDirectoryName md; lectureAssetDir; sharedAssetDir ]
-            |> String.concat ";"
+            let getSubDir path =
+                if String.IsNullOrWhiteSpace relDir then path
+                else Path.Combine(path, relDir)
+                |> fun dir -> ensureDir dir; dir
 
-        let lectureAssetFiles = getFilesRecursive lectureAssetDir
-        let sharedAssetFiles = getFilesRecursive sharedAssetDir
-        let effectivePictureDir = effectiveTreePictureDir paths treeDirOverride md
-        let treePictureFiles = getFilesRecursive effectivePictureDir
-        let inputs =
-            Seq.concat
-                [
-                    [| md; paths.ReferenceTemplate |]
-                    lectureAssetFiles
-                    sharedAssetFiles
-                    treePictureFiles
-                    sharedDependencies |> Seq.toArray
-                ]
+            let outSubdir = getSubDir paths.OutDir
+            let tempSubdir = getSubDir paths.TempDir
+            let cacheSubdir = getSubDir (Path.Combine(paths.AssetCacheDir, "presentation"))
 
-        let validateMd mdPath =
-            validateMarkdownAssets paths mdPath
-            mdPath
+            let outPptx = Path.Combine(outSubdir, name + ".pptx")
+            let out1md = Path.Combine(outSubdir, name + "tmp" + ".md")
+            let tempMd = Path.Combine(tempSubdir, name + ".md")
 
-        let preprocessMd mdPath =
-            Preprocess.preprocessMarkdown runQuiet toolPaths.MmdcCmd mermaidAssetPaths mdPath
 
-        let logPreprocess parseOutput =
-            parseOutput.Deck.AssetSummaries
-            |> List.iter (fun (assetType, count) ->
-                if count > 0 then
-                    print $"  {assetType}: {count} processed")
+            let lectureAssetDir = assetDirFor paths.AssetsDir paths.LecturesDir md
+            let sharedAssetDir = sharedAssetDirFor paths.AssetsDir paths.LecturesDir md
+            let mermaidAssetPaths: Preprocess.MermaidAssetPaths =
+                { AssetDir = lectureAssetDir
+                  SharedAssetDir = Some sharedAssetDir
+                  AssetCacheDir = Path.Combine(paths.AssetCacheDir, "mermaid") }
 
-            if debugMeta then
-                printMetaDebugging relMd parseOutput.Deck
+            let allAssetPaths =
+                [ Path.GetDirectoryName md; lectureAssetDir; sharedAssetDir ]
+                |> String.concat ";"
 
-            parseOutput
+            let lectureAssetFiles = getFilesRecursive lectureAssetDir
+            let sharedAssetFiles = getFilesRecursive sharedAssetDir
+            let effectivePictureDir = effectiveTreePictureDir paths treeDirOverride md
+            let treePictureFiles = getFilesRecursive effectivePictureDir
+            let inputs =
+                Seq.concat
+                    [
+                        [| md; paths.ReferenceTemplate |]
+                        lectureAssetFiles
+                        sharedAssetFiles
+                        treePictureFiles
+                        sharedDependencies |> Seq.toArray
+                    ]
 
-        let addPictureFiles parseOutput =
-            let pictureFiles =
-                if parseOutput.Deck.Slides |> List.exists (fun slide -> slide.SlideMeta |> Option.exists (fun slideMeta -> slideMeta.Tree.IsSome)) then
-                    SlideImageRendering.PictureProcessing.getPortraitFilesInDir effectivePictureDir
-                else
-                    [||]
+            let validateMd mdPath =
+                validateMarkdownAssets paths mdPath
+                mdPath
 
-            parseOutput, pictureFiles
+            let preprocessMd mdPath =
+                Preprocess.preprocessMarkdown runQuiet toolPaths.MmdcCmd mermaidAssetPaths mdPath
 
-        let writeTempMarkdown (parseOutput, pictureFiles) =
-            ensureDir (Path.GetDirectoryName tempMd)
-            writeUtf8NoBom tempMd parseOutput.Markdown
+            let logPreprocess parseOutput =
+                parseOutput.Deck.AssetSummaries
+                |> List.iter (fun (assetType, count) ->
+                    if count > 0 then
+                        print $"  {assetType}: {count} processed")
 
-            if outputTempMd then
-                writeUtf8NoBom out1md parseOutput.Markdown
-            elif File.Exists out1md then
-                File.Delete out1md
+                if debugMeta then
+                    printMetaDebugging relMd parseOutput.Deck
 
-            parseOutput, pictureFiles
+                parseOutput
 
-        let runPandoc (parseOutput, pictureFiles) =
-            ensureFileIsUnlockedOrFail outPptx
-            PptxEditing.deleteStaleExpandedPptxDirs outPptx
+            let addPictureFiles parseOutput =
+                let pictureFiles =
+                    if parseOutput.Deck.Slides |> List.exists (fun slide -> slide.SlideMeta |> Option.exists (fun slideMeta -> slideMeta.Tree.IsSome)) then
+                        SlideImageRendering.PictureProcessing.getPortraitFilesInDir effectivePictureDir
+                    else
+                        [||]
 
-            let args =
-                $""" "{tempMd}" -o "{outPptx}" --reference-doc="{paths.ReferenceTemplate}" --resource-path="{allAssetPaths}" """
+                parseOutput, pictureFiles
 
-            run toolPaths.PandocExe args
+            let writeTempMarkdown (parseOutput, pictureFiles) =
+                ensureDir (Path.GetDirectoryName tempMd)
+                writeUtf8NoBom tempMd parseOutput.Markdown
 
-            parseOutput, pictureFiles, PptxHelpers.unzipPptx outPptx None
+                if outputTempMd then
+                    writeUtf8NoBom out1md parseOutput.Markdown
+                elif File.Exists out1md then
+                    File.Delete out1md
 
-        if needsRebuild outPptx inputs then
-            printAlways $"Presentation: {relMd}"
-            let srcData, pictureFiles, unzipDir =
-                md
-                |> validateMd
-                |> preprocessMd
-                |> logPreprocess
-                |> addPictureFiles
-                |> writeTempMarkdown
-                |> runPandoc
+                parseOutput, pictureFiles
 
-            try
-
-                { SourceData = srcData
-                  UnzipDir = unzipDir
-                  Log = logEnabled
-                  AdjustedSlides = Set.empty
-                  SlideImageState = state }
-                |> PptxMath.wrapTableMathForPowerPointInAllSlides
-                |> PptxFooter.applyDeckFooterInAllSlides
-                |> PptxEditing.fixAllOverlappingTablePlaceholders
-                |> PptxAlign.alignImagesWithAdjacentTextInAllSlides
-                |> checkAndResolveOutputSlideMetadata (Some relMd)
-                |> PptxEditing.addSlideImagesInPlace slideImagePaths pictureFiles outPptx
-                |> PptxFonts.applyFontSizesInAllSlides
-                |> PptxLineEditing.applyAllParagraphSpacingInPlace outPptx
-                |> (fun state ->
-                    let correctedState, problems = DeckQualityCorrect.applyWarningCorrections state
-                    printProblems problems
-                    correctedState)
-                |> (fun state ->
-                    PptxEditing.zipPptx outPptx state.UnzipDir
-                    PptxEditing.validatePptx outPptx
-                    state.SlideImageState, outPptx :: rebuilt)
-            with _ ->
-                PptxEditing.discardExpandedPptx unzipDir
+            let runPandoc (parseOutput, pictureFiles) =
+                ensureFileIsUnlockedOrFail outPptx
                 PptxEditing.deleteStaleExpandedPptxDirs outPptx
-                reraise ()
-        else
-            print $"Presentation up-to-date: {relMd}"
-            state, rebuilt
+
+                let args =
+                    $""" "{tempMd}" -o "{outPptx}" --reference-doc="{paths.ReferenceTemplate}" --resource-path="{allAssetPaths}" """
+
+                run toolPaths.PandocExe args
+
+                parseOutput, pictureFiles, PptxHelpers.unzipPptx outPptx None
+
+            if needsRebuild outPptx inputs then
+                printAlways $"Presentation: {relMd}"
+                let srcData, pictureFiles, unzipDir =
+                    md
+                    |> validateMd
+                    |> preprocessMd
+                    |> logPreprocess
+                    |> addPictureFiles
+                    |> writeTempMarkdown
+                    |> runPandoc
+
+                try
+
+                    { SourceData = srcData
+                      UnzipDir = unzipDir
+                      Log = logEnabled
+                      AdjustedSlides = Set.empty
+                      SlideImageState = state }
+                    |> PptxMath.wrapTableMathForPowerPointInAllSlides
+                    |> PptxFooter.applyDeckFooterInAllSlides
+                    |> PptxEditing.fixAllOverlappingTablePlaceholders
+                    |> PptxAlign.alignImagesWithAdjacentTextInAllSlides
+                    |> checkAndResolveOutputSlideMetadata (Some relMd)
+                    |> PptxEditing.addSlideImagesInPlace slideImagePaths pictureFiles outPptx
+                    |> PptxFonts.applyFontSizesInAllSlides
+                    |> PptxLineEditing.applyAllParagraphSpacingInPlace outPptx
+                    |> (fun state ->
+                        let correctedState, problems = DeckQualityCorrect.applyWarningCorrections state
+                        printProblems problems
+                        correctedState)
+                    |> (fun state ->
+                        PptxEditing.zipPptx outPptx state.UnzipDir
+                        PptxEditing.validatePptx outPptx
+                        state.SlideImageState, outPptx :: rebuilt)
+                    |> Ok
+                with _ ->
+                    PptxEditing.discardExpandedPptx unzipDir
+                    PptxEditing.deleteStaleExpandedPptxDirs outPptx
+                    reraise ()
+            else
+                print $"Presentation up-to-date: {relMd}"
+                Ok (state, rebuilt)
+        with
+            | ex  -> Error (ErrorHandling.convertExceptionToError ex)
 
 
 /// Builds stale presentation files from markdown sources.
@@ -208,17 +214,18 @@ let createPresentationFiles
 
     let mdFiles = Directory.GetFiles(paths.LecturesDir, "*.md", SearchOption.AllDirectories)
 
-    let _, rebuilt =
-        ((SlideImageState.empty, []), mdFiles)
+    let result =
+        (Ok (SlideImageState.empty, []), mdFiles)
         ||> Array.fold (
-            rebuildOnePresentation
-                (sharedDependencies: seq<string>)
-                (toolPaths: ToolPaths)
-                (paths: PresentationPaths)
-                (outputTempMd: bool)
-                (debugMeta: bool)
-                (logEnabled: bool)
-                (treeDirOverride: string option))
+            Result.bind <| rebuildOnePresentation
+                            (sharedDependencies: seq<string>)
+                            (toolPaths: ToolPaths)
+                            (paths: PresentationPaths)
+                            (outputTempMd: bool)
+                            (debugMeta: bool)
+                            (logEnabled: bool)
+                            (treeDirOverride: string option)
+                        )
 
     printAlways "presentation build complete."
     rebuilt |> List.rev |> List.toArray
