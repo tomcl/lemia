@@ -302,6 +302,12 @@ let buildDeck (inputMdPath: string) (yaml: Map<string, string>) (parsed: ParseOu
       DeckInfo = DeckInfo.empty
       AssetSummaries = assetSummaries }
 
+let private tryGetMarkdownText = function
+    | MDLine line
+    | MDHeader line
+    | MDSection line -> Some line
+    | _ -> None
+
 /// Collects all markdown image targets preserved in parsed markdown content.
 let getMarkdownImageReferences (parsed: ParseOutput list) =
     parsed

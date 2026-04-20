@@ -261,6 +261,28 @@ let ensurePlaceholderTransformFromInheritance (sourceDocs: XDocument list) shape
         | _ -> false
     | _ -> false
 
+let tryGetInheritedPlaceholderBounds (sourceDocs: XDocument list) (shape: XElement) =
+    match tryGetPlaceholderInfo shape with
+    | Some placeholderInfo ->
+        tryFindInheritedTransform sourceDocs placeholderInfo
+        |> Option.bind (fun (off, ext) ->
+            match
+                tryGetInt64Attr "x" off,
+                tryGetInt64Attr "y" off,
+                tryGetInt64Attr "cx" ext,
+                tryGetInt64Attr "cy" ext
+            with
+            | Some x, Some y, Some cx, Some cy ->
+                Some
+                    { Shape = shape
+                      X = x
+                      Y = y
+                      Cx = cx
+                      Cy = cy }
+            | _ -> None)
+    | None ->
+        None
+
 let adjustShapeIntoRightRegion (targetLeft: int64) (slideWidth: int64) (targetWidth: int64) (bounds: ShapeBounds) =
     let newLeft = targetLeft + (bounds.X * targetWidth / slideWidth)
     let newWidth = max 1L (bounds.Cx * targetWidth / slideWidth)

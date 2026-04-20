@@ -144,7 +144,7 @@ let tryGetLocalImageReferencePath (target: string) =
         | false, _ -> Some path
 
 /// Parses supported Mermaid fence attributes and returns them alongside the raw Mermaid body.
-/// Rendering-specific front matter is added later so path-2 autosizing can choose the final variant.
+/// Rendering-specific front matter is added later so autosizing can choose the final variant.
 let addMermaidAttributes (openingLine: string) (mermaidText: string) : {| Scale: float option; Font: int option; Text:string |} =
     let trimmed = openingLine.Trim()
 
@@ -211,45 +211,6 @@ let addMermaidAttributes (openingLine: string) (mermaidText: string) : {| Scale:
     validateAllowedMermaidAttrs attrs
 
     {| Scale = scaleOpt; Font = fontSize; Text = mermaidText |}
-
-/// Converts two parsed content columns into explicit Pandoc column markers.
-/// Only ued by legacy Path-1.
-let private twoColumnMD (col1: ParseOutput list) (col2: ParseOutput list) : ParseOutput list =
-    let colMark (s: string) =
-        ":::" + if s = "" then "" else " " + s
-        |> MDLine
-
-    let column colContent =
-        [ colMark "column" ] @ colContent @ [ colMark "" ]
-
-    [
-        [ colMark "columns" ]
-        column col1
-        column col2
-        [ colMark "" ]
-    ]
-    |> List.concat
-
-/// Rewrites parsed slide bodies into the Markdown form expected by later Pandoc generation.
-/// This is only used in legacy Path-1. Path-2 rewrites parsed slides to Layout - and from that
-/// to Pandoc markdown.
-let processSlideContent (content: ParseOutput list) : ParseOutput list =
-    content
-    |> splitBeforeBy _.IsHeader
-    |> List.map (function
-        | [] -> []
-        | MDSection h :: rest ->
-            MDSection h :: List.filter (function | MetaData _ -> true | _ -> false) rest
-        | (MDHeader h :: slideBody) as slide ->
-            slideBody
-            |> splitBeforeBy (function | MDRule -> true | _ -> false)
-            |> fun cols ->
-                match cols.Length with
-                | 2 -> MDHeader h :: twoColumnMD cols[0] (List.tail cols[1])
-                | 0 -> slide
-                | _ -> slide
-        | chunk -> chunk)
-    |> List.concat
 
 /// Collapses Mermaid fence lines and their body lines into single `MermaidBlock` entries.
 let collectMermaidBlocks (metaL: ParseOutput list) : ParseOutput list =
@@ -336,25 +297,3 @@ let parseMarkdown (src: string) : ParseOutput list =
     parsed.Lines
     |> List.rev
 
-/// Returns the original markdown text for parse items that preserve a direct markdown line.
-let tryGetMarkdownText = function
-    | MDLine line
-    | MDHeader line
-    | MDSection line -> Some line
-    | _ -> None
-
-/// Serializes the path-1 parsed markdown stream back into markdown text after Mermaid blocks have been replaced by links.
-let parseOutputToMarkdownPath1 (paths: MermaidAssetPaths) (processed: ParseOutput list) =
-    processed
-    |> List.choose (fun item ->
-        item
-        |> tryGetMarkdownText
-        |> Option.map (rewriteMarkdownImageReferences paths)
-        |> Option.orElseWith (fun () ->
-            match item with
-            | MDRule -> Some "---" //should never happen since rules will have been converted  to columns, but just in case...
-            | VSpace _ -> Some "" // path-1 doe snot properly deal with vspace.
-            | MetaData _ -> None
-            | MermaidBlock _ -> failwith "Mermaid blocks should have been replaced by markdown image links before rendering."
-            | _ -> failwithf "What?? Can't happen"))
-    |> String.concat "\n"

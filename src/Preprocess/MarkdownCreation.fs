@@ -42,8 +42,8 @@ let private getHash256 (text: string) : string =
     hash |> Array.map (fun b -> b.ToString("x2")) |> String.concat ""
 
 type private MermaidGeometry =
-    { WidthPx: int
-      HeightPx: int }
+    { WidthCm: float
+      HeightCm: float }
 
 type private MermaidCacheResult =
     { Path: string
@@ -70,27 +70,19 @@ type MermaidPlacement =
     | LeftColumnPlacement
     | RightColumnPlacement
 
-let private pixelsPerCm = float defaultScreenSizes.ScreenPixelWidth / defaultScreenSizes.ScreenSize.X
-
-let private toPixels (cm: float) =
-    cm * pixelsPerCm
-    |> Math.Round
-    |> int
-    |> max 1
-
 let private oneColumnGeometry =
-    { WidthPx = toPixels defaultScreenSizes.OneColHolderSize.X
-      HeightPx = toPixels defaultScreenSizes.OneColHolderSize.Y }
+    { WidthCm = defaultScreenSizes.OneColHolderSize.X
+      HeightCm = defaultScreenSizes.OneColHolderSize.Y }
 
 let private twoColumnGeometry =
-    { WidthPx = toPixels defaultScreenSizes.TwoColHolderSize.X
-      HeightPx = toPixels defaultScreenSizes.TwoColHolderSize.Y }
+    { WidthCm = defaultScreenSizes.TwoColHolderSize.X
+      HeightCm = defaultScreenSizes.TwoColHolderSize.Y }
 
 let private scaleGeometry (pct: int) (geometry: MermaidGeometry) =
     let scale = float pct / 50.0
 
-    { WidthPx = float geometry.WidthPx * scale |> Math.Round |> int |> max 1
-      HeightPx = float geometry.HeightPx * scale |> Math.Round |> int |> max 1 }
+    { WidthCm = geometry.WidthCm * scale
+      HeightCm = geometry.HeightCm * scale }
 
 let private treeReducedGeometry (slideMetaOpt: SlideMeta option) (geometry: MermaidGeometry) =
     match slideMetaOpt |> Option.bind _.Tree with
@@ -98,8 +90,8 @@ let private treeReducedGeometry (slideMetaOpt: SlideMeta option) (geometry: Merm
         let treeWidthPct = tree.WidthPct |> Option.defaultValue defaultTreeWidthPct
         let contentPct = 100 - treeWidthPct
 
-        { WidthPx = float geometry.WidthPx * float contentPct / 100.0 |> Math.Round |> int |> max 1
-          HeightPx = float geometry.HeightPx * float contentPct / 100.0 |> Math.Round |> int |> max 1 }
+        { WidthCm = geometry.WidthCm * float contentPct / 100.0
+          HeightCm = geometry.HeightCm * float contentPct / 100.0 }
     | None ->
         geometry
 
@@ -172,7 +164,7 @@ let private cacheDebugPrefix (info: MermaidMarkdownInfo) (slide: ParsedSlide opt
         ""
 
 let private fitToAspectScale (target: MermaidGeometry) (actual: XYSize) =
-    let targetAspect = float target.WidthPx / float target.HeightPx
+    let targetAspect = target.WidthCm / target.HeightCm
     let actualAspect = actual.X / actual.Y
 
     if actualAspect < targetAspect then
@@ -191,15 +183,28 @@ let private mergeScale (left: MermaidScale) (right: MermaidScale) =
     { X = left.X * right.X |> quantizeScale
       Y = left.Y * right.Y |> quantizeScale }
 
+// wrappingWidth: {wrappingWidth.ToString("0.###", CultureInfo.InvariantCulture)}
+// tempo
+
 let private addMermaidFrontMatter (fontSize: int) (mermaidText: string) =
+    let fontSizeIncrease = float fontSize / float defaultMermaidFontSizePx
+    let wrappingWidth =
+        defaultMermaidWrappingWidth
+        * (fontSizeIncrease / (1.0 + (fontSizeIncrease - 1.0) / dynamicWrappingIncreaseDivisor))
+    let wrappingWidthText = 
+        if dynamicWrappingIncreaseDivisor >= 1.0 then 
+            $"""wrappingWidth: {wrappingWidth.ToString("0.###", CultureInfo.InvariantCulture)}""" 
+        else ""
+
     $"""---
 config:
   theme: base
   layout: {DefaultParameters.mermaidLayoutType}
   flowchart:
     defaultRenderer: {DefaultParameters.mermaidLayoutType}
-    htmlLabels: false
+    htmlLabels: true
     useMaxWidth: false
+    {wrappingWidthText}
   themeVariables:
     fontSize: {fontSize}px
 ---
@@ -277,11 +282,13 @@ let private viewportSize (path: string) =
     File.ReadAllText path
     |> svgViewportSize
 
-let private fitScale (target: MermaidGeometry) (actual: XYSize) =
-    min (float target.WidthPx / actual.X) (float target.HeightPx / actual.Y)
+let private svgUnitToPtScale (target: MermaidGeometry) (actual: XYSize) =
+    let widthPt = target.WidthCm * 72.0 / 2.54
+    let heightPt = target.HeightCm * 72.0 / 2.54
+    min (widthPt / actual.X) (heightPt / actual.Y)
 
 let private apparentFontSize (inputFontSize: int) (target: MermaidGeometry) (actual: XYSize) =
-    float inputFontSize * fitScale target actual
+    float inputFontSize * svgUnitToPtScale target actual
 
 let private fontSizeErrorPct (targetFontSize: int) (inputFontSize: int) (target: MermaidGeometry) (actual: XYSize) =
     let apparent = apparentFontSize inputFontSize target actual
@@ -317,11 +324,12 @@ let private printMermaidRenderSummary (result: MermaidRenderResult) =
 
 let private tryAdjustedScale (currentScale: MermaidScale) (targetFontSize: int) (inputFontSize: int) (target: MermaidGeometry) (actual: XYSize) =
     let apparent = apparentFontSize inputFontSize target actual
+    let factor = apparent / float targetFontSize |> quantizeScale
     let desiredScale =
-        { currentScale with
-            X = currentScale.X * apparent / float targetFontSize |> quantizeScale }
+        { X = currentScale.X * factor |> quantizeScale
+          Y = currentScale.Y * factor |> quantizeScale }
 
-    if desiredScale.X > currentScale.X then Some desiredScale else None
+    if desiredScale.X > currentScale.X || desiredScale.Y > currentScale.Y then Some desiredScale else None
 
 let private renderMermaidSvg
         (info: MermaidMarkdownInfo)
@@ -351,11 +359,23 @@ let private renderMermaidSvg
 
     let geometryOpt = slide |> Option.bind (fun s -> geometryForPlacement s placement)
     let requestedScale = { X = (mmd.ScaleOpt |> Option.defaultValue 1.0 |> quantizeScale); Y = 1.0 }
+    let rawBase = addSvgVariantToCache info slide mmd.MermaidText targetFontSize unitScale
+    let rawSize = viewportSize rawBase.Path
     let aspectScale =
         geometryOpt
-        |> Option.map (fun target -> fitToAspectScale target (viewportSize (addSvgVariantToCache info slide mmd.MermaidText targetFontSize unitScale).Path))
+        |> Option.map (fun target -> fitToAspectScale target rawSize)
         |> Option.defaultValue unitScale
-    let baseScale = mergeScale requestedScale aspectScale
+    let fitScale =
+        geometryOpt
+        |> Option.map (fun target -> apparentFontSize targetFontSize target (aspectPaddedSize rawSize aspectScale) / float targetFontSize)
+        |> Option.defaultValue 1.0
+    let autoScale =
+        if fitScale > 1.0 then
+            { X = quantizeScale fitScale
+              Y = quantizeScale fitScale }
+        else
+            unitScale
+    let baseScale = mergeScale requestedScale (mergeScale aspectScale autoScale)
     let baseResult = addSvgVariantToCache info slide mmd.MermaidText targetFontSize baseScale
 
     let mkResult path created iteration inputFont scale errOpt =
@@ -395,7 +415,7 @@ let private renderMermaidSvg
                 | None ->
                     failwithf "Mermaid autosizing could not increase scale to eliminate a positive size error of %.1f%% on %s." initialErrPct slideText
             elif initialErrPct < -5.0 then
-                let fit = fitScale target initialSize
+                let fit = svgUnitToPtScale target initialSize
                 let desiredInputFontSize = float targetFontSize / fit |> Math.Ceiling |> int
                 let actualInputFontSize =
                     desiredInputFontSize

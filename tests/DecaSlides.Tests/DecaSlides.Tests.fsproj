@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
     <OutputType>Exe</OutputType>
     <GenerateProgramFile>false</GenerateProgramFile>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
@@ -22,6 +23,7 @@
     <Compile Include="..\..\src\Assets\SlideAssetsShared.fs" Link="Assets\SlideAssetsShared.fs" />
     <Compile Include="..\..\src\Transform\TransformSlideHelpers.fs" Link="Transform\TransformSlideHelpers.fs" />
     <Compile Include="..\..\src\Quality\DeckQualityHelpers.fs" Link="Quality\DeckQualityHelpers.fs" />
+    <Compile Include="..\..\src\Quality\TextPlaceholderMeasurement.fs" Link="Quality\TextPlaceholderMeasurement.fs" />
     <Compile Include="..\..\src\Quality\DeckQualityDetect.fs" Link="Quality\DeckQualityDetect.fs" />
     <Compile Include="TestHelpers.fs" />
     <Compile Include="PreprocessTests.fs" />

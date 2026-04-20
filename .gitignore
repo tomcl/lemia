@@ -1,6 +1,9 @@
 treeDir/*
 !treeDir/tree*.*
 
+temp/*
+
+
 
 ##################################################
 # OS / General junk

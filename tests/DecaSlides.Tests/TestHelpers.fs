@@ -56,7 +56,6 @@ let emptyPreprocessResult : SourceData =
           DeckInfo = DeckInfo.empty
           AssetSummaries = [] }
       Markdown = ""
-      ParsedMarkdown = []
       ResolvedSlideData = []
       }
 

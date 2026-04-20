@@ -559,7 +559,6 @@ let mermaidDeckMeta_ = mkLens (fun x -> x.DeckMeta) (fun deckMeta x -> { x with 
 type SourceData =
     { Deck: Deck
       Markdown: string
-      ParsedMarkdown: ParseOutput list
       /// Output-slide metadata resolved later during PPTX post-processing.
       /// This is empty immediately after preprocessing and is populated after
       /// logical slide data from Deck has been mapped onto output slide numbers.
@@ -568,25 +567,7 @@ type SourceData =
 
 let deck_ = mkLens (fun x -> x.Deck) (fun deck x -> { x with Deck = deck })
 let markdown_ = mkLens (fun x -> x.Markdown) (fun markdown x -> { x with Markdown = markdown })
-let parsedMarkdown_ = mkLens (fun x -> x.ParsedMarkdown) (fun parsedMarkdown x -> { x with ParsedMarkdown = parsedMarkdown })
 let resolvedSlideData_ = mkLens (fun x -> x.ResolvedSlideData) (fun resolvedSlideData x -> { x with ResolvedSlideData = resolvedSlideData })
-
-type MarkdownPassComparison =
-    { Path1Markdown: string
-      Path2Markdown: string
-      OutputDir: string
-      Pass1Path: string
-      Pass2Path: string
-      SummaryPath: string
-      Summary: string }
-
-let pass1Markdown_ = mkLens (fun x -> x.Path1Markdown) (fun pass1Markdown x -> { x with Path1Markdown = pass1Markdown })
-let pass2Markdown_ = mkLens (fun x -> x.Path2Markdown) (fun pass2Markdown x -> { x with Path2Markdown = pass2Markdown })
-let markdownComparisonOutputDir_ = mkLens (fun x -> x.OutputDir) (fun outputDir x -> { x with OutputDir = outputDir })
-let pass1Path_ = mkLens (fun x -> x.Pass1Path) (fun pass1Path x -> { x with Pass1Path = pass1Path })
-let pass2Path_ = mkLens (fun x -> x.Pass2Path) (fun pass2Path x -> { x with Pass2Path = pass2Path })
-let summaryPath_ = mkLens (fun x -> x.SummaryPath) (fun summaryPath x -> { x with SummaryPath = summaryPath })
-let summary_ = mkLens (fun x -> x.Summary) (fun summary x -> { x with Summary = summary })
 
 type SlideImageState =
     { TreeIndex: int }

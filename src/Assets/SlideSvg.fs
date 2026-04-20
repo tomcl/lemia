@@ -152,29 +152,19 @@ let private foreignObjectTextLines (fontSizePx: float) (fo: XElement) =
     textBlocks
     |> List.collect (wrapText maxChars)
 
-let private nodeLabelTextElement (fontSizePx: float) (fo: XElement) =
-    let width =
-        match fo.Attribute(XName.Get "width") with
-        | null -> 0.0
-        | attr -> tryParseSvgLength attr.Value |> Option.defaultValue 0.0
-
-    let height =
-        match fo.Attribute(XName.Get "height") with
-        | null -> 0.0
-        | attr -> tryParseSvgLength attr.Value |> Option.defaultValue fontSizePx
-
-    let lines = foreignObjectTextLines fontSizePx fo
-
+let private centeredTextBlock (className: string) (fontSizePx: float) (width: float) (height: float) (lines: string list) =
     if List.isEmpty lines then
         None
     else
-        let lineHeight = fontSizePx * 1.5
-        let textHeight = lineHeight * float lines.Length
-        let startY = ((height - textHeight) / 2.0) + (fontSizePx * 0.95)
+        let lineHeight = fontSizePx * mermaidSvgWrappedLineHeight
+        let textHeight =
+            if lines.Length <= 1 then fontSizePx
+            else fontSizePx + (float (lines.Length - 1) * lineHeight)
+        let startY = ((height - textHeight) / 2.0) + (fontSizePx * mermaidSvgWrappedBaselineOffset)
         let centerX = width / 2.0
         let textEl = XElement(svgNs + "text")
 
-        textEl.SetAttributeValue(XName.Get "class", "nodeLabel")
+        textEl.SetAttributeValue(XName.Get "class", className)
         textEl.SetAttributeValue(XName.Get "x", formatFloat centerX)
         textEl.SetAttributeValue(XName.Get "y", formatFloat startY)
         textEl.SetAttributeValue(XName.Get "text-anchor", "middle")
@@ -193,9 +183,103 @@ let private nodeLabelTextElement (fontSizePx: float) (fo: XElement) =
 
         Some textEl
 
+let private textBlockHeight (fontSizePx: float) (lines: string list) =
+    let lineHeight = fontSizePx * mermaidSvgWrappedLineHeight
+
+    if lines.Length <= 1 then
+        fontSizePx
+    else
+        fontSizePx + (float (lines.Length - 1) * lineHeight)
+
+let private nodeLabelTextElement (fontSizePx: float) (fo: XElement) =
+    let width =
+        match fo.Attribute(XName.Get "width") with
+        | null -> 0.0
+        | attr -> tryParseSvgLength attr.Value |> Option.defaultValue 0.0
+
+    let height =
+        match fo.Attribute(XName.Get "height") with
+        | null -> 0.0
+        | attr -> tryParseSvgLength attr.Value |> Option.defaultValue fontSizePx
+
+    let lines = foreignObjectTextLines fontSizePx fo
+
+    centeredTextBlock "nodeLabel" fontSizePx width height lines
+
 let private isNodeLabelForeignObject (fo: XElement) =
     fo.Name = svgNs + "foreignObject"
     && (fo.Ancestors(svgNs + "g") |> Seq.exists (hasClass "node"))
+
+let private isEdgeLabelForeignObject (fo: XElement) =
+    fo.Name = svgNs + "foreignObject"
+    && (fo.Ancestors(svgNs + "g") |> Seq.exists (hasClass "edgeLabel"))
+
+let private edgeLabelElement (fontSizePx: float) (fo: XElement) =
+    let width =
+        match fo.Attribute(XName.Get "width") with
+        | null -> 0.0
+        | attr -> tryParseSvgLength attr.Value |> Option.defaultValue 0.0
+
+    let height =
+        match fo.Attribute(XName.Get "height") with
+        | null -> 0.0
+        | attr -> tryParseSvgLength attr.Value |> Option.defaultValue fontSizePx
+
+    let lines = foreignObjectTextLines fontSizePx fo
+
+    if width <= 0.0 || height <= 0.0 || List.isEmpty lines then
+        None
+    else
+        let requiredHeight = max height (textBlockHeight fontSizePx lines)
+        let g = XElement(svgNs + "g")
+        let rect = XElement(svgNs + "rect")
+        rect.SetAttributeValue(XName.Get "class", "background")
+        rect.SetAttributeValue(XName.Get "x", "0")
+        rect.SetAttributeValue(XName.Get "y", "0")
+        rect.SetAttributeValue(XName.Get "width", formatFloat width)
+        rect.SetAttributeValue(XName.Get "height", formatFloat requiredHeight)
+        rect.SetAttributeValue(XName.Get "fill", mermaidEdgeLabelBackgroundFill)
+        rect.SetAttributeValue(XName.Get "opacity", "1")
+        rect.SetAttributeValue(XName.Get "stroke", "none")
+        rect.SetAttributeValue(XName.Get "style", $"fill:{mermaidEdgeLabelBackgroundFill};opacity:1;stroke:none")
+        g.Add rect
+
+        match centeredTextBlock "edgeLabelText" fontSizePx width requiredHeight lines with
+        | Some textEl ->
+            textEl.SetAttributeValue(XName.Get "fill", mermaidEdgeLabelTextFill)
+            textEl.SetAttributeValue(XName.Get "opacity", "1")
+            textEl.SetAttributeValue(XName.Get "style", $"fill:{mermaidEdgeLabelTextFill};opacity:1")
+            g.Add textEl
+            Some g
+        | None ->
+            None
+
+let private normalizeEdgeLabels (doc: XDocument) =
+    doc.Descendants(svgNs + "g")
+    |> Seq.filter (hasClass "edgeLabel")
+    |> Seq.iter (fun edgeLabel ->
+        edgeLabel.Descendants(svgNs + "rect")
+        |> Seq.iter (fun rect ->
+            rect.SetAttributeValue(XName.Get "fill", mermaidEdgeLabelBackgroundFill)
+            rect.SetAttributeValue(XName.Get "opacity", "1")
+            rect.SetAttributeValue(XName.Get "stroke", "none")
+            rect.SetAttributeValue(XName.Get "style", $"fill:{mermaidEdgeLabelBackgroundFill};opacity:1;stroke:none"))
+
+        edgeLabel.Descendants(svgNs + "text")
+        |> Seq.iter (fun text ->
+            text.SetAttributeValue(XName.Get "fill", mermaidEdgeLabelTextFill)
+            text.SetAttributeValue(XName.Get "opacity", "1")
+            text.SetAttributeValue(XName.Get "style", $"fill:{mermaidEdgeLabelTextFill};opacity:1")))
+
+    let root = doc.Root
+
+    if not (isNull root) then
+        root.Elements(svgNs + "g")
+        |> Seq.filter (hasClass "edgeLabels")
+        |> Seq.toList
+        |> List.iter (fun edgeLabels ->
+            edgeLabels.Remove()
+            root.Add edgeLabels)
 
 let svgPowerPointText (svgText: string) : string =
     let doc, _ = getRoot svgText
@@ -208,6 +292,16 @@ let svgPowerPointText (svgText: string) : string =
         match nodeLabelTextElement fontSizePx fo with
         | Some textEl -> fo.ReplaceWith textEl
         | None -> ())
+
+    doc.Descendants(svgNs + "foreignObject")
+    |> Seq.filter isEdgeLabelForeignObject
+    |> Seq.toList
+    |> List.iter (fun fo ->
+        match edgeLabelElement fontSizePx fo with
+        | Some g -> fo.ReplaceWith g
+        | None -> ())
+
+    normalizeEdgeLabels doc
 
     doc.ToString(SaveOptions.DisableFormatting)
 

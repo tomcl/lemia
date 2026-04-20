@@ -4,13 +4,24 @@ open System
 open System.IO
 open System.Xml.Linq
 open BuildTypes
+open DefaultParameters
 open PptxHelpers
+open TextPlaceholderMeasurement
 open Utilities
 
 type private FontSizes =
-    { TextPts: int option
-      SubListPts: int option
-      TablePts: int option }
+    { TextPts: float option
+      SubListPts: float option
+      TablePts: float option
+      ExplicitSlideTextFont: bool }
+
+type private TextPlaceholderStatus =
+    { PlaceholderName: string
+      OriginalExcessPct: float
+      FinalExcessPct: float
+      FinalTextPts: float
+      UsedExplicitUserFont: bool
+      Corrected: bool }
 
 let private textShapeNames =
     set [ "sp" ]
@@ -53,15 +64,14 @@ let private isEligibleTableShape (slideWidthEmu: int64) (slideHeightEmu: int64) 
 
 let private subListFontScale = 0.9
 
-let private implicitSubListPts (textPts: int) =
-    Math.Round(float textPts * subListFontScale, MidpointRounding.AwayFromZero)
-    |> int
+let private implicitSubListPts (textPts: float) =
+    textPts * subListFontScale
 
-let private pptxFontSizeUnits (points: int) =
-    points * 100
+let private pptxFontSizeUnits (points: float) =
+    int (Math.Round(points * 100.0, MidpointRounding.AwayFromZero))
 
 let private deckFontSizeOpt (points: int) =
-    if points > 0 then Some points else None
+    if points > 0 then Some(float points) else None
 
 let private globalSubListPts (deckMeta: DeckMetaData) =
     match deckFontSizeOpt deckMeta.GlobalTextSubListFontSize, deckFontSizeOpt deckMeta.GlobalTextFontSize with
@@ -77,23 +87,24 @@ let private effectiveFontSizes (deckMeta: DeckMetaData) (slideDataOpt: ResolvedO
 
     let textPts =
         slideMetaOpt
-        |> Option.bind _.TextFontSize
+        |> Option.bind (_.TextFontSize >> Option.map float)
         |> Option.orElseWith (fun () -> deckFontSizeOpt deckMeta.GlobalTextFontSize)
 
     let subListPts =
         slideMetaOpt
-        |> Option.bind _.TextFontSize
+        |> Option.bind (_.TextFontSize >> Option.map float)
         |> Option.map implicitSubListPts
         |> Option.orElseWith (fun () -> globalSubListPts deckMeta)
 
     let tablePts =
         slideMetaOpt
-        |> Option.bind _.TableFontSize
+        |> Option.bind (_.TableFontSize >> Option.map float)
         |> Option.orElseWith (fun () -> deckFontSizeOpt deckMeta.GlobalTableFontSize)
 
     { TextPts = textPts
       SubListPts = subListPts
-      TablePts = tablePts }
+      TablePts = tablePts
+      ExplicitSlideTextFont = slideMetaOpt |> Option.exists (fun meta -> meta.TextFontSize.IsSome) }
 
 let private getOrCreateRunProps (runLike: XElement) =
     match runLike.Element(xname aNs "rPr") with
@@ -119,7 +130,7 @@ let private getOrCreateEndParaRunProps (paragraph: XElement) =
     | endParaRPr ->
         endParaRPr
 
-let private setSizeAttr (sizePts: int) (el: XElement) =
+let private setSizeAttr (sizePts: float) (el: XElement) =
     let newValue = pptxFontSizeUnits sizePts
     let attrName = XName.Get "sz"
 
@@ -146,7 +157,7 @@ let private paragraphLevel (paragraph: XElement) =
         | None ->
             1
 
-let private setParagraphFontSize (sizePts: int) (paragraph: XElement) =
+let private setParagraphFontSize (sizePts: float) (paragraph: XElement) =
     let runChanged =
         paragraph.Elements()
         |> Seq.filter (fun el -> el.Name = xname aNs "r" || el.Name = xname aNs "fld")
@@ -211,6 +222,113 @@ let private applyTableFontSizesInSlide (rootDir: string) (slidePath: string) (sl
         |> Seq.collect (fun table -> table.Descendants(xname aNs "p"))
         |> Seq.fold (fun changed paragraph -> setParagraphFontSize sizePts paragraph || changed) false
 
+let private tryGetShapeName (shape: XElement) =
+    let nvName =
+        match shape.Name.LocalName with
+        | "sp" -> "nvSpPr"
+        | "pic" -> "nvPicPr"
+        | "graphicFrame" -> "nvGraphicFramePr"
+        | _ -> ""
+
+    if String.IsNullOrWhiteSpace nvName then
+        None
+    else
+        let nv = shape.Element(xname pNs nvName)
+        if isNull nv then None
+        else
+            let cNvPr = nv.Element(xname pNs "cNvPr")
+            if isNull cNvPr then None else tryGetAttrValue "name" cNvPr
+
+let private formatFontPts (fontPts: float) =
+    fontPts.ToString("0.0", Globalization.CultureInfo.InvariantCulture)
+
+let private formatSignedPct (value: float) =
+    sprintf "%+.1f%%" value
+
+let private excessPct (actualHeight: int64) (defaultHeight: int64) =
+    ((float actualHeight / float defaultHeight) - 1.0) * 100.0
+
+let private autosizeTextPlaceholderInSlide
+    (lecturePath: string option)
+    (deckMeta: DeckMetaData)
+    (slideNumber: int)
+    (slidePath: string)
+    (rootDir: string)
+    (sizes: FontSizes) =
+
+    let slideDoc = XDocument.Load slidePath
+    let inheritedTransformSources = getPlaceholderTransformSources slidePath
+    let slideWidthEmu, slideHeightEmu = getSlideSizeEmu rootDir
+
+    let defaultTextPts = sizes.TextPts |> Option.defaultValue (float deckMeta.GlobalTextFontSize)
+    let candidates = measureTextPlaceholders slideDoc slideWidthEmu slideHeightEmu inheritedTransformSources defaultTextPts
+
+    let originalOverflows =
+        candidates
+        |> List.filter (fun candidate -> candidate.ContentHeightEmu > candidate.AvailableHeightEmu)
+
+    let maxOriginalExcessPct =
+        originalOverflows
+        |> List.map (fun candidate -> excessPct candidate.ContentHeightEmu candidate.AvailableHeightEmu)
+        |> function
+            | [] -> None
+            | xs -> Some(List.max xs)
+
+    let adjustedDoc, finalSizes, finalMaxExcessPctOpt, corrected =
+        if sizes.ExplicitSlideTextFont || List.isEmpty originalOverflows then
+            slideDoc, sizes, maxOriginalExcessPct, false
+        else
+            let rec loop currentDoc currentTextPts currentSubListPts =
+                let currentSizes =
+                    { sizes with
+                        TextPts = currentTextPts
+                        SubListPts = currentSubListPts }
+                let currentDefaultTextPts = currentTextPts |> Option.defaultValue defaultTextPts
+
+                let changedText = applyTextFontSizesInSlide rootDir slidePath currentDoc currentSizes
+                let currentCandidates =
+                    measureTextPlaceholders currentDoc slideWidthEmu slideHeightEmu inheritedTransformSources currentDefaultTextPts
+
+                let currentMaxExcessPctOpt =
+                    currentCandidates
+                    |> List.map (fun candidate -> excessPct candidate.ContentHeightEmu candidate.AvailableHeightEmu)
+                    |> List.filter (fun pct -> pct > 0.0)
+                    |> function
+                        | [] -> None
+                        | xs -> Some(List.max xs)
+
+                match currentMaxExcessPctOpt, currentTextPts with
+                | None, _ -> currentDoc, currentSizes, Some 0.0, changedText
+                | Some _, None -> currentDoc, currentSizes, currentMaxExcessPctOpt, changedText
+                | Some pct, Some textPts when textPts <= textPlaceholderAutosizeMinFontPts ->
+                    currentDoc, currentSizes, Some pct, changedText
+                | Some _, Some textPts ->
+                    let nextTextPts = max textPlaceholderAutosizeMinFontPts (textPts * textPlaceholderAutosizeDecrementFactor)
+                    let nextSubListPts = currentSubListPts |> Option.map (fun _ -> implicitSubListPts nextTextPts)
+                    let nextDoc = XDocument.Parse(currentDoc.ToString())
+                    loop nextDoc (Some nextTextPts) nextSubListPts
+
+            loop slideDoc sizes.TextPts sizes.SubListPts
+
+    let changedTables = applyTableFontSizesInSlide rootDir slidePath adjustedDoc finalSizes
+    let changed = corrected || changedTables
+
+    if changed then
+        adjustedDoc.Save slidePath
+
+    let statuses =
+        candidates
+        |> List.filter (fun candidate -> candidate.ContentHeightEmu > candidate.AvailableHeightEmu)
+        |> List.map (fun candidate ->
+            { PlaceholderName = candidate.PlaceholderName
+              OriginalExcessPct = excessPct candidate.ContentHeightEmu candidate.AvailableHeightEmu
+              FinalExcessPct = finalMaxExcessPctOpt |> Option.defaultValue 0.0
+              FinalTextPts = finalSizes.TextPts |> Option.defaultValue 0.0
+              UsedExplicitUserFont = sizes.ExplicitSlideTextFont
+              Corrected = corrected })
+
+    changed, statuses
+
 let private applyFontSizesInSlide (deckMeta: DeckMetaData) (slideMdMap: Map<int, ResolvedOutputSlideData>) (slideNumber: int) (slidePath: string) (rootDir: string) =
     let sizes =
         slideMdMap
@@ -269,7 +387,22 @@ let applyFontSizesInAllSlides (state: PresentationPostProcessState) =
                 |> Array.sortBy fst
 
             for slideNum, slidePath in slideFiles do
-                if applyFontSizesInSlide deckMeta slideMdMap slideNum slidePath state.UnzipDir then
+                let baseChanged = applyFontSizesInSlide deckMeta slideMdMap slideNum slidePath state.UnzipDir
+                let sizes = slideMdMap |> Map.tryFind slideNum |> effectiveFontSizes deckMeta
+                let overflowChanged, statuses = autosizeTextPlaceholderInSlide state.SourceData.Deck.DeckMeta.SourceMdPath deckMeta slideNum slidePath state.UnzipDir sizes
+
+                statuses
+                |> List.iter (fun status ->
+                    let originalText = formatSignedPct status.OriginalExcessPct
+                    let finalText = formatSignedPct status.FinalExcessPct
+                    let finalSummary =
+                        if status.UsedExplicitUserFont then
+                            $"user fixed font={formatFontPts status.FinalTextPts}pt"
+                        else
+                            $"final={finalText} font={formatFontPts status.FinalTextPts}pt"
+                    log true $"Text overflow slide {slideNum} {status.PlaceholderName}: original={originalText} {finalSummary}")
+
+                if baseChanged || overflowChanged then
                     log state.Log $"Applied font sizing on slide {slideNum}"
 
         state

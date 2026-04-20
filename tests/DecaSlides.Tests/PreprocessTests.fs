@@ -83,7 +83,7 @@ graph TD
             let parsed = parseMarkdown src
             let collected = collectMermaidBlocks parsed
 
-            Expect.equal parsed.ParseOutput [
+            Expect.equal parsed [
                 MDHeader "## Intro"
                 MermaidBlock { MermaidText = "```mermaid"; ScaleOpt = None; FontSizePxOpt = None }
                 MDLine "graph TD"
@@ -91,7 +91,7 @@ graph TD
                 MDLine "```"
             ] "raw parse should leave Mermaid fences expanded until the explicit collection stage"
 
-            Expect.equal collected.ParseOutput [
+            Expect.equal collected [
                 MDHeader "## Intro"
                 MermaidBlock { MermaidText = "graph TD\n    A --> B"; ScaleOpt = None; FontSizePxOpt = None }
             ] "collectMermaidBlocks should collapse Mermaid fences into a single MermaidBlock"
@@ -105,10 +105,10 @@ graph TD
 
             let collected = parseMarkdown src |> collectMermaidBlocks
 
-            Expect.equal collected.ParseOutput [
+            Expect.equal collected [
                 MDHeader "## Intro"
                 MermaidBlock { MermaidText = "graph TD\n    A --> B"; ScaleOpt = Some 1.25; FontSizePxOpt = Some 24 }
-            ] "Mermaid fence attributes should be preserved for later path-2 rendering rather than being injected into the parsed body"
+            ] "Mermaid fence attributes should be preserved for later rendering rather than being injected into the parsed body"
 
         testCase "reads YAML settings and slide metadata without external tools" <| fun _ ->
             withTempDir "preprocess" (fun root ->
@@ -170,42 +170,7 @@ Second paragraph.
                 ] "paragraph spacing markers should become slide metadata"
                 Expect.equal (getYamlTreeDir mdPath) (Some "customTreeDir") "treeDir should be available from YAML")
 
-        testCase "exposes pass1 and pass2 markdown for comparison" <| fun _ ->
-            withTempDir "preprocess-passes" (fun root ->
-                let paths = presentationPaths root
-                let mdPath = Path.Combine(paths.LecturesDir, "topic", "lecture.md")
-                let assetDir = Path.Combine(paths.AssetsDir, "topic", "lecture_")
-                let sharedAssetDir = Path.Combine(paths.AssetsDir, "topic")
-
-                Directory.CreateDirectory assetDir |> ignore
-                Directory.CreateDirectory sharedAssetDir |> ignore
-
-                writeAllText mdPath "---
-title: Week 1 lecture
-footer: Week 1
-autocorrectwarnings: yes
----
-# Section
-## Intro
-First paragraph."
-
-                let mermaidPaths: MermaidAssetPaths =
-                    { AssetDir = assetDir
-                      SharedAssetDir = Some sharedAssetDir
-                      AssetCacheDir = paths.AssetCacheDir }
-
-                let result = preprocessMarkdown (fun _ _ -> ()) "mmdc" mermaidPaths mdPath
-                let outputDir = Path.Combine(root, "compare")
-                let comparison = compareMarkdownPaths (fun _ _ -> ()) "mmdc" mermaidPaths mdPath outputDir
-
-                Expect.equal comparison.Path2Markdown result.Markdown "comparison helper should expose the active pass2 markdown"
-                Expect.stringContains comparison.Path2Markdown "## Intro" "pass2 should render slide headings from the Deck"
-                Expect.isGreaterThan comparison.Path2Markdown.Length 0 "pass2 markdown should not be empty"
-                Expect.isTrue (File.Exists comparison.Pass1Path) "pass1 markdown should be saved for inspection"
-                Expect.isTrue (File.Exists comparison.Pass2Path) "pass2 markdown should be saved for inspection"
-                Expect.isTrue (File.Exists comparison.SummaryPath) "comparison summary should be saved for inspection")
-
-        testCase "pass2 rewrites markdown image references to absolute asset paths" <| fun _ ->
+        testCase "rendered markdown rewrites image references to absolute asset paths" <| fun _ ->
             withTempDir "preprocess-images" (fun root ->
                 let paths = presentationPaths root
                 let mdPath = Path.Combine(paths.LecturesDir, "topic", "lecture.md")
@@ -228,7 +193,7 @@ First paragraph."
                 let result = preprocessMarkdown (fun _ _ -> ()) "mmdc" mermaidPaths mdPath
                 let expectedPath = Path.GetFullPath(imagePath).Replace('\\', '/')
 
-                Expect.stringContains result.Markdown expectedPath "pass2 should rewrite markdown image references to absolute asset paths")
+                Expect.stringContains result.Markdown expectedPath "rendered markdown should rewrite image references to absolute asset paths")
 
         testCase "addSVGToCacheIfNeeded includes font and scale in the cache filename and requests svg output" <| fun _ ->
             withTempDir "mermaid-cache-key" (fun root ->
@@ -304,9 +269,11 @@ graph TD
 
                 let result = preprocessMarkdown run "mmdc" mermaidPaths mdPath
 
-                Expect.equal runCount 1 "pre-caching plus markdown generation should reuse the same cached Mermaid SVG"
-                Expect.isTrue (seenArgs |> List.forall (fun args -> not (args.Contains "-w ") && not (args.Contains "-H "))) "path-2 Mermaid SVG renders should not pass geometry to Mermaid CLI"
-                Expect.stringContains result.Markdown "_font=16_scale=" "the final markdown should link to the cached SVG variant")
+                Expect.equal runCount 2 "pre-caching plus markdown generation should render the raw Mermaid SVG once and one final cached SVG variant"
+                Expect.isTrue (seenArgs |> List.forall (fun args -> not (args.Contains "-w ") && not (args.Contains "-H "))) "Mermaid SVG renders should not pass geometry to Mermaid CLI"
+                Expect.stringContains result.Markdown "lecture_1_" "the final markdown should link to the slide-prefixed cached SVG variant"
+                Expect.stringContains result.Markdown "_font=" "the final markdown should include the cached Mermaid font size in the SVG variant name"
+                Expect.stringContains result.Markdown "_scale=" "the final markdown should include the cached Mermaid scale in the SVG variant name")
     ]
 
 [<Tests>]

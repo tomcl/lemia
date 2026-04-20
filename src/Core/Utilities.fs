@@ -6,6 +6,12 @@ open System.Text
 open System.Diagnostics
 open System.Security.Cryptography
 
+module List =
+    let tryMax (values: 'a list) =
+        match values with
+        | [] -> None
+        | x :: xs -> Some(List.fold max x xs)
+
 /// Split a list into chunks at a delimiter, returning the delimiter as the first element of every chunk except possibly the first one. 
 /// empty lists in the output are not allowed.
 /// For example, SplitBefore (fun x -> x = ',') "a,b,c" would return ["a"; ","; "b"; ","; "c"].

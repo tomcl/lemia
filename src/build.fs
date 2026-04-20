@@ -95,7 +95,6 @@ let knownTargets =
         "BuildFiguresFromPptx"
         "BuildMermaidSVGs"
         "BuildPresentations"
-        "CompareMarkdown"
         "Rebuild"
         "Default"
     ]
@@ -227,25 +226,6 @@ let shouldDebugMeta (args: string[]) = inArgs ["--debugmeta"; "-dm"] args
 
 let shouldLog (args: string[]) = inArgs ["--log"; "-l"] args
 
-let tryGetCompareSource (args: string[]) = tryGetArgValue ["--source"; "-s"] args
-
-let resolveMarkdownSource (paths: BuildPaths) (requested: string) =
-    let withMarkdownExtension (path: string) =
-        if endsWithIgnoreCase ".md" path then [ path ] else [ path; path + ".md" ]
-
-    let candidates =
-        [ requested
-          Path.Combine(paths.RepoRoot, requested)
-          Path.Combine(paths.LecturesDir, requested) ]
-        |> List.collect withMarkdownExtension
-        |> List.map Path.GetFullPath
-        |> List.distinct
-
-    match candidates |> List.tryFind File.Exists with
-    | Some path -> path
-    | None ->
-        failwithf "Markdown source not found for comparison: %s" requested
-
 let shouldDisplayHelp (args: string[]) = inArgs ["--help"; "-h"] args
 
 let displayHelp() =
@@ -256,7 +236,6 @@ let displayHelp() =
     printfn "  --target, -t <target>   Specify the target to run (default: Default)"
     printfn "  --backtrace, -b         Show full backtrace on errors"
     printfn "  --log, -l               Print full processing log output"
-    printfn "  --source, -s <path>     Markdown source path for CompareMarkdown"
     printfn "  --treedir, -td <path>   Override the tree picture directory for all presentations"
     printfn "  --savetmp, -st          Save temporary markdown files for debugging"
     printfn "  --debugmeta, -dm        Print readable per-slide metadata for slides that have metadata"
@@ -282,7 +261,7 @@ let printBuildFailure showBacktrace (ex: exn) =
     else
         eprintfn "Build failed: %s" ex.Message
 
-let configureTargets outputTempMd debugMeta logEnabled treeDirOverride compareSource =
+let configureTargets outputTempMd debugMeta logEnabled treeDirOverride =
     Target.create "Clean" (fun _ ->
         Shell.cleanDirs [ paths.OutDir; paths.TempDir ]
     )
@@ -316,25 +295,6 @@ let configureTargets outputTempMd debugMeta logEnabled treeDirOverride compareSo
             ()
     )
 
-    Target.create "CompareMarkdown" (fun _ ->
-        setupDirs paths
-
-        let requested =
-            compareSource
-            |> Option.defaultWith (fun () -> failwith "CompareMarkdown requires --source/-s <markdown path>.")
-
-        let mdPath = resolveMarkdownSource paths requested
-        let relMd = Path.GetRelativePath(paths.LecturesDir, mdPath)
-        let outputDir = Path.Combine(paths.OutDir, "compare", getRelativeDerivedDirectoryPath relMd)
-        let mermaidAssetPaths: Preprocess.MermaidAssetPaths =
-            { AssetDir = assetDirFor paths.AssetsDir paths.LecturesDir mdPath
-              SharedAssetDir = Some (sharedAssetDirFor paths.AssetsDir paths.LecturesDir mdPath)
-              AssetCacheDir = Path.Combine(paths.AssetCacheDir, "mermaid") }
-
-        let comparison = Preprocess.compareMarkdownPaths runQuiet toolPaths.MmdcCmd mermaidAssetPaths mdPath outputDir
-        printfn "%s" comparison.Summary
-    )
-
     Target.create "Rebuild" ignore
     Target.create "Default" ignore
 
@@ -356,7 +316,6 @@ let main args =
     let debugMeta = shouldDebugMeta args
     let logEnabled = shouldLog args
     let treeDirOverride = tryGetArgValue ["--treedir"; "-td"] args
-    let compareSource = tryGetCompareSource args
     let help = shouldDisplayHelp args
 
     if help then
@@ -366,7 +325,7 @@ let main args =
         try
             match resolveTargetName args with
             | Ok targetName ->
-                configureTargets outputTemp debugMeta logEnabled treeDirOverride compareSource
+                configureTargets outputTemp debugMeta logEnabled treeDirOverride
                 Target.runOrDefaultWithArguments targetName
                 0
             | Error message ->

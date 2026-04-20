@@ -1,7 +1,8 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
     <LangVersion>preview</LangVersion>
     <RollForward>LatestMajor</RollForward>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
@@ -23,8 +24,6 @@
     <Compile Include="src\Pptx\PptxMath.fs" />
     <Compile Include="src\Pptx\PptxAlign.fs" />
     <Compile Include="src\Pptx\PptxLineEditing.fs" />
-    <Compile Include="src\Pptx\PptxFonts.fs" />
-    <Compile Include="src\Pptx\PptxEditing.fs" />
     <Compile Include="src\Preprocess\PreprocessMetadata.fs" />
     <Compile Include="src\Preprocess\PreprocessParsing.fs" />
     <Compile Include="src\Preprocess\PreprocessDeck.fs" />
@@ -32,8 +31,11 @@
     <Compile Include="src\Preprocess\Preprocess.fs" />
     <Compile Include="src\Transform\TransformSlideHelpers.fs" />
     <Compile Include="src\Quality\DeckQualityHelpers.fs" />
+    <Compile Include="src\Quality\TextPlaceholderMeasurement.fs" />
     <Compile Include="src\Quality\DeckQualityDetect.fs" />
     <Compile Include="src\Quality\DeckQualityCorrect.fs" />
+    <Compile Include="src\Pptx\PptxFonts.fs" />
+    <Compile Include="src\Pptx\PptxEditing.fs" />
     <Compile Include="src\Transform\TransformSlides.fs" />
     <Compile Include="src\build.fs" />
     <Compile Include="src\Program.fs" />

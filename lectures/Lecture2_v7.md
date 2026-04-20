@@ -447,7 +447,7 @@ Assembler notation is designed so that the mnemonic and operands tell you what $
 
 ## Above and below the ISA
 
-<!-- colwidth=30 textfontsize=20-->
+<!-- colwidth=50 -->
 
 ```mermaid
 graph TB
