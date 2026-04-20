@@ -48,7 +48,7 @@ let validateAssetCollisions (lecturesDir: string) =
 
             Some(
                 sprintf
-                    "Asset source collision in %s: multiple files map to the same %s '%s'.%s%s"
+                    "Asset source collision in %s: multiple files map to the same %s '%s'.%s%s. Rename or remove conflicting files."
                     (collapseParentSegmentsForDisplay dir)
                     kind
                     stem
@@ -57,5 +57,7 @@ let validateAssetCollisions (lecturesDir: string) =
             )
     )
     |> function
-        | Some message -> failwith message
+        | Some message -> 
+            printfn "%s" message
+            failwith "Asset name collision detected. Please rename or remove conflicting files."
         | None -> ()

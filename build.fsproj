@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="src\Core\Optics.fs" />
+    <Compile Include="src\core\ErrorHandling.fs" />
     <Compile Include="src\Core\BuildTypes.fs" />
     <Compile Include="src\Core\DefaultParameters.fs" />
     <Compile Include="src\Core\Utilities.fs" />
