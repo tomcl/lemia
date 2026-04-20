@@ -2,6 +2,7 @@ module DeckQualityDetect
 open Optics
 open Optics.Operators
 open BuildTypes
+open ErrorHandling
 open DeckQualityHelpers
 open Preprocess
 open TransformSlideHelpers
@@ -76,5 +77,5 @@ let checkAndResolveOutputSlideMetadata (lecturePath: string option) (state: Pres
         resolvedState
     | Error(logicalSlideNumber, message) ->
         let problem = extraSlideProblem lecturePath logicalSlideNumber message
-        eprintfn "%s" (formatProblem problem)
-        failwithf "Presentation build failed due to slide content overflow."
+        let userMessage = formatProblem problem
+        raiseStandardError DeckQualityError (Some userMessage) "Presentation build failed due to slide content overflow."

@@ -6,6 +6,7 @@ open System.IO.Compression
 open System.Xml.Linq
 open DocumentFormat.OpenXml.Packaging
 open DocumentFormat.OpenXml.Validation
+open ErrorHandling
 open Utilities
 
 let pNs = XNamespace.Get "http://schemas.openxmlformats.org/presentationml/2006/main"
@@ -302,14 +303,14 @@ let private getImageContentType (ext: string) =
     | ".tif"
     | ".tiff" -> "image/tiff"
     | ".webp" -> "image/webp"
-    | x -> failwithf "Unsupported image extension: %s" x
+    | x -> raiseStandardError ImageProcessingError (Some $"Unsupported image extension: {x}") "Unsupported image extension: %s" x
 
 let private getImageRelationshipType =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"
 
 let getSlidePath (rootDir: string) (slideNumber: int) =
     if slideNumber <= 0 then
-        failwith "slideNumber must be >= 1"
+        raiseUnknownError "slideNumber must be >= 1"
     Path.Combine(rootDir, "ppt", "slides", $"slide{slideNumber}.xml")
 
 let private getSlideRelsPath (rootDir: string) (slideNumber: int) =
@@ -427,7 +428,7 @@ let private ensureSlideRelsExists (relsPath: string) =
 
 let copyImageIntoMedia (rootDir: string) (imagePath: string) =
     if not (File.Exists imagePath) then
-        failwithf "Image file not found: %s" imagePath
+        raiseAssetGenerationError (Some $"Image file not found: {imagePath}") imagePath "Image file not found: %s" imagePath
 
     let ext = Path.GetExtension imagePath
     let mediaDir = getMediaDir rootDir
@@ -509,7 +510,7 @@ let insertPictureIntoSlide (slidePath: string) (relationshipId: string) (imageNa
     let shapeTree =
         slideDoc.Descendants(xname pNs "spTree")
         |> Seq.tryHead
-        |> Option.defaultWith (fun () -> failwithf "No p:spTree found in slide: %s" slidePath)
+        |> Option.defaultWith (fun () -> raiseStandardError PptxFileError (Some $"No p:spTree found in slide: {slidePath}") "No p:spTree found in slide: %s" slidePath)
 
     let shapeId = nextShapeId slideDoc
     let slideRootDir =
@@ -545,7 +546,7 @@ let slideShapeElements (shapeNames: Set<string>) (slideDoc: XDocument) =
 
 let unzipPptx (pptxPath: string) (unzipDirOpt: string option) =
     if not (File.Exists pptxPath) then
-        failwithf "PPTX file not found: %s" pptxPath
+        raiseStandardError PptxFileError (Some $"PPTX file not found: {pptxPath}") "PPTX file not found: %s" pptxPath
 
     let fullPptxPath = Path.GetFullPath pptxPath
 
@@ -569,7 +570,7 @@ let updateSlideInPlace (pptxPath: string) (slideNumber: int) (update: string -> 
 
     let slidePath = getSlidePath unzipDir slideNumber
     if not (File.Exists slidePath) then
-        failwithf "Slide %d not found: %s" slideNumber slidePath
+        raisePptxProcessingError (Some $"Slide {slideNumber} not found: {slidePath}") slideNumber "Slide %d not found: %s" slideNumber slidePath
 
     let relsPath = getSlideRelsPath unzipDir slideNumber
     update unzipDir slidePath relsPath
@@ -617,7 +618,7 @@ let zipExpandedPptx (pptxPath: string) (unzipDirOpt: string option) : string opt
 
 let validatePptxFile (pptxPath: string) =
     if not (File.Exists pptxPath) then
-        failwithf "PPTX file not found: %s" pptxPath
+        raiseStandardError PptxFileError (Some $"PPTX file not found: {pptxPath}") "PPTX file not found: %s" pptxPath
 
     use doc = PresentationDocument.Open(pptxPath, false)
     let validator = OpenXmlValidator()
@@ -640,4 +641,5 @@ let validatePptxFile (pptxPath: string) =
             | _ -> $"- {err.Description} [{part} {path}]"
 
         let details = errors |> List.map formatError |> String.concat Environment.NewLine
-        failwithf "Generated PPTX failed Open XML validation: %s%s%s" pptxPath Environment.NewLine details
+        let userMessage = $"Generated PPTX failed Open XML validation: {pptxPath}{Environment.NewLine}{details}"
+        raiseStandardError PptxFileError (Some userMessage) "Generated PPTX failed Open XML validation: %s%s%s" pptxPath Environment.NewLine details

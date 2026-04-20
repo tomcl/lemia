@@ -4,6 +4,7 @@ open System
 open System.IO
 open System.Text
 open BuildTypes
+open ErrorHandling
 open Utilities
 
 /// Human-readable syntax help for supported slide metadata comments.
@@ -33,7 +34,9 @@ Examples:
 - `<!-- table2col1=25 table2col2=75 -->`"""
 
 let private failMetadata fmt =
-    Printf.ksprintf (fun msg -> failwithf "%s%s%s" msg Environment.NewLine metaDataSyntax) fmt
+    Printf.ksprintf (fun msg ->
+        let userMessage = msg + Environment.NewLine + metaDataSyntax
+        raiseMetadataError userMessage "%s" msg) fmt
 
 /// Normalizes all newline variants to `\n` before metadata processing.
 let normaliseNewlines (s: string) =
@@ -178,7 +181,7 @@ let private tryFindYamlInt (yaml: Map<string, string>) (key: string) : int optio
     | Some v ->
         match Int32.TryParse v with
         | true, n -> Some n
-        | _ -> failwithf "Invalid integer value for YAML key '%s': %s" key v
+        | _ -> raiseMetadataError $"Invalid integer value for YAML key '{key}': {v}" "Invalid integer value for YAML key '%s': %s" key v
     | None ->
         None
 
@@ -194,7 +197,7 @@ let private tryFindYamlBoolOpt (yaml: Map<string, string>) (key: string) : bool 
         | "no"
         | "off"
         | "0" -> Some false
-        | _ -> failwithf "Invalid boolean value for YAML key '%s': %s" key v
+        | _ -> raiseMetadataError $"Invalid boolean value for YAML key '{key}': {v}" "Invalid boolean value for YAML key '%s': %s" key v
     | None ->
         None
 
@@ -225,7 +228,9 @@ let getYamlTreeDir inputMdPath =
 
 let private validateLeadingSlideMetadata (md: SlideMeta) =
    if { md with Tree = None; StartIndex = None } <> SlideMeta.empty then
-        failwith "Metadata before the first slide header only supports 'tree', 'treewidth', and 'startindex'."
+        raiseMetadataError
+            "Metadata before the first slide header only supports 'tree', 'treewidth', and 'startindex'."
+            "Metadata before the first slide header only supports 'tree', 'treewidth', and 'startindex'."
 
 /// Extracts at most one slide metadata comment per slide from parsed markdown, validating the special pre-header case.
 let slideCommentMetadataFromParsed (parsed: ParseOutput list) : (int * SlideMeta) list =
@@ -255,6 +260,6 @@ let slideCommentMetadataFromParsed (parsed: ParseOutput list) : (int * SlideMeta
 
     match duplicatedMetadataSlides with
     | [] ->
-        slideLines |> List.map (function | (n, MetaData md) -> n, md | _ -> failwith "What? Expected MetaData")
+        slideLines |> List.map (function | (n, MetaData md) -> n, md | _ -> raiseUnknownError "Expected MetaData while collecting slide metadata.")
     | (n, _) :: _ ->
-        failwithf $"Multiple metadata comments found for slide {n}"
+        raiseMetadataError $"Multiple metadata comments found for slide {n}" "Multiple metadata comments found for slide %d" n

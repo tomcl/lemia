@@ -2,6 +2,7 @@ module internal PreprocessDeck
 open PreprocessParsing
 open System
 open BuildTypes
+open ErrorHandling
 open Utilities
 
 let private mapSlideEntries (getEntries: ParseOutput list -> (int * 'a) list) (parsed: ParseOutput list) : Map<int, 'a> =
@@ -224,7 +225,8 @@ let private slideLayoutFromItems (slideNumber: int) (items: ParseOutput list) : 
     | MDSection title :: rest when removeInitialBlanks rest = [] ->
         Section title
     | MDSection line :: rest ->
-        failwithf $"Section slide {slideNumber}:{line} contains unexpected content {rest} below the section heading."
+        let message = $"Section slide {slideNumber}:{line} contains unexpected content {rest} below the section heading."
+        raiseStandardError MarkdownParsingError (Some message) "%s" message
     | MDHeader hdr :: rest ->
         match splitBeforeBy (function | MDRule -> true | _ -> false) rest with
         | [ lhsItems; (_rule :: rhsItems) ] ->
@@ -234,9 +236,11 @@ let private slideLayoutFromItems (slideNumber: int) (items: ParseOutput list) : 
         | [] ->
             OneColumn(OtherContent [])
         | _chunks ->
-            failwithf $"Slide {slideNumber}{hdr} contains more than one horizontal rule, which is not supported."
+            let message = $"Slide {slideNumber}{hdr} contains more than one horizontal rule, which is not supported."
+            raiseStandardError MarkdownParsingError (Some message) "%s" message
     | _ ->
-        failwithf $"Expected logical slide {slideNumber} to start with a slide or section header."
+        let message = $"Expected logical slide {slideNumber} to start with a slide or section header."
+        raiseStandardError MarkdownParsingError (Some message) "%s" message
 
 let private slideMetadataEntriesFromParsed (parsed: ParseOutput list) =
     PreprocessMetadata.slideCommentMetadataFromParsed parsed

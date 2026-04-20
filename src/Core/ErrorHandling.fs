@@ -19,16 +19,20 @@ value to classify the error and provide a user message.
 
 
 type StandardErrorType =
-    | MarkdownParsingError  
+    | MarkdownParsingError
+    | MissingAssetError
+    | OutputFileLocked
+    | ExternalToolError
+    | ImageProcessingError
+    | SvgProcessingError
+    | PptxFileError
+    | DeckQualityError
 
-type StandardErrorWrapper = { 
+type StandardErrorWrapper = {
     ErrorName: StandardErrorType
     UserMessage: string option
     SystemMessage: string
 }
-
-
-
 
 
 type PresentationBuildError =
@@ -40,6 +44,28 @@ type PresentationBuildError =
 
 exception PresentationBuilderException of PresentationBuildError
 
+let raisePresentationBuildError (error: PresentationBuildError) : 'a =
+    raise (PresentationBuilderException error)
+
+let raiseUnknownError fmt =
+    Printf.ksprintf (fun msg -> raisePresentationBuildError (UnknownError msg)) fmt
+
+let raiseStandardError (errorName: StandardErrorType) (userMessage: string option) fmt =
+    Printf.ksprintf (fun msg ->
+        raisePresentationBuildError
+            (StandardError
+                { ErrorName = errorName
+                  UserMessage = userMessage
+                  SystemMessage = msg })) fmt
+
+let raiseMetadataError (userMessage: string) fmt =
+    Printf.ksprintf (fun msg -> raisePresentationBuildError (MetadataError (userMessage, msg))) fmt
+
+let raiseAssetGenerationError (userMessage: string option) (path: string) fmt =
+    Printf.ksprintf (fun msg -> raisePresentationBuildError (AssetGenerationFailed (userMessage, path, msg))) fmt
+
+let raisePptxProcessingError (userMessage: string option) (slide: int) fmt =
+    Printf.ksprintf (fun msg -> raisePresentationBuildError (PptxProcessingFailed (userMessage, slide, msg))) fmt
 
 
 /// Extracts a user-friendly error message from a `PresentationBuildError` when available, 
@@ -47,11 +73,11 @@ exception PresentationBuilderException of PresentationBuildError
 /// The intent is that user-reportable error messages are formatted by the code that throws the exception. 
 let getUserErrorMessage (error: PresentationBuildError) : string option =
     match error with
-    | AssetGenerationFailed (Some userMsg, path, msg) -> Some msg
-    | PptxProcessingFailed (Some userMsg, slide, msg) -> Some msg
-    | MetadataError (userMsg, msg) -> Some userMsg
-    | StandardError { ErrorName=name; UserMessage = Some userMsg; SystemMessage = msg} -> Some msg
-    | UnknownError msg -> None
+    | AssetGenerationFailed (Some userMsg, _, _) -> Some userMsg
+    | PptxProcessingFailed (Some userMsg, _, _) -> Some userMsg
+    | MetadataError (userMsg, _) -> Some userMsg
+    | StandardError { UserMessage = Some userMsg } -> Some userMsg
+    | UnknownError _ -> None
     | _ -> None
 
 let getSystemErrorMessage (error: PresentationBuildError) : string =

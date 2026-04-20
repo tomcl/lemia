@@ -38,8 +38,8 @@ let rebuildOnePresentation
     (debugMeta: bool)
     (logEnabled: bool)
     (treeDirOverride: string option)
-    ((state, rebuilt): SlideImageState * string list)
-    (md: string) : Result<SlideImageState * string list, PresentationBuildError> =
+    ((state, rebuilt): BuildState * string list)
+    (md: string) : Result<BuildState * string list, PresentationBuildError> =
 
     try
         let print = log logEnabled
@@ -184,6 +184,7 @@ let rebuildOnePresentation
             Ok (state, rebuilt)
     with
     | PresentationBuilderException builderError -> Error builderError
+    | ex -> Error (UnknownError ex.Message)
 
 
 /// Builds stale presentation files from markdown sources.
@@ -223,15 +224,14 @@ let createPresentationFiles
             (treeDirOverride: string option)
 
     let rebuilt =
-        (Ok (SlideImageState.empty, []), mdFiles)
+        (Ok (BuildState.empty, []), mdFiles)
         ||> Array.fold (fun state md -> state |> Result.bind (fun slideState -> rebuild slideState md)) 
         |> function
             | Ok (_, rebuilt) -> rebuilt
             | Error error ->
                 error
                 |> getUserErrorMessage
-                |> Option.iter (printfn "%A") // print out any user-friendly error details we can extract
-                // for now, this function will fail the whole build with a FAKE error message on any error.
-                failwith $"{ErrorHandling.getSystemErrorMessage error}" 
+                |> Option.iter (printfn "%s")
+                failwithf "%s" (getSystemErrorMessage error)
     printAlways "presentation build complete."
     rebuilt |> List.rev |> List.toArray

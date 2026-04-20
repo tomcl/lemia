@@ -10,6 +10,7 @@ footer: DECA2 Lecture 2
 
 
 
+
 Last week:
 
 * An instruction is a structured bit pattern

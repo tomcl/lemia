@@ -6,8 +6,12 @@ open System.Text.RegularExpressions
 open System.Xml.Linq
 open BuildTypes
 open DefaultParameters
+open ErrorHandling
 
 let private svgNs = XNamespace.Get "http://www.w3.org/2000/svg"
+
+let private failSvg userMessage fmt =
+    Printf.ksprintf (fun msg -> raiseStandardError SvgProcessingError (Some userMessage) "%s" msg) fmt
 
 let private tryParseFloatInvariant (text: string) =
     match Double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture) with
@@ -36,7 +40,7 @@ let private getRoot (svgText: string) =
     let root = doc.Root
 
     if isNull root || root.Name <> svgNs + "svg" then
-        failwith "Expected SVG root element."
+        raiseStandardError SvgProcessingError (Some "Expected SVG root element.") "Expected SVG root element."
 
     doc, root
 
@@ -52,9 +56,9 @@ let private tryGetViewBoxSize (root: XElement) =
         | [ _minX; _minY; widthText; heightText ] ->
             match tryParseFloatInvariant widthText, tryParseFloatInvariant heightText with
             | Some width, Some height when width > 0.0 && height > 0.0 -> Some(XYSize.toXYSize(width, height))
-            | _ -> failwithf "Invalid SVG viewBox: %s" attr.Value
+            | _ -> failSvg (sprintf "Invalid SVG viewBox: %s" attr.Value) "Invalid SVG viewBox: %s" attr.Value
         | _ ->
-            failwithf "Invalid SVG viewBox: %s" attr.Value
+            failSvg (sprintf "Invalid SVG viewBox: %s" attr.Value) "Invalid SVG viewBox: %s" attr.Value
 
 let private getWidthHeightSize (root: XElement) =
     let widthAttr = root.Attribute(XName.Get "width")
@@ -67,7 +71,7 @@ let private getWidthHeightSize (root: XElement) =
     | widthAttr, heightAttr ->
         match tryParseSvgLength widthAttr.Value, tryParseSvgLength heightAttr.Value with
         | Some width, Some height when width > 0.0 && height > 0.0 -> Some(XYSize.toXYSize(width, height))
-        | _ -> failwithf "Invalid SVG width/height: width=%s height=%s" widthAttr.Value heightAttr.Value
+        | _ -> failSvg (sprintf "Invalid SVG width/height: width=%s height=%s" widthAttr.Value heightAttr.Value) "Invalid SVG width/height: width=%s height=%s" widthAttr.Value heightAttr.Value
 
 let svgViewportSize (svgText: string) : XYSize =
     let _, root = getRoot svgText
@@ -77,7 +81,7 @@ let svgViewportSize (svgText: string) : XYSize =
     | None ->
         match getWidthHeightSize root with
         | Some size -> size
-        | None -> failwith "SVG is missing both a usable viewBox and width/height."
+        | None -> raiseStandardError SvgProcessingError (Some "SVG is missing both a usable viewBox and width/height.") "SVG is missing both a usable viewBox and width/height."
 
 let private formatFloat (value: float) =
     value.ToString("0.###", CultureInfo.InvariantCulture)
@@ -307,7 +311,7 @@ let svgPowerPointText (svgText: string) : string =
 
 let svgScaleXY (svgText: string) (xScale: float) (yScale: float) : string =
     if xScale < 1.0 || yScale < 1.0 then
-        failwithf "SVG scales must be >= 1.0, got %.2fx%.2f" xScale yScale
+        failSvg (sprintf "SVG scales must be >= 1.0, got %.2fx%.2f" xScale yScale) "SVG scales must be >= 1.0, got %.2fx%.2f" xScale yScale
 
     if xScale = 1.0 && yScale = 1.0 then
         svgText
@@ -328,6 +332,7 @@ let svgScaleXY (svgText: string) (xScale: float) (yScale: float) : string =
         root.SetAttributeValue(XName.Get "viewBox", viewBoxText)
         root.SetAttributeValue(XName.Get "width", formatFloat scaledWidth)
         root.SetAttributeValue(XName.Get "height", formatFloat scaledHeight)
+
         doc.ToString(SaveOptions.DisableFormatting)
 
 let svgScale (svgText: string) (scale: float) : string =

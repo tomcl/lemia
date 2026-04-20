@@ -64,7 +64,7 @@ let postProcessState (unzipDir: string) (parseOutput: SourceData) : Presentation
       UnzipDir = unzipDir
       Log = false
       AdjustedSlides = Set.empty
-      SlideImageState = SlideImageState.empty }
+      SlideImageState = BuildState.empty }
 
 let createSlideXml (slidePath: string) (titleText: string option) =
     let titleShape =

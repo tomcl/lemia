@@ -3,6 +3,7 @@ module TransformSlideHelpers
 open System
 open System.IO
 open BuildTypes
+open ErrorHandling
 open SlideAssetsShared
 open Utilities
 
@@ -284,8 +285,8 @@ let validateMarkdownAssets (paths: PresentationPaths) (mdPath: string) =
         | Ok(Some resolvedPath) when File.Exists resolvedPath ->
             ()
         | _ ->
-            eprintfn "%s" (missingAssetMessage paths refText mdPath)
-            raise (MissingAssetException "Missing asset"))
+            let userMessage = missingAssetMessage paths refText mdPath
+            raiseStandardError MissingAssetError (Some userMessage) "Missing asset referenced from markdown '%s': %s" mdPath refText)
 let private hasInterestingDebugMetadata (slide: ParsedSlide) =
     let hasDerivedInfo =
         slide.SlideInfo.ParagraphVSpace <> []

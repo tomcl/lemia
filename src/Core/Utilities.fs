@@ -5,6 +5,7 @@ open System.IO
 open System.Text
 open System.Diagnostics
 open System.Security.Cryptography
+open ErrorHandling
 
 module List =
     let tryMax (values: 'a list) =
@@ -157,10 +158,13 @@ let ensureFileIsUnlockedOrFail (path: string) =
         with
         | :? IOException as ex when isFileLockedIoException ex ->
             let displayPath = collapseParentSegmentsForDisplay path
-            eprintfn "Cannot write PowerPoint output because the file is locked by PowerPoint."
-            eprintfn "Close the presentation in PowerPoint and then run the build again."
-            eprintfn "Locked file: %s" displayPath
-            failwithf "%s is locked" displayPath
+            let userMessage =
+                String.concat Environment.NewLine
+                    [ "Cannot write PowerPoint output because the file is locked by PowerPoint."
+                      "Close the presentation in PowerPoint and then run the build again."
+                      $"Locked file: {displayPath}" ]
+
+            raiseStandardError OutputFileLocked (Some userMessage) "%s is locked" displayPath
 
 let getFileHash256 (path: string) =
     use sha = SHA256.Create()
@@ -198,7 +202,15 @@ let run cmd args =
         eprintfn "%s" stderr
 
     if p.ExitCode <> 0 then
-        failwithf "Command failed with exit code %d: %s %s" p.ExitCode cmd args
+        let userMessage =
+            [ stdout; stderr ]
+            |> List.filter (String.IsNullOrWhiteSpace >> not)
+            |> String.concat Environment.NewLine
+            |> function
+                | "" -> None
+                | text -> Some text
+
+        raiseStandardError ExternalToolError userMessage "Command failed with exit code %d: %s %s" p.ExitCode cmd args
 
 /// Runs a command quietly and fails if the command exits with a non-zero code.
 let runQuiet cmd args =
@@ -227,6 +239,6 @@ let runQuiet cmd args =
             |> String.concat Environment.NewLine
 
         match output with
-        | "" -> failwithf "Command failed with exit code %d: %s %s" p.ExitCode cmd args
-        | text -> failwithf "Command failed with exit code %d: %s %s%s%s" p.ExitCode cmd args Environment.NewLine text
+        | "" -> raiseStandardError ExternalToolError None "Command failed with exit code %d: %s %s" p.ExitCode cmd args
+        | text -> raiseStandardError ExternalToolError (Some text) "Command failed with exit code %d: %s %s%s%s" p.ExitCode cmd args Environment.NewLine text
 

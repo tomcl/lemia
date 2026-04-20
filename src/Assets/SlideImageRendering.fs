@@ -7,6 +7,7 @@ open SixLabors.ImageSharp.Formats.Jpeg
 open SixLabors.ImageSharp.Metadata.Profiles.Exif
 open SixLabors.ImageSharp.PixelFormats
 open SixLabors.ImageSharp.Processing
+open ErrorHandling
 open Utilities
 
 type TreeImagePaths =
@@ -18,7 +19,7 @@ module PictureProcessing =
             let info = Image.Identify path
 
             if isNull info then
-                failwithf "Warning: Failed to identify image %s" path
+                raiseAssetGenerationError (Some $"Failed to identify image {path}") path "Failed to identify image %s" path
 
             let orientation =
                 match info.Metadata.ExifProfile with
@@ -35,7 +36,7 @@ module PictureProcessing =
                 info.Width, info.Height
         with
         | ex ->
-            failwithf "Warning: Failed to load image %s: %s" path ex.Message
+            raiseAssetGenerationError (Some $"Failed to load image {path}: {ex.Message}") path "Failed to load image %s: %s" path ex.Message
 
     let private isPortraitImage (path: string) =
         let width, height = dimensionsOfImage path
@@ -51,8 +52,8 @@ module PictureProcessing =
         |> Array.filter isPortraitImage
         |> fun files ->
             if files.Length = 0 then
-                failwithf $"No portrait JPG files found in directory: {dir}. \
-                    Please add some portrait JPG images to this directory to make backgrounds and try again."
+                let message = $"No portrait JPG files found in directory: {dir}. Please add some portrait JPG images to this directory to make backgrounds and try again."
+                raiseAssetGenerationError (Some message) dir "%s" message
             else
                 files
 
@@ -68,7 +69,7 @@ let makeLeftPanelSlideImage
     : unit =
 
     if not (File.Exists inputPath) then
-        failwithf "Input image not found: %s" inputPath
+        raiseAssetGenerationError (Some $"Input image not found: {inputPath}") inputPath "Input image not found: %s" inputPath
 
     let slideHeight = 1600
     let slideWidth = int (Math.Round(float slideHeight * 16.0 / 9.0))   // 2844
@@ -98,7 +99,7 @@ let makeLeftPanelSlideImage
 /// Returns the cached left-panel slide image for a source tree image, rendering it on demand.
 let getCachedLeftPanelSlideImage (paths: TreeImagePaths) (inputPath: string) (leftTreePanelPct: int) =
     if not (File.Exists inputPath) then
-        failwithf "Input image not found: %s" inputPath
+        raiseAssetGenerationError (Some $"Input image not found: {inputPath}") inputPath "Input image not found: %s" inputPath
 
     ensureDir paths.CacheDir
 

@@ -3,6 +3,7 @@ module BuildTypes
 
 open System
 open Optics
+open System.Xml.Linq
 
 let private mkLens getter setter = Lens.create getter setter
 
@@ -569,21 +570,23 @@ let deck_ = mkLens (fun x -> x.Deck) (fun deck x -> { x with Deck = deck })
 let markdown_ = mkLens (fun x -> x.Markdown) (fun markdown x -> { x with Markdown = markdown })
 let resolvedSlideData_ = mkLens (fun x -> x.ResolvedSlideData) (fun resolvedSlideData x -> { x with ResolvedSlideData = resolvedSlideData })
 
-type SlideImageState =
-    { TreeIndex: int }
+type BuildState =
+    { TreeIndex: int 
+    }
 
 let treeIndex_ = mkLens (fun x -> x.TreeIndex) (fun treeIndex x -> { x with TreeIndex = treeIndex })
 
-module SlideImageState =
+
+module BuildState =
     let empty =
-        { TreeIndex = 0 }
+        { TreeIndex = 0}
 
 type PresentationPostProcessState =
     { SourceData: SourceData
       UnzipDir: string
       Log: bool
       AdjustedSlides: Set<int>
-      SlideImageState: SlideImageState }
+      SlideImageState: BuildState }
 
 let sourceData_ = mkLens (fun x -> x.SourceData) (fun sourceData x -> { x with SourceData = sourceData })
 let unzipDir_ = mkLens (fun x -> x.UnzipDir) (fun unzipDir x -> { x with UnzipDir = unzipDir })

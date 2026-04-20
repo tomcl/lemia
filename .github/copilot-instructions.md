@@ -10,3 +10,6 @@
 - For text placeholder overflow autofit in this repo, use WPF-based measurement, estimate math approximately, autofit ordinary text plus small amounts of math even if corner cases are imperfect, and place textbox height estimation code in a separate module under Quality.
 - This project is Windows-only as it targets PowerPoint; cross-platform partial functionality can be forked separately if needed.
 - For this repo's PPTX text placeholder measurement, the effective default body font should be treated as Calibri rather than Arial when no explicit typeface is present.
+
+## Code Quality
+- Prefer refactors in this codebase to be justified primarily by cleaner code and design clarity rather than speculative performance gains.
