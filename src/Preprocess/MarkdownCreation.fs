@@ -223,8 +223,8 @@ let private addSvgVariantToCache
         (scale: MermaidScale)
     : MermaidCacheResult =
     if scale.X < 1.0 || scale.Y < 1.0 then
-        let message = sprintf "Mermaid scale must be >= 1.0 in both dimensions, got %s" (formatScale2 scale)
-        raiseStandardError SvgProcessingError (Some message) "%s" message
+        let message = $"Mermaid scale must be >= 1.0 in both dimensions, got {formatScale2 scale}"
+        raiseStandardErrorSameMessage SvgProcessingError message
 
     ensureDir info.MermaidCacheDir
 
@@ -244,7 +244,8 @@ let private addSvgVariantToCache
         info.RunMermaid info.MermaidCmd args
 
         if not (File.Exists baseSvgPath) then
-            raiseAssetGenerationError (Some $"Mermaid CLI did not generate expected SVG: {baseSvgPath}") baseSvgPath "Mermaid CLI did not generate expected SVG: %s" baseSvgPath
+            let message = $"Mermaid CLI did not generate expected SVG: {baseSvgPath}"
+            raisePresentationBuildError (AssetGenerationFailed (Some message, baseSvgPath, message))
 
         File.ReadAllText baseSvgPath
         |> svgPowerPointText
@@ -411,13 +412,13 @@ let private renderMermaidSvg
                     let finalErrPct = fontSizeErrorPct targetFontSize targetFontSize target (viewportSize final.Path)
 
                     if finalErrPct > tolPct then
-                        let message = sprintf "Mermaid autosizing produced an unexpected positive size error of %.1f%% after scaling on %s." finalErrPct slideText
-                        raiseStandardError SvgProcessingError (Some message) "%s" message
+                        let message = $"Mermaid autosizing produced an unexpected positive size error of {finalErrPct:F1} percent after scaling on {slideText}."
+                        raiseStandardErrorSameMessage SvgProcessingError message
 
                     mkResult final.Path final.Created 2 targetFontSize finalScale (Some finalErrPct)
                 | None ->
-                    let message = sprintf "Mermaid autosizing could not increase scale to eliminate a positive size error of %.1f%% on %s." initialErrPct slideText
-                    raiseStandardError SvgProcessingError (Some message) "%s" message
+                    let message = $"Mermaid autosizing could not increase scale to eliminate a positive size error of {initialErrPct:F1} percent on {slideText}."
+                    raiseStandardErrorSameMessage SvgProcessingError message
             elif initialErrPct < -5.0 then
                 let fit = svgUnitToPtScale target initialSize
                 let desiredInputFontSize = float targetFontSize / fit |> Math.Ceiling |> int
@@ -437,13 +438,13 @@ let private renderMermaidSvg
                             let finalErrPct = fontSizeErrorPct targetFontSize actualInputFontSize target (viewportSize final.Path)
 
                             if finalErrPct > tolPct then
-                                let message = sprintf "Mermaid autosizing produced an unexpected positive size error of %.1f%% after font adjustment on %s." finalErrPct slideText
-                                raiseStandardError SvgProcessingError (Some message) "%s" message
+                                let message = $"Mermaid autosizing produced an unexpected positive size error of {finalErrPct:F1} percent after font adjustment on {slideText}."
+                                raiseStandardErrorSameMessage SvgProcessingError message
 
                             mkResult final.Path final.Created 2 actualInputFontSize finalScale (Some finalErrPct)
                         | None ->
-                            let message = sprintf "Mermaid autosizing could not increase scale after font adjustment despite a positive size error of %.1f%% on %s." rerenderedErrPct slideText
-                            raiseStandardError SvgProcessingError (Some message) "%s" message
+                            let message = $"Mermaid autosizing could not increase scale after font adjustment despite a positive size error of {rerenderedErrPct:F1} percent on {slideText}."
+                            raiseStandardErrorSameMessage SvgProcessingError message
                     else
                         mkResult rerendered.Path rerendered.Created 2 actualInputFontSize baseScale (Some rerenderedErrPct)
                 else
@@ -519,9 +520,9 @@ let rec parseOutputToPandocMarkdown
 
             match rendered with
             | MDLine line -> [ line ]
-            | _ -> raiseUnknownError "Mermaid link creation should produce a markdown image line."
+            | _ -> raisePresentationBuildError (UnknownError "Mermaid link creation should produce a markdown image line.")
         | None ->
-            raiseUnknownError "Mermaid block on slide %d requires Mermaid markdown creation info." slideNumber
+            raisePresentationBuildError (UnknownError $"Mermaid block on slide {slideNumber} requires Mermaid markdown creation info.")
     | MetaData _ -> []
 
 let mainPlaceHolderContentToPandocMarkdown
@@ -571,7 +572,9 @@ let parsedSlideToPandocMarkdown (paths: MermaidAssetPaths option) (mermaidInfo: 
     | _ ->
         let titleText =
             slide.SlideTitle
-            |> Option.defaultWith (fun () -> raiseStandardError MarkdownParsingError (Some $"Logical slide {slide.SlideNumber} is missing a slide title.") "Logical slide %d is missing a slide title." slide.SlideNumber)
+            |> Option.defaultWith (fun () ->
+                let message = $"Logical slide {slide.SlideNumber} is missing a slide title."
+                raiseStandardErrorSameMessage MarkdownParsingError message)
 
         "" :: $"## {titleText}" :: placeHolderLayoutToPandocMarkdown paths mermaidInfo deck slide slide.Layout
 

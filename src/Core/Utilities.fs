@@ -164,7 +164,7 @@ let ensureFileIsUnlockedOrFail (path: string) =
                       "Close the presentation in PowerPoint and then run the build again."
                       $"Locked file: {displayPath}" ]
 
-            raiseStandardError OutputFileLocked (Some userMessage) "%s is locked" displayPath
+            raiseStandardError OutputFileLocked (Some userMessage) $"{displayPath} is locked"
 
 let getFileHash256 (path: string) =
     use sha = SHA256.Create()
@@ -210,7 +210,7 @@ let run cmd args =
                 | "" -> None
                 | text -> Some text
 
-        raiseStandardError ExternalToolError userMessage "Command failed with exit code %d: %s %s" p.ExitCode cmd args
+        raiseStandardError ExternalToolError userMessage $"Command failed with exit code {p.ExitCode}: {cmd} {args}"
 
 /// Runs a command quietly and fails if the command exits with a non-zero code.
 let runQuiet cmd args =
@@ -239,6 +239,6 @@ let runQuiet cmd args =
             |> String.concat Environment.NewLine
 
         match output with
-        | "" -> raiseStandardError ExternalToolError None "Command failed with exit code %d: %s %s" p.ExitCode cmd args
-        | text -> raiseStandardError ExternalToolError (Some text) "Command failed with exit code %d: %s %s%s%s" p.ExitCode cmd args Environment.NewLine text
+        | "" -> raiseStandardErrorSystemMessage ExternalToolError $"Command failed with exit code {p.ExitCode}: {cmd} {args}"
+        | text -> raiseStandardError ExternalToolError (Some text) $"Command failed with exit code {p.ExitCode}: {cmd} {args}{Environment.NewLine}{text}"
 

@@ -16,8 +16,8 @@ type MermaidAssetPaths =
 let private imageReferencePattern = Regex("!\[(?<alt>[^\]]*)\]\((?<target>[^)]+)\)", RegexOptions.Compiled)
 let private vSpacePattern = Regex("^@@(?<amount>\d+(?:\.\d+)?)(?<isDefault>\*)?$", RegexOptions.Compiled)
 
-let private failMarkdownParse userMessage fmt =
-    Printf.ksprintf (fun msg -> raiseStandardError MarkdownParsingError (Some userMessage) "%s" msg) fmt
+let private failMarkdownParse userMessage systemMessage =
+    raiseStandardError MarkdownParsingError (Some userMessage) systemMessage
 
 /// Normalizes all newline variants to `\n`.
 let normaliseNewlines (s: string) =
@@ -38,7 +38,8 @@ let private tryParseVSpaceLine (line: string) =
             let lineUnits = if isDefault then 1m + amount else amount
             Some(lineUnits, isDefault)
         | _ ->
-            failMarkdownParse (sprintf "Invalid vertical spacing marker: %s" line) "Invalid vertical spacing marker: %s" line
+            let message = $"Invalid vertical spacing marker: {line}"
+            failMarkdownParse message message
 
 /// Case-insensitive prefix active pattern match - returns the remainder of the string if the prefix matches.
 let (|StartsWith|_|) (prefix: string) (s: string) =
@@ -154,7 +155,8 @@ let addMermaidAttributes (openingLine: string) (mermaidText: string) : {| Scale:
     let trimmed = openingLine.Trim()
 
     if not (startsWithIgnoreCase "```mermaid" trimmed) then
-        failMarkdownParse (sprintf "Expected mermaid fence, got: %s" openingLine) "Expected mermaid fence, got: %s" openingLine
+        let message = $"Expected mermaid fence, got: {openingLine}"
+        failMarkdownParse message message
 
     let rest = trimmed.Substring("```mermaid".Length).Trim()
 
@@ -163,7 +165,8 @@ let addMermaidAttributes (openingLine: string) (mermaidText: string) : {| Scale:
             Map.empty
         else
             if not (s.StartsWith("{") && s.EndsWith("}")) then
-                failMarkdownParse (sprintf "Badly formatted mermaid attributes: %s" openingLine) "Badly formatted mermaid attributes: %s" openingLine
+                let message = $"Badly formatted mermaid attributes: {openingLine}"
+                failMarkdownParse message message
 
             let inner = s.Substring(1, s.Length - 2).Trim()
 
@@ -174,11 +177,13 @@ let addMermaidAttributes (openingLine: string) (mermaidText: string) : {| Scale:
                 |> Array.map (fun part ->
                     let bits = part.Split('=')
                     if bits.Length <> 2 then
-                        failMarkdownParse (sprintf "Badly formatted mermaid attribute '%s' in: %s" part openingLine) "Badly formatted mermaid attribute '%s' in: %s" part openingLine
+                        let message = $"Badly formatted mermaid attribute '{part}' in: {openingLine}"
+                        failMarkdownParse message message
                     let key = bits.[0].Trim()
                     let value = bits.[1].Trim()
                     if key = "" || value = "" then
-                        failMarkdownParse (sprintf "Badly formatted mermaid attribute '%s' in: %s" part openingLine) "Badly formatted mermaid attribute '%s' in: %s" part openingLine
+                        let message = $"Badly formatted mermaid attribute '{part}' in: {openingLine}"
+                        failMarkdownParse message message
                     key, value)
                 |> Map.ofArray
 
@@ -188,7 +193,9 @@ let addMermaidAttributes (openingLine: string) (mermaidText: string) : {| Scale:
         | Some v ->
             match Int32.TryParse v with
             | true, n when n > 0 -> Some n
-            | _ -> failMarkdownParse (sprintf "Invalid mermaid %s '%s' in: %s" attrName v openingLine) "Invalid mermaid %s '%s' in: %s" attrName v openingLine
+            | _ ->
+                let message = $"Invalid mermaid {attrName} '{v}' in: {openingLine}"
+                failMarkdownParse message message
 
     let tryGetScaleAttr (attrs: Map<string, string>) =
         match Map.tryFind "scale" attrs with
@@ -196,7 +203,9 @@ let addMermaidAttributes (openingLine: string) (mermaidText: string) : {| Scale:
         | Some v ->
             match Double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture) with
             | true, scale when scale >= 1.0 -> Some scale
-            | _ -> failMarkdownParse (sprintf "Invalid mermaid scale '%s' in: %s" v openingLine) "Invalid mermaid scale '%s' in: %s" v openingLine
+            | _ ->
+                let message = $"Invalid mermaid scale '{v}' in: {openingLine}"
+                failMarkdownParse message message
 
     let validateAllowedMermaidAttrs (attrs: Map<string, string>) =
         let unknownAttrs =
@@ -206,7 +215,9 @@ let addMermaidAttributes (openingLine: string) (mermaidText: string) : {| Scale:
             |> List.filter (fun k -> k <> "fontSize" && k <> "scale")
 
         match unknownAttrs with
-        | x :: _ -> failMarkdownParse (sprintf "Unknown mermaid attribute '%s' in: %s" x openingLine) "Unknown mermaid attribute '%s' in: %s" x openingLine
+        | x :: _ ->
+            let message = $"Unknown mermaid attribute '{x}' in: {openingLine}"
+            failMarkdownParse message message
         | [] -> ()
 
     let attrs = parseMermaidAttrs rest
@@ -227,16 +238,16 @@ let collectMermaidBlocks (metaL: ParseOutput list) : ParseOutput list =
                 match l with
                 | MDLine s when s = "```" -> false
                 | MDLine _ -> true
-                | b -> raiseUnknownError "Unexpected line in mermaid block content: %A" b
+                | b -> raisePresentationBuildError (UnknownError $"Unexpected line in mermaid block content: {b}")
 
             let afterMMD = List.skipWhile isMMDLine rest
             let mmdBlockText =
                 List.takeWhile isMMDLine rest
-                |> List.collect (function | MDLine s -> [ s ] | l -> raiseUnknownError "Unexpected line in mermaid block content: %A" l)
+                |> List.collect (function | MDLine s -> [ s ] | l -> raisePresentationBuildError (UnknownError $"Unexpected line in mermaid block content: {l}"))
                 |> String.concat "\n"
 
             match afterMMD with
-            | [] -> raiseStandardError MarkdownParsingError (Some "Unterminated ```mermaid block in markdown.") "Unterminated ```mermaid block in markdown."
+            | [] -> raiseStandardErrorSameMessage MarkdownParsingError "Unterminated ```mermaid block in markdown."
             | _ :: rs ->
                 let mm = addMermaidAttributes openingLine mmdBlockText
                 let mmDetails =
@@ -298,7 +309,7 @@ let parseMarkdown (src: string) : ParseOutput list =
                                 addPlainLine None)
 
     if parsed.Fence = Some "mermaid" then
-        raiseStandardError MarkdownParsingError (Some "Unterminated ```mermaid block in markdown.") "Unterminated ```mermaid block in markdown."
+        raiseStandardErrorSameMessage MarkdownParsingError "Unterminated ```mermaid block in markdown."
 
     parsed.Lines
     |> List.rev

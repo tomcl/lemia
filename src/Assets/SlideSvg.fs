@@ -10,8 +10,8 @@ open ErrorHandling
 
 let private svgNs = XNamespace.Get "http://www.w3.org/2000/svg"
 
-let private failSvg userMessage fmt =
-    Printf.ksprintf (fun msg -> raiseStandardError SvgProcessingError (Some userMessage) "%s" msg) fmt
+let private failSvg userMessage systemMessage =
+    raiseStandardError SvgProcessingError (Some userMessage) systemMessage
 
 let private tryParseFloatInvariant (text: string) =
     match Double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture) with
@@ -40,7 +40,7 @@ let private getRoot (svgText: string) =
     let root = doc.Root
 
     if isNull root || root.Name <> svgNs + "svg" then
-        raiseStandardError SvgProcessingError (Some "Expected SVG root element.") "Expected SVG root element."
+        raiseStandardErrorSameMessage SvgProcessingError "Expected SVG root element."
 
     doc, root
 
@@ -56,9 +56,12 @@ let private tryGetViewBoxSize (root: XElement) =
         | [ _minX; _minY; widthText; heightText ] ->
             match tryParseFloatInvariant widthText, tryParseFloatInvariant heightText with
             | Some width, Some height when width > 0.0 && height > 0.0 -> Some(XYSize.toXYSize(width, height))
-            | _ -> failSvg (sprintf "Invalid SVG viewBox: %s" attr.Value) "Invalid SVG viewBox: %s" attr.Value
+            | _ ->
+                let message = $"Invalid SVG viewBox: {attr.Value}"
+                failSvg message message
         | _ ->
-            failSvg (sprintf "Invalid SVG viewBox: %s" attr.Value) "Invalid SVG viewBox: %s" attr.Value
+            let message = $"Invalid SVG viewBox: {attr.Value}"
+            failSvg message message
 
 let private getWidthHeightSize (root: XElement) =
     let widthAttr = root.Attribute(XName.Get "width")
@@ -71,7 +74,9 @@ let private getWidthHeightSize (root: XElement) =
     | widthAttr, heightAttr ->
         match tryParseSvgLength widthAttr.Value, tryParseSvgLength heightAttr.Value with
         | Some width, Some height when width > 0.0 && height > 0.0 -> Some(XYSize.toXYSize(width, height))
-        | _ -> failSvg (sprintf "Invalid SVG width/height: width=%s height=%s" widthAttr.Value heightAttr.Value) "Invalid SVG width/height: width=%s height=%s" widthAttr.Value heightAttr.Value
+        | _ ->
+            let message = $"Invalid SVG width/height: width={widthAttr.Value} height={heightAttr.Value}"
+            failSvg message message
 
 let svgViewportSize (svgText: string) : XYSize =
     let _, root = getRoot svgText
@@ -81,7 +86,7 @@ let svgViewportSize (svgText: string) : XYSize =
     | None ->
         match getWidthHeightSize root with
         | Some size -> size
-        | None -> raiseStandardError SvgProcessingError (Some "SVG is missing both a usable viewBox and width/height.") "SVG is missing both a usable viewBox and width/height."
+        | None -> raiseStandardErrorSameMessage SvgProcessingError "SVG is missing both a usable viewBox and width/height."
 
 let private formatFloat (value: float) =
     value.ToString("0.###", CultureInfo.InvariantCulture)

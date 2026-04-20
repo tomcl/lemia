@@ -35,6 +35,8 @@ type StandardErrorWrapper = {
 }
 
 
+
+
 type PresentationBuildError =
     | AssetGenerationFailed of userMsg: string option * path: string * msg: string
     | PptxProcessingFailed of userMsg: string option * slide: int * msg: string
@@ -47,25 +49,18 @@ exception PresentationBuilderException of PresentationBuildError
 let raisePresentationBuildError (error: PresentationBuildError) : 'a =
     raise (PresentationBuilderException error)
 
-let raiseUnknownError fmt =
-    Printf.ksprintf (fun msg -> raisePresentationBuildError (UnknownError msg)) fmt
+let raiseStandardError (errorName: StandardErrorType) (userMessage: string option) (systemMessage: string) : 'a =
+    raisePresentationBuildError
+        (StandardError
+            { ErrorName = errorName
+              UserMessage = userMessage
+              SystemMessage = systemMessage })
 
-let raiseStandardError (errorName: StandardErrorType) (userMessage: string option) fmt =
-    Printf.ksprintf (fun msg ->
-        raisePresentationBuildError
-            (StandardError
-                { ErrorName = errorName
-                  UserMessage = userMessage
-                  SystemMessage = msg })) fmt
+let raiseStandardErrorSameMessage (errorName: StandardErrorType) (message: string) : 'a =
+    raiseStandardError errorName (Some message) message
 
-let raiseMetadataError (userMessage: string) fmt =
-    Printf.ksprintf (fun msg -> raisePresentationBuildError (MetadataError (userMessage, msg))) fmt
-
-let raiseAssetGenerationError (userMessage: string option) (path: string) fmt =
-    Printf.ksprintf (fun msg -> raisePresentationBuildError (AssetGenerationFailed (userMessage, path, msg))) fmt
-
-let raisePptxProcessingError (userMessage: string option) (slide: int) fmt =
-    Printf.ksprintf (fun msg -> raisePresentationBuildError (PptxProcessingFailed (userMessage, slide, msg))) fmt
+let raiseStandardErrorSystemMessage (errorName: StandardErrorType) (systemMessage: string) : 'a =
+    raiseStandardError errorName None systemMessage
 
 
 /// Extracts a user-friendly error message from a `PresentationBuildError` when available, 

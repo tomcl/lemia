@@ -13,3 +13,4 @@
 
 ## Code Quality
 - Prefer refactors in this codebase to be justified primarily by cleaner code and design clarity rather than speculative performance gains.
+- Favor low-risk maintainability refactors that clearly simplify the code; helpers are acceptable, but wrapper layers that add complexity without clear simplification are not.

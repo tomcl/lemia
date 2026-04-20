@@ -33,10 +33,8 @@ Examples:
 - `<!-- table1col1=20 table1col2=50 table1col3=30 -->`
 - `<!-- table2col1=25 table2col2=75 -->`"""
 
-let private failMetadata fmt =
-    Printf.ksprintf (fun msg ->
-        let userMessage = msg + Environment.NewLine + metaDataSyntax
-        raiseMetadataError userMessage "%s" msg) fmt
+let private failMetadata userMessage systemMessage =
+    raisePresentationBuildError (MetadataError (userMessage + Environment.NewLine + metaDataSyntax, systemMessage))
 
 /// Normalizes all newline variants to `\n` before metadata processing.
 let normaliseNewlines (s: string) =
@@ -55,7 +53,8 @@ let private tryParseTableColKey (word: string) =
         | (true, tableIndex), (true, colIndex) when tableIndex > 0 && colIndex > 0 ->
             Some(tableIndex, colIndex)
         | _ ->
-            failMetadata "Invalid table/column selector '%s'. Table and column indexes must be positive integers." word
+            let message = $"Invalid table/column selector '{word}'. Table and column indexes must be positive integers."
+            failMetadata message message
 
 let (|MatchTableCol|_|) (words: string list) : (TableCol * string list) option =
     let pairs = List.pairwise words
@@ -66,7 +65,9 @@ let (|MatchTableCol|_|) (words: string list) : (TableCol * string list) option =
         let key, valueText = pairs.[idx]
         let tableIndex, colIndex =
             tryParseTableColKey key
-            |> Option.defaultWith (fun () -> failMetadata "Invalid table column metadata key '%s'" key)
+            |> Option.defaultWith (fun () ->
+                let message = $"Invalid table column metadata key '{key}'"
+                failMetadata message message)
 
         match Int32.TryParse valueText with
         | true, colAdjust when colAdjust >= 0 && colAdjust <= 100 ->
@@ -74,9 +75,11 @@ let (|MatchTableCol|_|) (words: string list) : (TableCol * string list) option =
               ColIndex = colIndex
               ColAdjust = colAdjust }, words[0..idx - 1] @ words[idx + 2..]
         | true, _ ->
-            failMetadata "Value for metadata key '%s' must be between 0 and 100 in: %A" key words
+            let message = $"Value for metadata key '{key}' must be between 0 and 100 in: {words}"
+            failMetadata message message
         | _ ->
-            failMetadata "Invalid value for metadata key '%s': %s" key valueText)
+            let message = $"Invalid value for metadata key '{key}': {valueText}"
+            failMetadata message message)
 
 let (|ProcessKey|_|) (alwaysMatch: bool) (maxKeyValue: int) (key: string) (words : string list) : (int option * string list) option =
     let pairs = List.pairwise words
@@ -86,7 +89,8 @@ let (|ProcessKey|_|) (alwaysMatch: bool) (maxKeyValue: int) (key: string) (words
     | 0, true -> Some (None, words)
     | 1, _ ->
         if List.tryLast words = Some key then
-            failMetadata "Metadata key '%s' found without value in: %A" key words
+            let message = $"Metadata key '{key}' found without value in: {words}"
+            failMetadata message message
         else
             List.tryFindIndex (fun (k,_v) -> k = key) pairs
             |> Option.map (fun idx ->
@@ -94,9 +98,15 @@ let (|ProcessKey|_|) (alwaysMatch: bool) (maxKeyValue: int) (key: string) (words
                 match Int32.TryParse v with
                 | true, n when n >= 0 && n <= maxKeyValue ->
                     Some n, words[0..idx-1] @ words[idx+2..]
-                | true, _ -> failMetadata "Value for metadata key '%s' must be between 0 and %d in: %A" key maxKeyValue words
-                | _ -> failMetadata "Invalid value for metadata key '%s': %s" k v)
-    | _ -> failMetadata "Metadata key '%s' found multiple times in: %A" key words
+                | true, _ ->
+                    let message = $"Value for metadata key '{key}' must be between 0 and {maxKeyValue} in: {words}"
+                    failMetadata message message
+                | _ ->
+                    let message = $"Invalid value for metadata key '{k}': {v}"
+                    failMetadata message message)
+    | _ ->
+        let message = $"Metadata key '{key}' found multiple times in: {words}"
+        failMetadata message message
 
 let (|MatchBoolKey|_|) (key: string) (words : string list) : string list option =
     let found, rest = List.partition (fun k -> k = key) words
@@ -106,7 +116,8 @@ let (|MatchBoolKey|_|) (key: string) (words : string list) : string list option 
 let parseMetaLine (line: string) : SlideMeta =
     let failIfRepeated (key: string) (words: string list) =
         if (List.filter (fun w -> w = key) words).Length > 1 then
-            failMetadata "Metadata key '%s' found multiple times in: %A" key words
+            let message = $"Metadata key '{key}' found multiple times in: {words}"
+            failMetadata message message
 
     let failIfAnyRepeats (keys: string list) (words: string list) =
         keys |> List.iter (fun key -> failIfRepeated key words)
@@ -125,7 +136,8 @@ let parseMetaLine (line: string) : SlideMeta =
         | [] -> acc
         | MatchTableCol (tableCol, rest) ->
             if acc.TableColAdjust |> List.exists (fun tc -> tc.TableIndex = tableCol.TableIndex && tc.ColIndex = tableCol.ColIndex) then
-                failMetadata "Metadata key 'table%dcol%d' found multiple times in: %A" tableCol.TableIndex tableCol.ColIndex words
+                let message = $"Metadata key 'table{tableCol.TableIndex}col{tableCol.ColIndex}' found multiple times in: {words}"
+                failMetadata message message
 
             parse { acc with TableColAdjust = acc.TableColAdjust @ [ tableCol ] } rest
         | MatchBoolKey "tree" (
@@ -146,7 +158,9 @@ let parseMetaLine (line: string) : SlideMeta =
             parse { acc with StartIndex = Some v } rest
         | ProcessKey false 100 "colwidth" (Some v, rest) ->
             parse { acc with ColAdjustWidthPct = Some v } rest
-        | _ -> failMetadata "Unknown or malformed metadata `%A` in line: `%s`" words line
+        | _ ->
+            let message = $"Unknown or malformed metadata `{words}` in line: `{line}`"
+            failMetadata message message
 
     parse SlideMeta.empty words
 
@@ -181,7 +195,9 @@ let private tryFindYamlInt (yaml: Map<string, string>) (key: string) : int optio
     | Some v ->
         match Int32.TryParse v with
         | true, n -> Some n
-        | _ -> raiseMetadataError $"Invalid integer value for YAML key '{key}': {v}" "Invalid integer value for YAML key '%s': %s" key v
+        | _ ->
+            let message = $"Invalid integer value for YAML key '{key}': {v}"
+            raisePresentationBuildError (MetadataError (message, message))
     | None ->
         None
 
@@ -197,7 +213,9 @@ let private tryFindYamlBoolOpt (yaml: Map<string, string>) (key: string) : bool 
         | "no"
         | "off"
         | "0" -> Some false
-        | _ -> raiseMetadataError $"Invalid boolean value for YAML key '{key}': {v}" "Invalid boolean value for YAML key '%s': %s" key v
+        | _ ->
+            let message = $"Invalid boolean value for YAML key '{key}': {v}"
+            raisePresentationBuildError (MetadataError (message, message))
     | None ->
         None
 
@@ -228,9 +246,8 @@ let getYamlTreeDir inputMdPath =
 
 let private validateLeadingSlideMetadata (md: SlideMeta) =
    if { md with Tree = None; StartIndex = None } <> SlideMeta.empty then
-        raiseMetadataError
-            "Metadata before the first slide header only supports 'tree', 'treewidth', and 'startindex'."
-            "Metadata before the first slide header only supports 'tree', 'treewidth', and 'startindex'."
+        let message = "Metadata before the first slide header only supports 'tree', 'treewidth', and 'startindex'."
+        raisePresentationBuildError (MetadataError (message, message))
 
 /// Extracts at most one slide metadata comment per slide from parsed markdown, validating the special pre-header case.
 let slideCommentMetadataFromParsed (parsed: ParseOutput list) : (int * SlideMeta) list =
@@ -260,6 +277,7 @@ let slideCommentMetadataFromParsed (parsed: ParseOutput list) : (int * SlideMeta
 
     match duplicatedMetadataSlides with
     | [] ->
-        slideLines |> List.map (function | (n, MetaData md) -> n, md | _ -> raiseUnknownError "Expected MetaData while collecting slide metadata.")
+        slideLines |> List.map (function | (n, MetaData md) -> n, md | _ -> raisePresentationBuildError (UnknownError "Expected MetaData while collecting slide metadata."))
     | (n, _) :: _ ->
-        raiseMetadataError $"Multiple metadata comments found for slide {n}" "Multiple metadata comments found for slide %d" n
+        let message = $"Multiple metadata comments found for slide {n}"
+        raisePresentationBuildError (MetadataError (message, message))

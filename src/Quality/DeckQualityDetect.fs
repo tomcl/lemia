@@ -78,4 +78,4 @@ let checkAndResolveOutputSlideMetadata (lecturePath: string option) (state: Pres
     | Error(logicalSlideNumber, message) ->
         let problem = extraSlideProblem lecturePath logicalSlideNumber message
         let userMessage = formatProblem problem
-        raiseStandardError DeckQualityError (Some userMessage) "Presentation build failed due to slide content overflow."
+        raiseStandardError DeckQualityError (Some userMessage) $"Presentation build failed due to slide content overflow."

@@ -226,7 +226,7 @@ let private slideLayoutFromItems (slideNumber: int) (items: ParseOutput list) : 
         Section title
     | MDSection line :: rest ->
         let message = $"Section slide {slideNumber}:{line} contains unexpected content {rest} below the section heading."
-        raiseStandardError MarkdownParsingError (Some message) "%s" message
+        raiseStandardErrorSameMessage MarkdownParsingError message
     | MDHeader hdr :: rest ->
         match splitBeforeBy (function | MDRule -> true | _ -> false) rest with
         | [ lhsItems; (_rule :: rhsItems) ] ->
@@ -237,10 +237,10 @@ let private slideLayoutFromItems (slideNumber: int) (items: ParseOutput list) : 
             OneColumn(OtherContent [])
         | _chunks ->
             let message = $"Slide {slideNumber}{hdr} contains more than one horizontal rule, which is not supported."
-            raiseStandardError MarkdownParsingError (Some message) "%s" message
+            raiseStandardErrorSameMessage MarkdownParsingError message
     | _ ->
         let message = $"Expected logical slide {slideNumber} to start with a slide or section header."
-        raiseStandardError MarkdownParsingError (Some message) "%s" message
+        raiseStandardErrorSameMessage MarkdownParsingError message
 
 let private slideMetadataEntriesFromParsed (parsed: ParseOutput list) =
     PreprocessMetadata.slideCommentMetadataFromParsed parsed

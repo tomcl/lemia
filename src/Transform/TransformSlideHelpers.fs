@@ -286,7 +286,7 @@ let validateMarkdownAssets (paths: PresentationPaths) (mdPath: string) =
             ()
         | _ ->
             let userMessage = missingAssetMessage paths refText mdPath
-            raiseStandardError MissingAssetError (Some userMessage) "Missing asset referenced from markdown '%s': %s" mdPath refText)
+            raiseStandardError MissingAssetError (Some userMessage) $"Missing asset referenced from markdown '{mdPath}': {refText}")
 let private hasInterestingDebugMetadata (slide: ParsedSlide) =
     let hasDerivedInfo =
         slide.SlideInfo.ParagraphVSpace <> []

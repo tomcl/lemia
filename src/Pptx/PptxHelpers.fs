@@ -303,14 +303,14 @@ let private getImageContentType (ext: string) =
     | ".tif"
     | ".tiff" -> "image/tiff"
     | ".webp" -> "image/webp"
-    | x -> raiseStandardError ImageProcessingError (Some $"Unsupported image extension: {x}") "Unsupported image extension: %s" x
+    | x -> raiseStandardErrorSameMessage ImageProcessingError $"Unsupported image extension: {x}"
 
 let private getImageRelationshipType =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"
 
 let getSlidePath (rootDir: string) (slideNumber: int) =
     if slideNumber <= 0 then
-        raiseUnknownError "slideNumber must be >= 1"
+        raisePresentationBuildError (UnknownError "slideNumber must be >= 1")
     Path.Combine(rootDir, "ppt", "slides", $"slide{slideNumber}.xml")
 
 let private getSlideRelsPath (rootDir: string) (slideNumber: int) =
@@ -428,7 +428,8 @@ let private ensureSlideRelsExists (relsPath: string) =
 
 let copyImageIntoMedia (rootDir: string) (imagePath: string) =
     if not (File.Exists imagePath) then
-        raiseAssetGenerationError (Some $"Image file not found: {imagePath}") imagePath "Image file not found: %s" imagePath
+        let message = $"Image file not found: {imagePath}"
+        raisePresentationBuildError (AssetGenerationFailed (Some message, imagePath, message))
 
     let ext = Path.GetExtension imagePath
     let mediaDir = getMediaDir rootDir
@@ -510,7 +511,7 @@ let insertPictureIntoSlide (slidePath: string) (relationshipId: string) (imageNa
     let shapeTree =
         slideDoc.Descendants(xname pNs "spTree")
         |> Seq.tryHead
-        |> Option.defaultWith (fun () -> raiseStandardError PptxFileError (Some $"No p:spTree found in slide: {slidePath}") "No p:spTree found in slide: %s" slidePath)
+        |> Option.defaultWith (fun () -> raiseStandardErrorSameMessage PptxFileError $"No p:spTree found in slide: {slidePath}")
 
     let shapeId = nextShapeId slideDoc
     let slideRootDir =
@@ -546,7 +547,7 @@ let slideShapeElements (shapeNames: Set<string>) (slideDoc: XDocument) =
 
 let unzipPptx (pptxPath: string) (unzipDirOpt: string option) =
     if not (File.Exists pptxPath) then
-        raiseStandardError PptxFileError (Some $"PPTX file not found: {pptxPath}") "PPTX file not found: %s" pptxPath
+        raiseStandardErrorSameMessage PptxFileError $"PPTX file not found: {pptxPath}"
 
     let fullPptxPath = Path.GetFullPath pptxPath
 
@@ -570,7 +571,8 @@ let updateSlideInPlace (pptxPath: string) (slideNumber: int) (update: string -> 
 
     let slidePath = getSlidePath unzipDir slideNumber
     if not (File.Exists slidePath) then
-        raisePptxProcessingError (Some $"Slide {slideNumber} not found: {slidePath}") slideNumber "Slide %d not found: %s" slideNumber slidePath
+        let message = $"Slide {slideNumber} not found: {slidePath}"
+        raisePresentationBuildError (PptxProcessingFailed (Some message, slideNumber, message))
 
     let relsPath = getSlideRelsPath unzipDir slideNumber
     update unzipDir slidePath relsPath
@@ -618,7 +620,7 @@ let zipExpandedPptx (pptxPath: string) (unzipDirOpt: string option) : string opt
 
 let validatePptxFile (pptxPath: string) =
     if not (File.Exists pptxPath) then
-        raiseStandardError PptxFileError (Some $"PPTX file not found: {pptxPath}") "PPTX file not found: %s" pptxPath
+        raiseStandardErrorSameMessage PptxFileError $"PPTX file not found: {pptxPath}"
 
     use doc = PresentationDocument.Open(pptxPath, false)
     let validator = OpenXmlValidator()
@@ -642,4 +644,4 @@ let validatePptxFile (pptxPath: string) =
 
         let details = errors |> List.map formatError |> String.concat Environment.NewLine
         let userMessage = $"Generated PPTX failed Open XML validation: {pptxPath}{Environment.NewLine}{details}"
-        raiseStandardError PptxFileError (Some userMessage) "Generated PPTX failed Open XML validation: %s%s%s" pptxPath Environment.NewLine details
+        raiseStandardError PptxFileError (Some userMessage) $"Generated PPTX failed Open XML validation: {pptxPath}{Environment.NewLine}{details}"

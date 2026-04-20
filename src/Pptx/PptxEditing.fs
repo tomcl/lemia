@@ -238,7 +238,7 @@ let private adjustSlidePlaceholdersForLeftTree (leftTreePanelPct: int) (rootDir:
 
 let private adjustMainPlaceholdersInSlide (leftPlaceholderWidthPct: int) (rootDir: string) (slidePath: string) =
     if leftPlaceholderWidthPct <= 0 || leftPlaceholderWidthPct >= 100 then
-        raiseUnknownError "leftPlaceholderWidthPct must be between 1 and 99"
+        raisePresentationBuildError (UnknownError "leftPlaceholderWidthPct must be between 1 and 99")
 
     let slideDoc = XDocument.Load slidePath
     let slideWidthEmu, slideHeightEmu = getSlideSizeEmu rootDir
@@ -379,11 +379,11 @@ let private setTableColumnWidths (tableShape: XElement) (tableCols: TableCol lis
     let table =
         tableShape.Descendants(xname aNs "tbl")
         |> Seq.tryHead
-        |> Option.defaultWith (fun () -> raiseUnknownError "Expected a:tbl inside table graphicFrame.")
+        |> Option.defaultWith (fun () -> raisePresentationBuildError (UnknownError "Expected a:tbl inside table graphicFrame."))
 
     let gridCols =
         tryGetTableGridCols tableShape
-        |> Option.defaultWith (fun () -> raiseUnknownError "Expected at least one a:gridCol inside a:tblGrid.")
+        |> Option.defaultWith (fun () -> raisePresentationBuildError (UnknownError "Expected at least one a:gridCol inside a:tblGrid."))
 
     let duplicateCols =
         tableCols
@@ -392,8 +392,8 @@ let private setTableColumnWidths (tableShape: XElement) (tableCols: TableCol lis
 
     match duplicateCols with
     | (colIndex, _) :: _ ->
-        let message = sprintf "Multiple column width adjustments were provided for table %d column %d." tableCols.Head.TableIndex colIndex
-        raiseStandardError PptxFileError (Some message) "%s" message
+        let message = $"Multiple column width adjustments were provided for table {tableCols.Head.TableIndex} column {colIndex}."
+        raiseStandardErrorSameMessage PptxFileError message
     | [] ->
         ()
 
@@ -413,20 +413,20 @@ let private setTableColumnWidths (tableShape: XElement) (tableCols: TableCol lis
     specified
     |> List.iter (fun tc ->
         if tc.ColIndex <= 0 || tc.ColIndex > gridCols.Length then
-            let message = sprintf "Table %d column %d was requested, but the slide table has only %d columns." tc.TableIndex tc.ColIndex gridCols.Length
-            raiseStandardError PptxFileError (Some message) "%s" message)
+            let message = $"Table {tc.TableIndex} column {tc.ColIndex} was requested, but the slide table has only {gridCols.Length} columns."
+            raiseStandardErrorSameMessage PptxFileError message)
 
     let specifiedPct = specified |> List.sumBy _.ColAdjust
     let specifiedByIndex = specified |> List.map (fun tc -> tc.ColIndex - 1, tc.ColAdjust) |> Map.ofList
     let unspecifiedIndexes = [ 0 .. gridCols.Length - 1 ] |> List.filter (fun i -> not (specifiedByIndex.ContainsKey i))
 
     if specifiedPct > 100 then
-        let message = sprintf "Specified table column widths add up to %d%% for table %d. They must not exceed 100%%." specifiedPct tableCols.Head.TableIndex
-        raiseStandardError PptxFileError (Some message) "%s" message
+        let message = $"Specified table column widths add up to {specifiedPct} percent for table {tableCols.Head.TableIndex}. They must not exceed 100 percent."
+        raiseStandardErrorSameMessage PptxFileError message
 
     if unspecifiedIndexes.IsEmpty && specifiedPct <> 100 then
-        let message = sprintf "Specified table column widths add up to %d%% for table %d. When all columns are specified they must add up to 100%%." specifiedPct tableCols.Head.TableIndex
-        raiseStandardError PptxFileError (Some message) "%s" message
+        let message = $"Specified table column widths add up to {specifiedPct} percent for table {tableCols.Head.TableIndex}. When all columns are specified they must add up to 100 percent."
+        raiseStandardErrorSameMessage PptxFileError message
 
     let remainingPct = 100 - specifiedPct
     let unspecifiedWidthSum = unspecifiedIndexes |> List.sumBy (fun i -> currentWidths.[i])
@@ -469,8 +469,8 @@ let private adjustTableColumnsInSlide (tableCols: TableCol list) (slidePath: str
             |> List.groupBy _.TableIndex
             |> List.fold (fun changedSoFar (tableIndex, tableCols) ->
                 if tableIndex <= 0 || tableIndex > tables.Length then
-                    let message = sprintf "Table %d was requested, but slide '%s' has only %d table(s)." tableIndex slidePath tables.Length
-                    raiseStandardError PptxFileError (Some message) "%s" message
+                    let message = $"Table {tableIndex} was requested, but slide '{slidePath}' has only {tables.Length} table(s)."
+                    raiseStandardErrorSameMessage PptxFileError message
 
                 setTableColumnWidths tables.[tableIndex - 1] tableCols || changedSoFar) false
 
@@ -655,7 +655,7 @@ let addSlideImagesInPlace
     let addImage (index: int) (slideNumber: int) (leftTreePanelPct: int) (unzipDir: string) =
         if pictureFiles.Length = 0 then
             let message = $"No JPG files found in directory: {paths.PictureDir}. Please add some JPG images to this directory to make backgrounds and try again."
-            raiseAssetGenerationError (Some message) paths.PictureDir "%s" message
+            raisePresentationBuildError (AssetGenerationFailed (Some message, paths.PictureDir, message))
 
         let imagePath = pictureFiles.[index % pictureFiles.Length]
         let unzipDir =
