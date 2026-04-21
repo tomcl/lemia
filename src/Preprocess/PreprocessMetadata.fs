@@ -10,7 +10,7 @@ open Utilities
 /// Human-readable syntax help for supported slide metadata comments.
 let metaDataSyntax =
     """Slide metadata syntax goes inside an HTML comment placed on a slide, for example:
-<!-- tree treeindex=3 treewidth=33 -->
+<!-- tree treeindex=3 treewidth=33 --> // real HTML comments must be prefixed <!--! to avoid being treated as metadata
 
 Supported metadata:
 - `tree` enables a left tree/image panel on the slide.

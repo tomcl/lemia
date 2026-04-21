@@ -1,9 +1,9 @@
 ---
-# YAML front matter: deck-wide settings.
-# These apply to every slide unless overridden per-slide.
-#
-# Required for a good title slide: title, subtitle, author, footer.
-# Font sizes are in points. Adjust to suit your content density.
+<!--! # YAML front matter: deck-wide settings. -->
+<!--! These apply to every slide unless overridden per-slide. -->
+<!--! -->
+<!--! Required for a good title slide: title, subtitle, author, footer. -->
+<!--! Font sizes are in points. Adjust to suit your content density. -->
 title: My First Lecture
 subtitle: A short description of this lecture
 author: Your Name
@@ -15,12 +15,12 @@ tablefontsize: 16
 
 # Section heading
 
-<!-- Section headings (single #) create a divider slide with just the heading text. -->
-<!-- Use them to mark the start of a new topic within a long lecture. -->
+<!--! Section headings (single #) create a divider slide with just the heading text. -->
+<!--! Use them to mark the start of a new topic within a long lecture. -->
 
 ## Text slide
 
-<!-- Each ## heading starts a new slide. The heading becomes the slide title. -->
+<!--! Each ## heading starts a new slide. The heading becomes the slide title. -->
 
 This is a plain text slide. Use it for explanations, summaries, or reading material.
 
@@ -34,8 +34,8 @@ This is a plain text slide. Use it for explanations, summaries, or reading mater
 ## Two-column slide
 
 <!-- colwidth=45 -->
-<!-- The metadata comment above sets the left column to 45% of the slide width. -->
-<!-- A --- line within a slide (between the ## and the next ##) splits into two columns. -->
+<!--! The metadata comment above sets the left column to 45% of the slide width. -->
+<!--! A --- line within a slide (between the ## and the next ##) splits into two columns. -->
 
 Left column: text, lists, or explanations go here.
 
@@ -51,15 +51,18 @@ Right column: an image, diagram, or complementary content goes here.
 
 ## Mermaid diagram
 
-<!-- Mermaid diagrams are written as fenced code blocks and rendered to PNG automatically. -->
-<!-- fontSize controls the text size inside the diagram. scale zooms the whole image. -->
+<!--! Mermaid diagrams are written as fenced code blocks and rendered to PNG automatically. -->
+<!--! fontSize increases text size manually relative to boxes. **It is -->
+<!--! automatically adjusted as far as safe to make font larger on shrunk diagrams, so normally is not used.** -->
+<!--! scale zooms the whole image by adding padding. **It is automatically adjusted to -->
+<!--! make font size no larger than normal - so is not normally used** -->
 
 A flow diagram rendered from Mermaid syntax:
 
 ---
 
-```mermaid{fontSize=20 scale=1.4}
-flowchart LR
+```mermaid{fontSize=30 scale=1.4}
+flowchart TD
     MD[Write markdown] --> Build[dotnet run]
     Build --> PPTX[Slide deck in out/]
     PPTX --> Review[Review in PowerPoint]
@@ -69,8 +72,8 @@ flowchart LR
 ## Table slide
 
 <!-- table1col1=20 table1col2=55 table1col3=25 -->
-<!-- Column widths above are percentages and must add up to 100. -->
-<!-- Adjust them so each column is wide enough for its content. -->
+<!--! Column widths above are percentages and must add up to 100. -->
+<!--! Adjust them so each column is wide enough for its content. -->
 
 | Feature | What it does | Where to learn more |
 |---------|-------------|---------------------|
