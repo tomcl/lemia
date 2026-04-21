@@ -164,7 +164,6 @@ let rebuildOnePresentation
                 |> PptxAlign.alignImagesWithAdjacentTextInAllSlides
                 |> checkAndResolveOutputSlideMetadata (Some relMd)
                 |> PptxEditing.addSlideImagesInPlace slideImagePaths pictureFiles outPptx
-                |> PptxFonts.applyFontSizesInAllSlides
                 |> PptxLineEditing.applyAllParagraphSpacingInPlace outPptx
                 |> (fun state ->
                     let correctedState, problems = DeckQualityCorrect.applyWarningCorrections state

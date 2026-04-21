@@ -33,10 +33,10 @@
     <Compile Include="src\Transform\TransformSlideHelpers.fs" />
     <Compile Include="src\Quality\DeckQualityHelpers.fs" />
     <Compile Include="src\Quality\TextPlaceholderMeasurement.fs" />
+    <Compile Include="src\Pptx\PptxEditing.fs" />
+    <Compile Include="src\Pptx\PptxFonts.fs" />
     <Compile Include="src\Quality\DeckQualityDetect.fs" />
     <Compile Include="src\Quality\DeckQualityCorrect.fs" />
-    <Compile Include="src\Pptx\PptxFonts.fs" />
-    <Compile Include="src\Pptx\PptxEditing.fs" />
     <Compile Include="src\Transform\TransformSlides.fs" />
     <Compile Include="src\build.fs" />
     <Compile Include="src\Program.fs" />
