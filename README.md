@@ -41,6 +41,8 @@ This workflow currently assumes:
 
 The repo already includes sample decks in `lectures/samples/`. To try the pipeline immediately:
 
+**Clone this repo to a Windows PC**
+
 1. Run the prerequisite check:
    ```
    .\setup.ps1
