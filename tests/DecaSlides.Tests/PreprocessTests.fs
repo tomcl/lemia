@@ -1,7 +1,9 @@
 module PreprocessTests
 
 open System.IO
+open AutosizeMermaid
 open BuildTypes
+open SvgCache
 open Expecto
 open MarkdownCreation
 open Preprocess

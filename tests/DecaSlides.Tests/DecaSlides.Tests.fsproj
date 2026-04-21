@@ -9,7 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\src\Core\Optics.fs" Link="Core\Optics.fs" />
-    <Compile Include="..\..\src\core\ErrorHandling.fs" Link="Core\ErrorHandling.fs" />
+    <Compile Include="..\..\src\Core\ErrorHandling.fs" Link="Core\ErrorHandling.fs" />
     <Compile Include="..\..\src\Core\BuildTypes.fs" Link="Core\BuildTypes.fs" />
     <Compile Include="..\..\src\Core\DefaultParameters.fs" Link="Core\DefaultParameters.fs" />
     <Compile Include="..\..\src\Core\Utilities.fs" Link="Core\Utilities.fs" />
@@ -19,6 +19,8 @@
     <Compile Include="..\..\src\Preprocess\PreprocessMetadata.fs" Link="Preprocess\PreprocessMetadata.fs" />
     <Compile Include="..\..\src\Preprocess\PreprocessParsing.fs" Link="Preprocess\PreprocessParsing.fs" />
     <Compile Include="..\..\src\Preprocess\PreprocessDeck.fs" Link="Preprocess\PreprocessDeck.fs" />
+    <Compile Include="..\..\src\Preprocess\SvgCache.fs" Link="Preprocess\SvgCache.fs" />
+    <Compile Include="..\..\src\Quality\AutosizeMermaid.fs" Link="Quality\AutosizeMermaid.fs" />
     <Compile Include="..\..\src\Preprocess\MarkdownCreation.fs" Link="Preprocess\MarkdownCreation.fs" />
     <Compile Include="..\..\src\Preprocess\Preprocess.fs" Link="Preprocess\Preprocess.fs" />
     <Compile Include="..\..\src\Assets\SlideAssetsShared.fs" Link="Assets\SlideAssetsShared.fs" />
