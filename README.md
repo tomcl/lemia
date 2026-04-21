@@ -39,15 +39,18 @@ This workflow currently assumes:
 
 ### First run
 
-1. Install the requirements listed above.
-2. Put lecture markdown under `lectures/`.
-3. Add any supporting lecture-local assets alongside the lecture content, for example `.mmd`, `.pptx`, and `.png` files.
-4. Ensure the PowerPoint template exists at `template/reference.pptx`.
-5. Run the default build:
-   - `dotnet run`
-6. Find generated presentations under `out/`.
+The repo already includes sample decks in `lectures/samples/`. To try the pipeline immediately:
 
-For a first example, inspect the sample material under `lectures/` and then run a build.
+1. Install the requirements listed above.
+   - Pandoc: the build expects it at `%LOCALAPPDATA%\Pandoc\pandoc.exe` (the default Windows installer location).
+   - Mermaid CLI: install globally with `npm install -g @mermaid-js/mermaid-cli`; the build expects `mmdc` at `%APPDATA%\npm\mmdc.cmd`.
+2. Run the default build:
+   - `dotnet run`
+3. Find generated presentations under `out/`.
+
+To create your own lecture, add a markdown file under `lectures/` and rebuild. Add lecture-local assets (`.mmd`, `.pptx`, `.png`) alongside the markdown file. The PowerPoint template at `template/reference.pptx` can be replaced with your own if you want a different slide design.
+
+Sample decks included:
 
 Useful sample decks:
 
@@ -100,6 +103,8 @@ Derived asset folders use the source file stem with a trailing underscore to avo
 
 Tree / left-hand decoration panel images are loaded from `treeDir/`.
 
+The repo ships with placeholder images in `treeDir/`. Replace them with your own portrait `.jpg` or `.jpeg` files before use.
+
 - add images by copying portrait `.jpg` or `.jpeg` files into `treeDir/`
 - remove images by deleting them from `treeDir/`
 - images are used in filename sort order
@@ -147,6 +152,22 @@ Tree / left-hand decoration panel images are loaded from `treeDir/`.
 
 Markdown is Pandoc Markdown with embedded Mermaid and the extensions documented below.
 
+### Slide structure
+
+Slides are separated by `---` (a horizontal rule on its own line). Each heading or `---` in the source creates a new slide. For example:
+
+```markdown
+## Slide one
+
+Content for slide one.
+
+---
+
+## Slide two
+
+Content for slide two.
+```
+
 Typically Pandoc slides here are used as:
 
 - LH textbox, RH image
@@ -181,7 +202,7 @@ tablefontsize: 16
 ---
 ```
 
-The font-size keys in YAML apply globally to the whole deck.
+The font-size keys apply globally to the whole deck.
 
 ## Columns
 
@@ -200,11 +221,12 @@ Mermaid diagrams use fenced code blocks with an optional attribute block on the 
 Supported attributes:
 
 - `fontSize=<n>` sets the Mermaid render font size in pixels
+- `scale=<f>` scales the rendered diagram by a factor (e.g. `scale=1.5`)
 - `padding=<n>` adds image padding around the rendered diagram before it is embedded
 
 Example:
 
-- ```` ```mermaid{fontSize=24 padding=10}````
+- ```` ```mermaid{fontSize=24 scale=1.5 padding=10}````
 
 ## Math
 
@@ -283,7 +305,7 @@ Examples:
 - some math constructs may compile but still need visual checking in PowerPoint
 - tree images must be portrait `.jpg` / `.jpeg`
 - some layout behavior depends on Pandoc placeholder selection and the PowerPoint template
-- automatic slide content overrun checks are not implemented yet
+- slide content overrun is detected and reported; major overrun is a hard error
 
 ## Troubleshooting
 
