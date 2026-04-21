@@ -86,7 +86,7 @@ let textPlaceholderDisplayMathLineHeightFactor = 1.5
 let textPlaceholderAutosizeDebug = false
 
 /// Enables honoring explicit slide text font sizes during autosize when set.
-let allowExplicitFontSizes = false
+let allowExplicitFontSizes = true
 
 /// Derives a smaller related font size by applying the configured downscale ratio.
 let fontSizeDecrement (fs: int) = (float fs*fontSizeDownscale) |> int
