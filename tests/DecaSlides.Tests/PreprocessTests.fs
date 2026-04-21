@@ -12,12 +12,14 @@ open TestHelpers
 let parseMetaLineTests =
     testList "Preprocess.parseMetaLine" [
         testCase "parses tree, sizing, and table-column metadata" <| fun _ ->
-            let md = parseMetaLine "tree treeindex=2 treewidth=35 colwidth=45 table1col2=30 textfontsize=24 tablefontsize=18 mermaidfontsize=20 mermaidminfontsize=14 mermaidmaxfontsize=28 startindex=4"
+            let md = parseMetaLine "tree treeindex=2 treewidth=35 colwidth=45 table1col2=30 textfontsize=24 tablefontsize=18 lineheight=0.9 paragraphspace=0.35 mermaidfontsize=20 mermaidminfontsize=14 mermaidmaxfontsize=28 startindex=4"
 
             Expect.equal md.Tree (Some { Index = Some 2; WidthPct = Some 35 }) "tree metadata should be parsed"
             Expect.equal md.ColAdjustWidthPct (Some 45) "column width should be parsed"
             Expect.equal md.TextFontSize (Some 24) "text font size should be parsed"
             Expect.equal md.TableFontSize (Some 18) "table font size should be parsed"
+            Expect.equal md.LineHeight (Some 0.9) "line height should be parsed"
+            Expect.equal md.ParagraphSpace (Some 0.35) "paragraph spacing should be parsed"
             Expect.equal md.MermaidFontSize (Some 20) "mermaid font size should be parsed"
             Expect.equal md.MermaidMinFontSize (Some 14) "mermaid min font size should be parsed"
             Expect.equal md.MermaidMaxFontSize (Some 28) "mermaid max font size should be parsed"
@@ -41,6 +43,8 @@ let deckMetadataTests =
                         { SlideMeta.empty with
                             TextFontSize = Some 24
                             TableFontSize = Some 16
+                            LineHeight = Some 1.1
+                            ParagraphSpace = Some 0.5
                             MermaidFontSize = Some 20
                             MermaidMinFontSize = Some 12
                             MermaidMaxFontSize = Some 28 }
@@ -55,6 +59,8 @@ let deckMetadataTests =
                             FooterText = "Deck footer"
                             GlobalTextFontSize = 18
                             GlobalTableFontSize = 14
+                            GlobalTextLineHeight = 0.9
+                            GlobalTextParagraphSpacing = 0.35
                             GlobalMermaidFontSize = 17
                             GlobalMermaidMinScaledFontSize = 10
                             GlobalMermaidMaxInputFontSize = 22 }
@@ -64,6 +70,8 @@ let deckMetadataTests =
 
             Expect.equal md.GlobalTextFontSize 24 "slide text font size should override the deck default"
             Expect.equal md.GlobalTableFontSize 16 "slide table font size should override the deck default"
+            Expect.equal md.GlobalTextLineHeight 1.1 "slide line height should override the deck default"
+            Expect.equal md.GlobalTextParagraphSpacing 0.5 "slide paragraph spacing should override the deck default"
             Expect.equal md.GlobalMermaidFontSize 20 "slide mermaid font size should override the deck default"
             Expect.equal md.GlobalMermaidMinScaledFontSize 12 "slide mermaid min font size should override the deck default"
             Expect.equal md.GlobalMermaidMaxInputFontSize 28 "slide mermaid max font size should override the deck default"
@@ -126,6 +134,8 @@ footer: Week 1
 autocorrectwarnings: yes
 textfontsize: 26
 tablefontsize: 18
+lineheight: 1.1
+paragraphspace: 0.5
 mermaidfontsize: 20
 mermaidminfontsize: 14
 mermaidmaxfontsize: 24
@@ -153,6 +163,8 @@ Second paragraph.
                 Expect.equal result.Deck.DeckMeta.AutoCorrectWarnings true "autocorrectwarnings should be parsed"
                 Expect.equal result.Deck.DeckMeta.GlobalTextFontSize 26 "textfontsize should be parsed"
                 Expect.equal result.Deck.DeckMeta.GlobalTableFontSize 18 "tablefontsize should be parsed"
+                Expect.equal result.Deck.DeckMeta.GlobalTextLineHeight 1.1 "lineheight should be parsed"
+                Expect.equal result.Deck.DeckMeta.GlobalTextParagraphSpacing 0.5 "paragraphspace should be parsed"
                 Expect.equal result.Deck.DeckMeta.GlobalMermaidFontSize 20 "mermaidfontsize should be parsed"
                 Expect.equal result.Deck.DeckMeta.GlobalMermaidMinScaledFontSize 14 "mermaidminfontsize should be parsed"
                 Expect.equal result.Deck.DeckMeta.GlobalMermaidMaxInputFontSize 24 "mermaidmaxfontsize should be parsed"

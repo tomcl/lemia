@@ -138,6 +138,8 @@ type SlideMeta = {
     StartIndex: int option
     TableFontSize: int option
     TextFontSize: int option
+    LineHeight: float option
+    ParagraphSpace: float option
     MermaidFontSize: int option
     MermaidMinFontSize: int option
     MermaidMaxFontSize: int option
@@ -149,6 +151,8 @@ let slideMetaColAdjustWidthPct_ = mkLens (fun x -> x.ColAdjustWidthPct) (fun col
 let slideMetaStartIndex_ = mkLens (fun x -> x.StartIndex) (fun startIndex x -> { x with StartIndex = startIndex })
 let slideMetaTableFontSize_ = mkLens (fun x -> x.TableFontSize) (fun tableFontSize x -> { x with TableFontSize = tableFontSize })
 let slideMetaTextFontSize_ = mkLens (fun x -> x.TextFontSize) (fun textFontSize x -> { x with TextFontSize = textFontSize })
+let slideMetaLineHeight_ = mkLens (fun x -> x.LineHeight) (fun lineHeight x -> { x with LineHeight = lineHeight })
+let slideMetaParagraphSpace_ = mkLens (fun x -> x.ParagraphSpace) (fun paragraphSpace x -> { x with ParagraphSpace = paragraphSpace })
 let slideMetaMermaidFontSize_ = mkLens (fun x -> x.MermaidFontSize) (fun mermaidFontSize x -> { x with MermaidFontSize = mermaidFontSize })
 let slideMetaMermaidMinFontSize_ = mkLens (fun x -> x.MermaidMinFontSize) (fun mermaidMinFontSize x -> { x with MermaidMinFontSize = mermaidMinFontSize })
 let slideMetaMermaidMaxFontSize_ = mkLens (fun x -> x.MermaidMaxFontSize) (fun mermaidMaxFontSize x -> { x with MermaidMaxFontSize = mermaidMaxFontSize })
@@ -161,6 +165,8 @@ module SlideMeta =
           StartIndex = None
           TableFontSize = None
           TextFontSize = None
+          LineHeight = None
+          ParagraphSpace = None
           MermaidFontSize = None
           MermaidMinFontSize = None
           MermaidMaxFontSize = None
@@ -340,6 +346,10 @@ type DeckMetaOverrides =
       GlobalTextSubListFontSizeOverride: int option
       /// Authored YAML override for global table font size.
       GlobalTableFontSizeOverride: int option
+      /// Authored YAML override for global text line-height multiple.
+      GlobalTextLineHeightOverride: float option
+      /// Authored YAML override for global paragraph spacing before non-initial paragraphs, in line units.
+      GlobalTextParagraphSpacingOverride: float option
       /// Authored YAML override for global Mermaid font size.
       GlobalMermaidFontSizeOverride: int option
       /// Authored YAML override for global Mermaid minimum font size.
@@ -356,6 +366,8 @@ let footerTextOverride_ = mkLens (fun x -> x.FooterTextOverride) (fun footerText
 let globalTextFontSizeOverride_ = mkLens (fun x -> x.GlobalTextFontSizeOverride) (fun globalTextFontSizeOverride x -> { x with GlobalTextFontSizeOverride = globalTextFontSizeOverride })
 let globalTextSubListFontSizeOverride_ = mkLens (fun x -> x.GlobalTextSubListFontSizeOverride) (fun globalTextSubListFontSizeOverride x -> { x with GlobalTextSubListFontSizeOverride = globalTextSubListFontSizeOverride })
 let globalTableFontSizeOverride_ = mkLens (fun x -> x.GlobalTableFontSizeOverride) (fun globalTableFontSizeOverride x -> { x with GlobalTableFontSizeOverride = globalTableFontSizeOverride })
+let globalTextLineHeightOverride_ = mkLens (fun x -> x.GlobalTextLineHeightOverride) (fun globalTextLineHeightOverride x -> { x with GlobalTextLineHeightOverride = globalTextLineHeightOverride })
+let globalTextParagraphSpacingOverride_ = mkLens (fun x -> x.GlobalTextParagraphSpacingOverride) (fun globalTextParagraphSpacingOverride x -> { x with GlobalTextParagraphSpacingOverride = globalTextParagraphSpacingOverride })
 let globalMermaidFontSizeOverride_ = mkLens (fun x -> x.GlobalMermaidFontSizeOverride) (fun globalMermaidFontSizeOverride x -> { x with GlobalMermaidFontSizeOverride = globalMermaidFontSizeOverride })
 let globalMermaidMinFontSizeOverride_ = mkLens (fun x -> x.GlobalMermaidMinScaledFontSizeOverride) (fun globalMermaidMinFontSizeOverride x -> { x with GlobalMermaidMinScaledFontSizeOverride = globalMermaidMinFontSizeOverride })
 let globalMermaidMaxFontSizeOverride_ = mkLens (fun x -> x.GlobalMermaidMaxInputFontSizeOverride) (fun globalMermaidMaxFontSizeOverride x -> { x with GlobalMermaidMaxInputFontSizeOverride = globalMermaidMaxFontSizeOverride })
@@ -370,6 +382,8 @@ module DeckMetaOverrides =
           GlobalTextFontSizeOverride = None
           GlobalTextSubListFontSizeOverride = None
           GlobalTableFontSizeOverride = None
+          GlobalTextLineHeightOverride = None
+          GlobalTextParagraphSpacingOverride = None
           GlobalMermaidFontSizeOverride = None
           GlobalMermaidMinScaledFontSizeOverride = None
           GlobalMermaidMaxInputFontSizeOverride = None
@@ -389,6 +403,8 @@ type DeckMetaData =
       GlobalTextFontSize: int
       GlobalTextSubListFontSize: int
       GlobalTableFontSize: int
+      GlobalTextLineHeight: float
+      GlobalTextParagraphSpacing: float
       GlobalMermaidFontSize: int
       GlobalMermaidMinScaledFontSize: int
       GlobalMermaidMaxInputFontSize: int
@@ -405,6 +421,8 @@ let footerText_ = mkLens (fun x -> x.FooterText) (fun footerText x -> { x with F
 let globalTextFontSize_ = mkLens (fun x -> x.GlobalTextFontSize) (fun globalTextFontSize x -> { x with GlobalTextFontSize = globalTextFontSize })
 let globalTextSubListFontSize_ = mkLens (fun x -> x.GlobalTextSubListFontSize) (fun globalTextSubListFontSize x -> { x with GlobalTextSubListFontSize = globalTextSubListFontSize })
 let globalTableFontSize_ = mkLens (fun x -> x.GlobalTableFontSize) (fun globalTableFontSize x -> { x with GlobalTableFontSize = globalTableFontSize })
+let globalTextLineHeight_ = mkLens (fun x -> x.GlobalTextLineHeight) (fun globalTextLineHeight x -> { x with GlobalTextLineHeight = globalTextLineHeight })
+let globalTextParagraphSpacing_ = mkLens (fun x -> x.GlobalTextParagraphSpacing) (fun globalTextParagraphSpacing x -> { x with GlobalTextParagraphSpacing = globalTextParagraphSpacing })
 let globalMermaidFontSize_ = mkLens (fun x -> x.GlobalMermaidFontSize) (fun globalMermaidFontSize x -> { x with GlobalMermaidFontSize = globalMermaidFontSize })
 let globalMermaidMinFontSize_ = mkLens (fun x -> x.GlobalMermaidMinScaledFontSize) (fun globalMermaidMinFontSize x -> { x with GlobalMermaidMinScaledFontSize = globalMermaidMinFontSize })
 let globalMermaidMaxFontSize_ = mkLens (fun x -> x.GlobalMermaidMaxInputFontSize) (fun globalMermaidMaxFontSize x -> { x with GlobalMermaidMaxInputFontSize = globalMermaidMaxFontSize })
@@ -423,6 +441,8 @@ module DeckMetaData =
             GlobalTextFontSize = overrides.GlobalTextFontSizeOverride |> Option.defaultValue defaults.GlobalTextFontSize
             GlobalTextSubListFontSize = overrides.GlobalTextSubListFontSizeOverride |> Option.defaultValue defaults.GlobalTextSubListFontSize
             GlobalTableFontSize = overrides.GlobalTableFontSizeOverride |> Option.defaultValue defaults.GlobalTableFontSize
+            GlobalTextLineHeight = overrides.GlobalTextLineHeightOverride |> Option.defaultValue defaults.GlobalTextLineHeight
+            GlobalTextParagraphSpacing = overrides.GlobalTextParagraphSpacingOverride |> Option.defaultValue defaults.GlobalTextParagraphSpacing
             GlobalMermaidFontSize = overrides.GlobalMermaidFontSizeOverride |> Option.defaultValue defaults.GlobalMermaidFontSize
             GlobalMermaidMinScaledFontSize = overrides.GlobalMermaidMinScaledFontSizeOverride |> Option.defaultValue defaults.GlobalMermaidMinScaledFontSize
             GlobalMermaidMaxInputFontSize = overrides.GlobalMermaidMaxInputFontSizeOverride |> Option.defaultValue defaults.GlobalMermaidMaxInputFontSize
@@ -436,6 +456,8 @@ module DeckMetaData =
             { deckMeta with
                 GlobalTextFontSize = slideMeta.TextFontSize |> Option.defaultValue deckMeta.GlobalTextFontSize
                 GlobalTableFontSize = slideMeta.TableFontSize |> Option.defaultValue deckMeta.GlobalTableFontSize
+                GlobalTextLineHeight = slideMeta.LineHeight |> Option.defaultValue deckMeta.GlobalTextLineHeight
+                GlobalTextParagraphSpacing = slideMeta.ParagraphSpace |> Option.defaultValue deckMeta.GlobalTextParagraphSpacing
                 GlobalMermaidFontSize = slideMeta.MermaidFontSize |> Option.defaultValue deckMeta.GlobalMermaidFontSize
                 GlobalMermaidMinScaledFontSize = slideMeta.MermaidMinFontSize |> Option.defaultValue deckMeta.GlobalMermaidMinScaledFontSize
                 GlobalMermaidMaxInputFontSize = slideMeta.MermaidMaxFontSize |> Option.defaultValue deckMeta.GlobalMermaidMaxInputFontSize }
@@ -463,12 +485,18 @@ module DeckMetaData =
             |> List.choose (fun (key, valueOpt) ->
                 valueOpt |> Option.map (fun value -> ( key, string value )))
 
+        let floatEntries =
+            [ "lineheight", meta.Overrides.GlobalTextLineHeightOverride
+              "paragraphspace", meta.Overrides.GlobalTextParagraphSpacingOverride ]
+            |> List.choose (fun (key, valueOpt) ->
+                valueOpt |> Option.map (fun value -> ( key, value.ToString(System.Globalization.CultureInfo.InvariantCulture) )))
+
         let boolEntries =
             [ "autocorrectwarnings", meta.Overrides.AutoCorrectWarningsOverride ]
             |> List.choose (fun (key, valueOpt) ->
                 valueOpt |> Option.map (fun value -> ( key, if value then "true" else "false" )))
 
-        stringEntries @ intEntries @ boolEntries
+        stringEntries @ intEntries @ floatEntries @ boolEntries
 
 /// derived and computed metadata information about the deck, used for processing 
 type DeckInfo =

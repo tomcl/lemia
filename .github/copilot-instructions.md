@@ -10,6 +10,11 @@
 - For text placeholder overflow autofit in this repo, use WPF-based measurement, estimate math approximately, autofit ordinary text plus small amounts of math even if corner cases are imperfect, and place textbox height estimation code in a separate module under Quality.
 - This project is Windows-only as it targets PowerPoint; cross-platform partial functionality can be forked separately if needed.
 - For this repo's PPTX text placeholder measurement, the effective default body font should be treated as Calibri rather than Arial when no explicit typeface is present.
+- For PPTX text placeholder autosizing in this repo, prefer an algorithm that operates on one placeholder at a time rather than multiple placeholders together when refactoring for clarity.
+- Prefer protected placeholder ids as a discriminated union carrying uint32 by kind; keep autosize eligibility as a bool helper on a placeholder-ref record that also carries dimensions via XYSize.
+- Group related font sizes into a single record including text, sublist, and table sizes; keep font-size internals as float and round only at output boundaries.
+- Prefer declarative measurement by applying candidate sizes to in-memory copies and only mutating SlideTextModel at the final top-level step.
+- For this repo's PPTX autosize refactor, keep DIP confined inside WPF measurement functions, with inputs/outputs elsewhere using point-based float values by default; in WPF functions convert inputs to DIP immediately and use Pts/Dip suffixes in names within that layer and at its interfaces.
 
 ## Code Quality
 - Prefer refactors in this codebase to be justified primarily by cleaner code and design clarity rather than speculative performance gains.
