@@ -129,11 +129,15 @@ let ensureDir (p: string) =
 let checkBinariesExist (toolPaths: ToolPaths) =
     if not <| File.Exists toolPaths.MmdcCmd then
         printfn $"Mermaid-Cli mmdc not found at: {toolPaths.MmdcCmd}"
-        failwithf "Please install Mermaid-Cli globally using npm: npm install -g @mermaid-js/mermaid-cli"
+        let npmCmd = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm", "npm.cmd")
+        if not (File.Exists npmCmd) then
+            failwith "Node.js is not installed. Install Node.js from https://nodejs.org, then run: npm install -g @mermaid-js/mermaid-cli"
+        else
+            failwith "Mermaid CLI is not installed. Run: npm install -g @mermaid-js/mermaid-cli"
 
     if not <| File.Exists toolPaths.PandocExe then
         printfn $"Pandoc not found at: {toolPaths.PandocExe}"
-        failwithf "Please install Pandoc: https://pandoc.org/installing.html"
+        failwith "Please install Pandoc from https://pandoc.org/installing.html (use the Windows .msi installer)"
 
 let checkPowerPointExists () =
     if not <| PptFigureRendering.isPowerPointAvailable () then

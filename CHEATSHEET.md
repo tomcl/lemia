@@ -1,0 +1,166 @@
+# decaslides Cheat Sheet
+
+Quick reference for the most common patterns. For full details see `README.md`.
+
+---
+
+## Deck-wide YAML front matter
+
+Place at the very top of the file, before any slides.
+
+```yaml
+---
+title: Lecture Title
+subtitle: Optional subtitle
+author: Your Name
+footer: Course Name · Lecture 1
+textfontsize: 22          # body text size (points)
+textsublistfontsize: 18   # nested bullet size
+tablefontsize: 16         # table cell size
+---
+```
+
+---
+
+## Slide structure
+
+| Syntax | Effect |
+|--------|--------|
+| `## Slide title` | Starts a new slide |
+| `# Section heading` | Divider slide (heading only, no body) |
+| `---` between two `##` blocks | Splits the current slide into two columns |
+
+---
+
+## Text formatting
+
+```markdown
+Normal paragraph text.
+
+- Bullet point
+  - Nested bullet
+- Another bullet
+
+*italic*   **bold**   `inline code`
+```
+
+---
+
+## Two-column slide
+
+```markdown
+## My slide title
+
+<!-- colwidth=45 -->
+
+Left column content here.
+
+---
+
+Right column content here (or an image).
+```
+
+`colwidth=45` makes the left column 45 % of the slide width. Omit for an equal split.
+
+---
+
+## Images
+
+```markdown
+![](myimage.png)
+![](myimage.png){width=80%}
+```
+
+Place the image file alongside your markdown file. Supported sources:
+
+| File | Provides |
+|------|----------|
+| `diagram.mmd` | `diagram.png` (auto-rendered Mermaid) |
+| `figures.pptx` | `figures_/slide_001.png`, `slide_002.png`, … |
+| `photo.png` | `photo.png` (copied directly) |
+
+---
+
+## Mermaid diagrams
+
+````markdown
+```mermaid{fontSize=20 scale=1.4}
+flowchart LR
+    A[Step one] --> B[Step two] --> C[Done]
+```
+````
+
+| Attribute | Effect |
+|-----------|--------|
+| `fontSize=<n>` | Text size inside the diagram (pixels) |
+| `scale=<f>` | Add padding around the diagram, making it appear smaller (e.g. `scale=1.5`). Must be ≥ 1.0. |
+| `padding=<n>` | Extra whitespace around the diagram |
+
+---
+
+## Per-slide metadata
+
+Add a comment line immediately after the `##` heading:
+
+```markdown
+## My slide
+
+<!-- tree treewidth=38 colwidth=45 textfontsize=20 -->
+```
+
+| Key | Effect |
+|-----|--------|
+| `tree` | Add left-hand image panel |
+| `treewidth=<n>` | Panel width as % of slide (e.g. `38`) |
+| `treeindex=<n>` | Which tree image to use (by sort order in `treeDir/`) |
+| `startindex=<n>` | Reset running tree image index from this slide |
+| `colwidth=<n>` | Left column width % on a two-column slide |
+| `textfontsize=<n>` | Override body text size for this slide only |
+| `tablefontsize=<n>` | Override table font size for this slide only |
+| `table1col1=<n> table1col2=<n> …` | Set column widths (%) for the first table |
+
+---
+
+## Vertical spacing
+
+Insert `@@` markers on their own line to adjust spacing between blocks:
+
+```markdown
+First paragraph.
+
+@@0.5
+
+Second paragraph with extra space above it.
+
+@@1.0*
+
+Third paragraph — also updates the running default spacing.
+```
+
+`@@f` adds `f` extra line units at that boundary.  
+`@@f*` adds `f` units *and* sets a new default from this point onward.
+
+---
+
+## Build commands
+
+| Command | Effect |
+|---------|--------|
+| `dotnet run` | Build everything (default) |
+| `dotnet run -- --log` | Build and print the full processing log |
+| `dotnet run -- --savetmp` | Save intermediate markdown for debugging |
+| `dotnet run -- --target Rebuild` | Force a full rebuild (ignore cached stamps) |
+| `dotnet run -- --target Clean` | Delete all generated outputs |
+
+---
+
+## Common problems
+
+| Symptom | Fix |
+|---------|-----|
+| Build fails immediately | Run `.\setup.ps1` to check prerequisites |
+| "File is locked" | Close the `.pptx` in PowerPoint, then rebuild |
+| Missing image on a slide | Check the file name and extension; the file must be alongside the markdown |
+| Slide content runs off the bottom | Reduce `textfontsize`, shorten content, or split into two slides |
+| Tree panel is blank | Add portrait `.jpg` files to `treeDir/` and check `treedir:` in YAML |
+| Mermaid diagram not rendering | Check Mermaid CLI is installed: `.\setup.ps1` |

@@ -201,10 +201,13 @@ let addMermaidAttributes (openingLine: string) (mermaidText: string) : {| Scale:
         match Map.tryFind "scale" attrs with
         | None -> None
         | Some v ->
-            match Double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture) with
-            | true, scale when scale >= 1.0 -> Some scale
-            | _ ->
-                let message = $"Invalid mermaid scale '{v}' in: {openingLine}"
+            match tryParseFloatInvariant v with
+            | Some scale when scale >= 1.0 -> Some scale
+            | Some _ ->
+                let message = $"Mermaid scale must be 1.0 or greater in: {openingLine}. scale adds padding around the diagram, reducing its apparent size — values below 1.0 are not supported."
+                failMarkdownParse message message
+            | None ->
+                let message = $"Invalid mermaid scale '{v}' in: {openingLine}. Expected a number >= 1.0."
                 failMarkdownParse message message
 
     let validateAllowedMermaidAttrs (attrs: Map<string, string>) =

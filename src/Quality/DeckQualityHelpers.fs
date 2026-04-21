@@ -191,11 +191,13 @@ let resolveLogicalSlidesToOutputSlides (slidePositions: (int * SlidePosition) li
                 | [] -> ""
                 | titles -> sprintf " Extra output titles: %s." (titles |> List.map (sprintf "'%s'") |> String.concat ", ")
 
+        let fix = " Reduce content on this slide, lower textfontsize, or split it into two slides."
+
         match logicalSlide with
         | Some slide ->
-            Some slide, sprintf "Unexpected extra output slide(s) remained after logical slide %d (%d extra). This usually means the slide overflowed into a new output slide.%s" slide extraCount detail
+            Some slide, sprintf "Unexpected extra output slide(s) remained after logical slide %d (%d extra). This usually means the slide overflowed into a new output slide.%s%s" slide extraCount detail fix
         | None ->
-            None, sprintf "Unexpected extra output slide(s) remained after logical deck mapping (%d extra). This usually means slide content overflowed into a new output slide.%s" extraCount detail
+            None, sprintf "Unexpected extra output slide(s) remained after logical deck mapping (%d extra). This usually means slide content overflowed into a new output slide.%s%s" extraCount detail fix
 
     let rec loop sectionsBefore lastLogicalSlide (remainingLogical: (int * SlidePosition) list) (remainingOutput: OutputSlideInfo list) acc =
         match remainingLogical with

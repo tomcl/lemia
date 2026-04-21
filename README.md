@@ -41,21 +41,26 @@ This workflow currently assumes:
 
 The repo already includes sample decks in `lectures/samples/`. To try the pipeline immediately:
 
-1. Install the requirements listed above.
-   - Pandoc: the build expects it at `%LOCALAPPDATA%\Pandoc\pandoc.exe` (the default Windows installer location).
-   - Mermaid CLI: install globally with `npm install -g @mermaid-js/mermaid-cli`; the build expects `mmdc` at `%APPDATA%\npm\mmdc.cmd`.
-2. Run the default build:
-   - `dotnet run`
+1. Run the prerequisite check:
+   ```
+   .\setup.ps1
+   ```
+   This checks every requirement and prints a pass/fail with download links for anything missing.
+2. Once all checks pass, build the sample decks:
+   ```
+   dotnet run
+   ```
 3. Find generated presentations under `out/`.
 
-To create your own lecture, add a markdown file under `lectures/` and rebuild. Add lecture-local assets (`.mmd`, `.pptx`, `.png`) alongside the markdown file. The PowerPoint template at `template/reference.pptx` can be replaced with your own if you want a different slide design.
+To create your own lecture, copy `lectures/samples/my-first-lecture.md` to `lectures/your-lecture-name.md` and edit it. Add lecture-local assets (`.mmd`, `.pptx`, `.png`) alongside the markdown file. The PowerPoint template at `template/reference.pptx` can be replaced with your own if you want a different slide design.
 
 Sample decks included:
 
-Useful sample decks:
+- `lectures/samples/my-first-lecture.md` → annotated starter template; copy and adapt this
+- `lectures/samples/showcase.md` → broad feature showcase
+- `lectures/samples/mathsamples.md` → LaTeX math support checklist
 
-- `lectures/samples/showcase.md` → broad feature showcase for the repo
-- `lectures/samples/mathsamples.md` → practical Pandoc → PPTX math support checklist
+For a quick syntax reference while authoring, see `CHEATSHEET.md`.
 
 ## Build
 
@@ -221,7 +226,7 @@ Mermaid diagrams use fenced code blocks with an optional attribute block on the 
 Supported attributes:
 
 - `fontSize=<n>` sets the Mermaid render font size in pixels
-- `scale=<f>` scales the rendered diagram by a factor (e.g. `scale=1.5`)
+- `scale=<f>` adds padding around the diagram, making it appear smaller within its placeholder (e.g. `scale=1.5`). Must be ≥ 1.0; higher values add more whitespace around the diagram.
 - `padding=<n>` adds image padding around the rendered diagram before it is embedded
 
 Example:

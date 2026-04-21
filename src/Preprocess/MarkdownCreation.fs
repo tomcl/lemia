@@ -412,12 +412,12 @@ let private renderMermaidSvg
                     let finalErrPct = fontSizeErrorPct targetFontSize targetFontSize target (viewportSize final.Path)
 
                     if finalErrPct > tolPct then
-                        let message = $"Mermaid autosizing produced an unexpected positive size error of {finalErrPct:F1} percent after scaling on {slideText}."
+                        let message = $"Mermaid autosizing produced an unexpected positive size error of {finalErrPct:F1}%% after scaling on {slideText}. Try simplifying the diagram or adjusting fontSize."
                         raiseStandardErrorSameMessage SvgProcessingError message
 
                     mkResult final.Path final.Created 2 targetFontSize finalScale (Some finalErrPct)
                 | None ->
-                    let message = $"Mermaid autosizing could not increase scale to eliminate a positive size error of {initialErrPct:F1} percent on {slideText}."
+                    let message = $"Mermaid autosizing could not eliminate a size overflow of {initialErrPct:F1}%% on {slideText}. Simplify the diagram content, reduce fontSize, or increase colwidth for this slide."
                     raiseStandardErrorSameMessage SvgProcessingError message
             elif initialErrPct < -5.0 then
                 let fit = svgUnitToPtScale target initialSize
@@ -438,12 +438,12 @@ let private renderMermaidSvg
                             let finalErrPct = fontSizeErrorPct targetFontSize actualInputFontSize target (viewportSize final.Path)
 
                             if finalErrPct > tolPct then
-                                let message = $"Mermaid autosizing produced an unexpected positive size error of {finalErrPct:F1} percent after font adjustment on {slideText}."
+                                let message = $"Mermaid autosizing produced an unexpected positive size error of {finalErrPct:F1}%% after font adjustment on {slideText}. Try simplifying the diagram or adjusting fontSize."
                                 raiseStandardErrorSameMessage SvgProcessingError message
 
                             mkResult final.Path final.Created 2 actualInputFontSize finalScale (Some finalErrPct)
                         | None ->
-                            let message = $"Mermaid autosizing could not increase scale after font adjustment despite a positive size error of {rerenderedErrPct:F1} percent on {slideText}."
+                            let message = $"Mermaid autosizing could not eliminate a size overflow of {rerenderedErrPct:F1}%% after font adjustment on {slideText}. Simplify the diagram content or increase colwidth for this slide."
                             raiseStandardErrorSameMessage SvgProcessingError message
                     else
                         mkResult rerendered.Path rerendered.Created 2 actualInputFontSize baseScale (Some rerenderedErrPct)

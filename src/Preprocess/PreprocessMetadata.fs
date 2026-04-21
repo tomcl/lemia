@@ -127,13 +127,13 @@ let (|ProcessFloatKey|_|) (minKeyValue: float option) (maxKeyValue: float option
             List.tryFindIndex (fun (k,_v) -> k = key) pairs
             |> Option.map (fun idx ->
                 let k, v = pairs.[idx]
-                match Double.TryParse v with
-                | true, f when f >= minVal && f <= maxVal ->
+                match tryParseFloatInvariant v with
+                | Some f when f >= minVal && f <= maxVal ->
                     Some f, words[0..idx-1] @ words[idx+2..]
-                | true, _ ->
-                    let message = $"Value for metadata key '{minVal}' must be between 0 and {maxVal} in: {words}"
+                | Some _ ->
+                    let message = $"Value for metadata key '{k}' must be between {minVal} and {maxVal} in: {words}"
                     failMetadata message message
-                | _ ->
+                | None ->
                     let message = $"Invalid value for metadata key '{k}': {v}"
                     failMetadata message message)
     | _ ->

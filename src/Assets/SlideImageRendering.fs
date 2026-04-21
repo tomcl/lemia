@@ -46,18 +46,29 @@ module PictureProcessing =
            
 
     let getPortraitFilesInDir (dir: string) : string[] =
-        [|
-            yield! Directory.GetFiles(dir, "*.jpg")
-            yield! Directory.GetFiles(dir, "*.jpeg")
-        |]
-        |> Array.sort
-        |> Array.filter isPortraitImage
-        |> fun files ->
-            if files.Length = 0 then
-                let message = $"No portrait JPG files found in directory: {dir}. Please add some portrait JPG images to this directory to make backgrounds and try again."
-                raisePresentationBuildError (AssetGenerationFailed (Some message, dir, message))
-            else
-                files
+        if not (Directory.Exists dir) then
+            let message = $"Tree image directory not found: {dir}. Create the directory and add portrait (taller-than-wide) JPG images to it."
+            raisePresentationBuildError (AssetGenerationFailed (Some message, dir, message))
+
+        let allJpgs =
+            [|
+                yield! Directory.GetFiles(dir, "*.jpg")
+                yield! Directory.GetFiles(dir, "*.jpeg")
+            |]
+            |> Array.sort
+
+        let portrait = allJpgs |> Array.filter isPortraitImage
+
+        if portrait.Length = 0 then
+            let detail =
+                if allJpgs.Length > 0 then
+                    $" {allJpgs.Length} JPG file(s) were found but none are portrait (height must be greater than width) — landscape images are ignored."
+                else
+                    " No JPG files were found in this directory."
+            let message = $"No portrait JPG files found in tree image directory: {dir}.{detail} Add portrait (taller-than-wide) JPG images and try again."
+            raisePresentationBuildError (AssetGenerationFailed (Some message, dir, message))
+        else
+            portrait
 
 
 let getPngSize (path: string) = PictureProcessing.dimensionsOfImage path

@@ -1,11 +1,18 @@
 module Utilities
 
 open System
+open System.Globalization
 open System.IO
 open System.Text
 open System.Diagnostics
 open System.Security.Cryptography
 open ErrorHandling
+
+/// Parses a float using invariant culture (dot as decimal separator), returning None on failure.
+let tryParseFloatInvariant (s: string) : float option =
+    match Double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture) with
+    | true, v -> Some v
+    | false, _ -> None
 
 module List =
     let tryMax (values: 'a list) =
