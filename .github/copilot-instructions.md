@@ -17,6 +17,10 @@
 - For this repo's PPTX autosize refactor, keep DIP confined inside WPF measurement functions, with inputs/outputs elsewhere using point-based float values by default; in WPF functions convert inputs to DIP immediately and use Pts/Dip suffixes in names within that layer and at its interfaces.
 - Use 'lemia' as the app name for this repo and its packaged/distributed executable.
 
+## Onboarding Documentation
+- Emphasize tree, treewidth, and colwidth as the key per-slide metadata for beginners.
+- Highlight global YAML settings like text font size, line spacing, and paragraph spacing as important deck-wide configuration, while treating the many other metadata options as advanced.
+
 ## Code Quality
 - Prefer refactors in this codebase to be justified primarily by cleaner code and design clarity rather than speculative performance gains.
 - Favor low-risk maintainability refactors that clearly simplify the code; helpers are acceptable, but wrapper layers that add complexity without clear simplification are not.
