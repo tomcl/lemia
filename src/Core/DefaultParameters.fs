@@ -119,7 +119,7 @@ let deckDefaults : DeckMetaData =
 
 
 let defaultRenderOptions: RenderOptions =
-    { RenderSize = XYSize.toXYSize(3840.0, 216)
+    { RenderSize = XYSize.toXYSize(3840.0, 2160.0)
       WhiteThreshold = 250uy
       TrimPaddingPixels = 8 }
 

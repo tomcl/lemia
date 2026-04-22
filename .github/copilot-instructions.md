@@ -15,6 +15,7 @@
 - Group related font sizes into a single record including text, sublist, and table sizes; keep font-size internals as float and round only at output boundaries.
 - Prefer declarative measurement by applying candidate sizes to in-memory copies and only mutating SlideTextModel at the final top-level step.
 - For this repo's PPTX autosize refactor, keep DIP confined inside WPF measurement functions, with inputs/outputs elsewhere using point-based float values by default; in WPF functions convert inputs to DIP immediately and use Pts/Dip suffixes in names within that layer and at its interfaces.
+- Use 'lemia' as the app name for this repo and its packaged/distributed executable.
 
 ## Code Quality
 - Prefer refactors in this codebase to be justified primarily by cleaner code and design clarity rather than speculative performance gains.
