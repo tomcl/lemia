@@ -3,7 +3,7 @@
 <!--! These apply to every slide unless overridden per-slide. -->
 <!--! -->
 <!--! Required for a good title slide: title, subtitle, author, footer. -->
-<!--! Font sizes are in points. Adjust to suit your content density. -->
+<!--! Font sizes are in points. They are deck-wide defaults; changing them per slide is advanced use. -->
 title: My First Lecture
 subtitle: A short description of this lecture
 author: Your Name
@@ -33,11 +33,14 @@ This is a plain text slide. Use it for explanations, summaries, or reading mater
 
 ## Two-column slide
 
-<!-- colwidth=45 -->
+<!-- colwidth=60 -->
+<!--! colwidth is one of the most useful metadata keys for new users. -->
 <!--! The metadata comment above sets the left column to 45% of the slide width. -->
 <!--! A --- line within a slide (between the ## and the next ##) splits into two columns. -->
 
 Left column: text, lists, or explanations go here.
+
+`colwidth` metadata in markdown adjust the width of the left column.
 
 - Bullet in the left column
 - Another left bullet
@@ -49,13 +52,35 @@ Right column: an image, diagram, or complementary content goes here.
 - Bullet in the right column
 - Or replace this with an image reference
 
+## Two-column slide with tree
+
+<!-- tree treewidth=25 colwidth=60 -->
+<!--! colwidth is one of the most useful metadata keys for new users. -->
+<!--! The metadata comment above sets the left column to 45% of the slide width. -->
+<!--! A --- line within a slide (between the ## and the next ##) splits into two columns. -->
+
+Left column: text, lists, or explanations go here.
+
+- `tree` metadata puts a tree image into a LHS panel, shrinking the rest of the slide.
+- `treewidth` can be used to determine the percentage of the slide used for this.
+- trees are typically nature or abstract pictures used to provide visual resets.
+- default `tree` width is 33% if no `treewidth` is specified.
+
+
+
+
+---
+
+Right column: an image, diagram, or complementary content goes here.
+
+- Bullet in the right column
+- Or replace this with an image reference
+
 ## Mermaid diagram
 
-<!--! Mermaid diagrams are written as fenced code blocks and rendered to PNG automatically. -->
-<!--! fontSize increases text size manually relative to boxes. **It is -->
-<!--! automatically adjusted as far as safe to make font larger on shrunk diagrams, so normally is not used.** -->
-<!--! scale zooms the whole image by adding padding. **It is automatically adjusted to -->
-<!--! make font size no larger than normal - so is not normally used** -->
+<!--! Mermaid diagrams are written as fenced code blocks and rendered automatically. -->
+<!--! Mermaid text is autosized, so per-slide Mermaid font adjustments are advanced use. -->
+<!--! Likewise, per-slide text font adjustments are advanced use because ordinary slide text is also autosized. -->
 
 A flow diagram rendered from Mermaid syntax:
 
@@ -84,6 +109,9 @@ flowchart TD
 
 ## Getting started tips
 
+<!--! For most new users, the most important metadata keys to learn are tree, treewidth, and colwidth. -->
+<!--! They control the most common layout adjustments without needing advanced tuning. -->
+
 When you are ready to create your own lecture:
 
 1. Copy this file to `lectures/your-lecture-name.md`
@@ -91,6 +119,8 @@ When you are ready to create your own lecture:
 3. Replace these slides with your own content
 4. Run `dotnet run` — the result appears under `out/`
 
-If a slide feels too full, reduce `textfontsize` in the YAML or split the slide into two.
+If a slide feels too full, first split the slide into two or use `colwidth`, `tree`, or `treewidth` to improve the layout.
+
+Leave per-slide font-size metadata for later unless you have a specific reason to override the autosizing.
 
 For more features — tree panels, math, PowerPoint figure imports — see `lectures/samples/showcase.md`.

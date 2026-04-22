@@ -28,6 +28,7 @@ type BuildPaths =
       ProjectFile: string
       LecturesDir: string
       SamplesDir: string
+      TreeSamplesDir: string
       AssetsDir: string
       AssetCacheDir: string
       TemplateDir: string
@@ -84,6 +85,7 @@ let paths =
     let projectFile = Path.Combine(repoRoot, "build.fsproj")
     let lecturesDir = Path.Combine(repoRoot, "lectures")
     let samplesDir = Path.Combine(lecturesDir, "samples")
+    let treeSamplesDir = Path.Combine(repoRoot, "treeSamples")
     let assetsDir = Path.Combine(repoRoot, "assets")
     let assetCacheDir = Path.Combine(repoRoot, "assetCache")
     let templateDir = Path.Combine(repoRoot, "template") 
@@ -103,6 +105,7 @@ let paths =
       ProjectFile = projectFile
       LecturesDir = lecturesDir
       SamplesDir = samplesDir
+      TreeSamplesDir = treeSamplesDir
       AssetsDir = assetsDir
       AssetCacheDir = assetCacheDir
       TemplateDir = templateDir
@@ -154,6 +157,7 @@ let knownTargets =
         "BuildMermaidSVGs"
         "BuildPresentations"
         "PublishCliApp"
+        "Publish"
         "PrepareWorkspaceSkeleton"
         "WriteLaunchers"
         "AssembleDistribution"
@@ -538,6 +542,8 @@ let configureTargets outputTempMd debugMeta logEnabled treeDirOverride =
         runQuiet "dotnet" args
     )
 
+    Target.create "Publish" ignore
+
     Target.create "PrepareWorkspaceSkeleton" (fun _ ->
         ensureDir paths.PackageDir
         workspaceSubdirectories paths |> List.iter ensureDir
@@ -559,6 +565,7 @@ let configureTargets outputTempMd debugMeta logEnabled treeDirOverride =
         workspaceSubdirectories paths |> List.iter ensureDir
         let packagedSamplesDir = Path.Combine(paths.PackageWorkspaceDir, "lectures", "samples")
         copyDirectoryContentsRecursive paths.SamplesDir packagedSamplesDir
+        copyDirectoryContentsRecursive paths.TreeSamplesDir (Path.Combine(paths.PackageWorkspaceDir, "treeDir"))
         writeUtf8NoBom paths.PackageLauncherPath (launcherText paths)
         writeUtf8NoBom paths.PackageReadmePath distributionReadmeText
     )
@@ -584,7 +591,7 @@ let configureTargets outputTempMd debugMeta logEnabled treeDirOverride =
     "Clean" ==> "Rebuild" |> ignore
     "Default" ==> "Rebuild" |> ignore
 
-    "PublishCliApp" ==> "PrepareWorkspaceSkeleton" ==> "WriteLaunchers" ==> "AssembleDistribution" ==> "ZipDistribution" |> ignore
+    "PublishCliApp" ==> "PrepareWorkspaceSkeleton" ==> "WriteLaunchers" ==> "AssembleDistribution" ==> "ZipDistribution" ==> "Publish" |> ignore
 
 let main args =
     initializeContext args
