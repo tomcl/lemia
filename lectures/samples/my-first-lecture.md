@@ -33,9 +33,9 @@ This is a plain text slide. Use it for explanations, summaries, or reading mater
 
 ## Two-column slide
 
-<!-- colwidth=60 -->
+%% colwidth=60
 <!--! colwidth is one of the most useful metadata keys for new users. -->
-<!--! The metadata comment above sets the left column to 45% of the slide width. -->
+<!--! The metadata line above sets the left column width. -->
 <!--! A --- line within a slide (between the ## and the next ##) splits into two columns. -->
 
 Left column: text, lists, or explanations go here.
@@ -54,9 +54,9 @@ Right column: an image, diagram, or complementary content goes here.
 
 ## Two-column slide with tree
 
-<!-- tree treewidth=25 colwidth=60 -->
+%% tree treewidth=25 colwidth=60
 <!--! colwidth is one of the most useful metadata keys for new users. -->
-<!--! The metadata comment above sets the left column to 45% of the slide width. -->
+<!--! The metadata line above combines tree, treewidth, and colwidth. -->
 <!--! A --- line within a slide (between the ## and the next ##) splits into two columns. -->
 
 Left column: text, lists, or explanations go here.
@@ -96,7 +96,7 @@ flowchart TD
 
 ## Table slide
 
-<!-- table1col1=20 table1col2=55 table1col3=25 -->
+%% table1col1=20 table1col2=55 table1col3=25
 <!--! Column widths above are percentages and must add up to 100. -->
 <!--! Adjust them so each column is wide enough for its content. -->
 

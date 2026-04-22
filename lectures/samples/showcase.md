@@ -54,7 +54,7 @@ This image reference points to an exported slide image generated from the lectur
 
 ## Two-column slide using a rule delimiter
 
-<!-- colwidth=42 -->
+%% colwidth=42
 
 The left column is ordinary markdown content.
 
@@ -68,7 +68,7 @@ The left column is ordinary markdown content.
 
 ## Tree panel slide
 
-<!-- tree treewidth=38 -->
+%% tree treewidth=38
 
 A tree slide adds a left-hand decoration panel and shrinks the normal slide content to make room for it.
 
@@ -76,7 +76,7 @@ Use this for section breaks, themed slides, or visual separation.
 
 ## Tree index and running index control
 
-<!-- tree treeindex=1 treewidth=35 startindex=1 -->
+%% tree treeindex=1 treewidth=35 startindex=1
 
 Tree images come from `treeDir/` and are selected by index.
 
@@ -119,7 +119,7 @@ $$
 
 ## Table metadata
 
-<!-- table1col1=18 table1col2=52 table1col3=30 -->
+%% table1col1=18 table1col2=52 table1col3=30
 
 The table below uses explicit per-column width metadata.
 
@@ -132,7 +132,7 @@ The table below uses explicit per-column width metadata.
 
 ## Combined feature slide
 
-<!-- tree treewidth=34 colwidth=40 -->
+%% tree treewidth=34 colwidth=40
 
 This slide combines tree metadata with a two-column layout.
 

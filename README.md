@@ -300,9 +300,9 @@ For practical examples and limitations, see:
 
 ## Slide metadata
 
-Slide metadata is written as an HTML comment on a slide, for example:
+Slide metadata is written as a `%%` metadata line on a slide, for example:
 
-- `<!-- tree treeindex=3 treewidth=33 -->`
+- `%% tree treeindex=3 treewidth=33`
 
 Supported metadata:
 
@@ -317,14 +317,14 @@ Supported metadata:
 
 Examples:
 
-- `<!-- tree -->`
-- `<!-- tree treewidth=40 -->`
-- `<!-- tree treeindex=2 treewidth=35 startindex=2 -->`
-- `<!-- textfontsize=24 -->`
-- `<!-- tablefontsize=16 -->`
-- `<!-- colwidth=45 -->`
-- `<!-- table1col1=20 table1col2=50 table1col3=30 -->`
-- `<!-- table2col1=25 table2col2=75 -->`
+- `%% tree`
+- `%% tree treewidth=40`
+- `%% tree treeindex=2 treewidth=35 startindex=2`
+- `%% textfontsize=24`
+- `%% tablefontsize=16`
+- `%% colwidth=45`
+- `%% table1col1=20 table1col2=50 table1col3=30`
+- `%% table2col1=25 table2col2=75`
 
 ## Vertical spacing markers
 

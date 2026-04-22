@@ -308,7 +308,8 @@ let parseMarkdown (src: string) : ParseOutput list =
                                 {| state with Lines = MDHeader line :: state.Lines |}
                             | StartsWith "<!--!" _ ->                               
                                 {| state with Lines = state.Lines |}
-                            | StartsWith "<!--" (EndsWith "-->" s) ->
+                            | StartsWith "<!--" (EndsWith "-->" s) 
+                            | StartsWith "%%" s ->
                                 {| state with Lines = (PreprocessMetadata.parseMetaLine s |> MetaData) :: state.Lines |}
                             | _ ->
                                 addPlainLine None)
