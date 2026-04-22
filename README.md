@@ -27,7 +27,47 @@ For a quick tour of the main features, start with `lectures/samples/showcase.md`
 
 ## Get started
 
-### Requirements
+### Published lemia release
+
+The easiest way to try lemia is to download the published Windows release zip from the repository releases page.
+
+1. Download the latest `lemia-win-x64.zip` release.
+2. If Windows shows an **Unblock** checkbox in the zip file properties, tick it before extracting.
+3. Extract the zip to a normal writable folder.
+4. Run `Run-lemia.bat` from the extracted top-level folder.
+5. Find the sample lecture sources under `workspace/lectures/samples/` and generated presentations under `workspace/out/`.
+
+The published release includes:
+
+- `app/` with the `lemia.exe` CLI and bundled template
+- `workspace/lectures/samples/` with sample lecture markdown
+- `workspace/treeDir/` with sample tree images
+
+The published release still requires Windows, Microsoft PowerPoint, Pandoc, and Mermaid CLI (`mmdc`), but it does not require a local .NET SDK installation.
+
+### Onboarding: the metadata that matters first
+
+Most new users only need three per-slide metadata keys to get started:
+
+- `tree` — turn on the left-hand tree / image panel for a slide
+- `treewidth` — control how much width that left panel takes
+- `colwidth` — control the left/right split on two-column slides
+
+These are the most useful slide-level layout controls for ordinary authoring.
+
+The most important deck-wide YAML settings to know early are:
+
+- `textfontsize`
+- `lineheight`
+- `paragraphspace`
+
+Those are reasonable global defaults to configure for a lecture or course style.
+
+Most other metadata options are better treated as advanced fine-tuning.
+
+### Getting started for developers
+
+#### Requirements
 
 This workflow currently assumes:
 
@@ -37,7 +77,7 @@ This workflow currently assumes:
 - Mermaid CLI (`mmdc`)
 - .NET 8 SDK
 
-### First run
+#### First run
 
 The repo already includes sample decks in `lectures/samples/`. To try the pipeline immediately:
 
@@ -56,6 +96,13 @@ The repo already includes sample decks in `lectures/samples/`. To try the pipeli
 
 To create your own lecture, copy `lectures/samples/my-first-lecture.md` to `lectures/your-lecture-name.md` and edit it. Add lecture-local assets (`.mmd`, `.pptx`, `.png`) alongside the markdown file. The PowerPoint template at `template/reference.pptx` can be replaced with your own if you want a different slide design.
 
+When starting out, focus first on:
+
+- per-slide metadata: `tree`, `treewidth`, `colwidth`
+- deck-wide YAML: `textfontsize`, `lineheight`, `paragraphspace`
+
+Leave the many other metadata options for later unless you have a specific layout problem to solve.
+
 Sample decks included:
 
 - `lectures/samples/my-first-lecture.md` → annotated starter template; copy and adapt this
@@ -65,6 +112,8 @@ Sample decks included:
 For a quick syntax reference while authoring, see `CHEATSHEET.md`.
 
 ## Build
+
+The commands in this section are the developer / repo-clone workflow.
 
 Recommended command:
 
