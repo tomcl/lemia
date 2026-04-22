@@ -3,6 +3,7 @@ module SlideAssetsMermaid
 open System
 open System.IO
 open BuildTypes
+open SlideSvg
 open SlideAssetsShared
 open Utilities
 open DefaultParameters
@@ -39,5 +40,12 @@ let generateMermaidSVGs (toolPaths: ToolPaths) (paths: MermaidPaths) (logEnabled
             ensureDir (Path.GetDirectoryName outSvg)
             let args = sprintf "-i \"%s\" -o \"%s\" -e svg" mmd outSvg
             runQuiet toolPaths.MmdcCmd args
+
+            if not (File.Exists outSvg) then
+                failwithf "Mermaid CLI did not generate expected SVG: %s" outSvg
+
+            File.ReadAllText outSvg
+            |> svgPowerPointText
+            |> writeUtf8NoBom outSvg
         else
             print $"Mermaid up-to-date: {relToLectures paths.MermaidLecturesDir mmd}"

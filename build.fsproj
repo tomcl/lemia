@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <AssemblyName>lemia</AssemblyName>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <LangVersion>preview</LangVersion>
@@ -9,7 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="src\Core\Optics.fs" />
-    <Compile Include="src\core\ErrorHandling.fs" />
+    <Compile Include="src\Core\ErrorHandling.fs" />
     <Compile Include="src\Core\BuildTypes.fs" />
     <Compile Include="src\Core\DefaultParameters.fs" />
     <Compile Include="src\Core\Utilities.fs" />
@@ -28,15 +29,17 @@
     <Compile Include="src\Preprocess\PreprocessMetadata.fs" />
     <Compile Include="src\Preprocess\PreprocessParsing.fs" />
     <Compile Include="src\Preprocess\PreprocessDeck.fs" />
+    <Compile Include="src\Preprocess\SvgCache.fs" />
+    <Compile Include="src\Quality\AutosizeMermaid.fs" />
     <Compile Include="src\Preprocess\MarkdownCreation.fs" />
     <Compile Include="src\Preprocess\Preprocess.fs" />
     <Compile Include="src\Transform\TransformSlideHelpers.fs" />
     <Compile Include="src\Quality\DeckQualityHelpers.fs" />
     <Compile Include="src\Quality\TextPlaceholderMeasurement.fs" />
+    <Compile Include="src\Pptx\PptxEditing.fs" />
+    <Compile Include="src\Pptx\PptxFonts.fs" />
     <Compile Include="src\Quality\DeckQualityDetect.fs" />
     <Compile Include="src\Quality\DeckQualityCorrect.fs" />
-    <Compile Include="src\Pptx\PptxFonts.fs" />
-    <Compile Include="src\Pptx\PptxEditing.fs" />
     <Compile Include="src\Transform\TransformSlides.fs" />
     <Compile Include="src\build.fs" />
     <Compile Include="src\Program.fs" />

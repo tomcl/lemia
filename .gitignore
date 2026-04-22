@@ -1,7 +1,9 @@
 treeDir/*
 !treeDir/tree*.*
 
-temp/*
+temp/**/*
+
+dist/**/*
 
 
 

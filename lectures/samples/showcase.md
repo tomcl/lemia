@@ -42,9 +42,9 @@ flowchart LR
 
 ## Mermaid source used as an image asset
 
-This image reference points to `datapath.png`, which can be generated from the lecture-local source file `datapath.mmd`.
+This image reference points to `datapath.svg`, which can be generated from the lecture-local source file `datapath.mmd`.
 
-![](datapath.png)
+![](datapath.svg)
 
 ## PowerPoint figure source used as an image asset
 
@@ -64,7 +64,7 @@ The left column is ordinary markdown content.
 
 ---
 
-![](datapath.png){width=88%}
+![](datapath.svg){width=88%}
 
 ## Tree panel slide
 

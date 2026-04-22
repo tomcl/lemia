@@ -2,6 +2,7 @@ module Build
 
 open System
 open System.IO
+open System.IO.Compression
 open Fake.Core
 open Fake.IO
 open Fake.Core.TargetOperators
@@ -24,11 +25,32 @@ let initializeContext (args: string[]) =
 
 type BuildPaths =
     { RepoRoot: string
+      ProjectFile: string
       LecturesDir: string
       SamplesDir: string
+      TreeSamplesDir: string
       AssetsDir: string
       AssetCacheDir: string
       TemplateDir: string
+      OutDir: string
+      DistDir: string
+      PublishDir: string
+      PackageDir: string
+      PackageAppDir: string
+      PackageWorkspaceDir: string
+      PackageLauncherPath: string
+      PackageReadmePath: string
+      DistributionZipPath: string
+      TempDir: string
+      PictureDir: string
+      Template: string }
+
+type StandalonePaths =
+    { AppRoot: string
+      WorkspaceRoot: string
+      LecturesDir: string
+      AssetsDir: string
+      AssetCacheDir: string
       OutDir: string
       TempDir: string
       PictureDir: string
@@ -39,24 +61,63 @@ let createTempDir () =
     Directory.CreateDirectory p |> ignore
     p
 
+let private appName = "lemia"
+let private packageFolderName = appName
+let private launcherFileName = "Run-lemia.bat"
+let private appExeName = appName + ".exe"
+
+let private resolveStandalonePaths (workspaceRoot: string) =
+    let appRoot = AppContext.BaseDirectory |> Path.GetFullPath
+    let workspaceRoot = Path.GetFullPath workspaceRoot
+
+    { AppRoot = appRoot
+      WorkspaceRoot = workspaceRoot
+      LecturesDir = Path.Combine(workspaceRoot, "lectures")
+      AssetsDir = Path.Combine(workspaceRoot, "assets")
+      AssetCacheDir = Path.Combine(workspaceRoot, "assetCache")
+      OutDir = Path.Combine(workspaceRoot, "out")
+      TempDir = Path.Combine(workspaceRoot, "temp")
+      PictureDir = Path.Combine(workspaceRoot, "treeDir")
+      Template = Path.Combine(appRoot, "template", "reference.pptx") }
+
 let paths =
     let repoRoot = Path.Combine(__SOURCE_DIRECTORY__, "..")
+    let projectFile = Path.Combine(repoRoot, "build.fsproj")
     let lecturesDir = Path.Combine(repoRoot, "lectures")
     let samplesDir = Path.Combine(lecturesDir, "samples")
+    let treeSamplesDir = Path.Combine(repoRoot, "treeSamples")
     let assetsDir = Path.Combine(repoRoot, "assets")
     let assetCacheDir = Path.Combine(repoRoot, "assetCache")
     let templateDir = Path.Combine(repoRoot, "template") 
     let outDir = Path.Combine(repoRoot, "out")
+    let distDir = Path.Combine(repoRoot, "dist")
+    let publishDir = Path.Combine(distDir, "publish")
+    let packageDir = Path.Combine(distDir, packageFolderName)
+    let packageAppDir = Path.Combine(packageDir, "app")
+    let packageWorkspaceDir = Path.Combine(packageDir, "workspace")
+    let packageLauncherPath = Path.Combine(packageDir, launcherFileName)
+    let packageReadmePath = Path.Combine(packageDir, "README.txt")
+    let distributionZipPath = Path.Combine(distDir, appName + "-win-x64.zip")
     let pictureDir = Path.Combine(repoRoot, "treeDir")
     let template = Path.Combine(templateDir, "reference.pptx")
 
     { RepoRoot = repoRoot
+      ProjectFile = projectFile
       LecturesDir = lecturesDir
       SamplesDir = samplesDir
+      TreeSamplesDir = treeSamplesDir
       AssetsDir = assetsDir
       AssetCacheDir = assetCacheDir
       TemplateDir = templateDir
       OutDir = outDir
+      DistDir = distDir
+      PublishDir = publishDir
+      PackageDir = packageDir
+      PackageAppDir = packageAppDir
+      PackageWorkspaceDir = packageWorkspaceDir
+      PackageLauncherPath = packageLauncherPath
+      PackageReadmePath = packageReadmePath
+      DistributionZipPath = distributionZipPath
       TempDir = createTempDir ()
       PictureDir = pictureDir
       Template = template }
@@ -95,6 +156,12 @@ let knownTargets =
         "BuildFiguresFromPptx"
         "BuildMermaidSVGs"
         "BuildPresentations"
+        "PublishCliApp"
+        "Publish"
+        "PrepareWorkspaceSkeleton"
+        "WriteLaunchers"
+        "AssembleDistribution"
+        "ZipDistribution"
         "Rebuild"
         "Default"
     ]
@@ -163,6 +230,99 @@ let setupDirs (paths: BuildPaths) =
 let checkTemplateExists (paths: BuildPaths) =
     if not <| File.Exists paths.Template then
         failwithf "Reference PPTX template not found at: %s" paths.Template
+
+let private copyDirectoryContentsRecursive (sourceDir: string) (destDir: string) =
+    ensureDir destDir
+
+    Directory.GetFiles(sourceDir, "*", SearchOption.AllDirectories)
+    |> Array.iter (fun sourcePath ->
+        let relativePath = Path.GetRelativePath(sourceDir, sourcePath)
+        let destPath = Path.Combine(destDir, relativePath)
+        ensureDir (Path.GetDirectoryName destPath)
+        File.Copy(sourcePath, destPath, true))
+
+let private workspaceSubdirectories (paths: BuildPaths) =
+    [
+        paths.PackageWorkspaceDir
+        Path.Combine(paths.PackageWorkspaceDir, "lectures")
+        Path.Combine(paths.PackageWorkspaceDir, "out")
+        Path.Combine(paths.PackageWorkspaceDir, "assets")
+        Path.Combine(paths.PackageWorkspaceDir, "assetCache")
+        Path.Combine(paths.PackageWorkspaceDir, "treeDir")
+    ]
+
+let private standaloneWorkspaceSubdirectories (paths: StandalonePaths) =
+    [
+        paths.WorkspaceRoot
+        paths.LecturesDir
+        paths.OutDir
+        paths.AssetsDir
+        paths.AssetCacheDir
+        paths.PictureDir
+        paths.TempDir
+    ]
+
+let private standalonePptFigurePaths (paths: StandalonePaths) : PptFigurePaths =
+    { PptxTempDir = paths.TempDir
+      PptxLecturesDir = paths.LecturesDir
+      PptxAssetsDir = paths.AssetsDir }
+
+let private standaloneMermaidPaths (paths: StandalonePaths) : MermaidPaths =
+    { MermaidTempDir = paths.TempDir
+      MermaidLecturesDir = paths.LecturesDir
+      MermaidAssetsDir = paths.AssetsDir }
+
+let private standaloneImagePaths (paths: StandalonePaths) : NamedImagePaths =
+    { LecturesDir = paths.LecturesDir
+      AssetsDir = paths.AssetsDir }
+
+let private standalonePresentationPaths (paths: StandalonePaths) : PresentationPaths =
+    { RepoRoot = paths.WorkspaceRoot
+      TempDir = paths.TempDir
+      PictureDir = paths.PictureDir
+      AssetsDir = paths.AssetsDir
+      AssetCacheDir = paths.AssetCacheDir
+      LecturesDir = paths.LecturesDir
+      OutDir = paths.OutDir
+      ReferenceTemplate = paths.Template }
+
+let private distributionReadmeText =
+    String.concat Environment.NewLine
+        [ $"{appName} distribution"
+          ""
+          $"Double-click {launcherFileName} to run the default CLI build from the bundled workspace folder."
+          ""
+          "Top-level layout:"
+          "- app/ contains the published executable and bundled template"
+          "- workspace/ contains lecture sources and generated outputs"
+          ""
+          "Developer notes:"
+          $"- app/{appExeName} is the published CLI executable"
+          "- the launcher runs the executable from workspace/ so relative workspace paths stay predictable"
+          ""
+          "External prerequisites such as Microsoft PowerPoint, Pandoc, and Mermaid CLI are still required unless removed separately." ]
+
+let private launcherText (paths: BuildPaths) =
+    let appExePath = "%~dp0app\\" + appExeName
+
+    String.concat "\r\n"
+        [ "@echo off"
+          "setlocal"
+          "pushd \"%~dp0workspace\""
+          "if \"%~1\"==\"\" ("
+          $"  \"{appExePath}\" build"
+          ") else ("
+          "  \"" + appExePath + "\" %*"
+          ")"
+          "set EXITCODE=%ERRORLEVEL%"
+          "popd"
+          "if not \"%EXITCODE%\"==\"0\" ("
+          "  echo."
+          $"  echo {appName} failed with exit code %%EXITCODE%%."
+          "  pause"
+          ")"
+          "exit /b %EXITCODE%"
+          "" ]
 
 let setupAndCheck (paths: BuildPaths) (toolPaths: ToolPaths) =
     setupDirs paths
@@ -233,7 +393,7 @@ let shouldLog (args: string[]) = inArgs ["--log"; "-l"] args
 let shouldDisplayHelp (args: string[]) = inArgs ["--help"; "-h"] args
 
 let displayHelp() =
-    printfn "Usage: build.exe [options] [target]"
+    printfn $"Usage: {appExeName} [options] [target]"
     printfn "Targets:"
     knownTargets |> List.iter (fun target -> printfn "  %s" target)
     printfn "Options:"
@@ -248,6 +408,82 @@ let displayHelp() =
     printfn "Markdown vertical spacing: use standalone @@f or @@f* markers, e.g. @@0.5 or @@1.5*"
     printfn ""
     printfn "%s" Preprocess.metaDataSyntax
+
+let private displayStandaloneHelp() =
+    printfn $"Usage: {appExeName} [build|clean|help] [options]"
+    printfn ""
+    printfn "Standalone commands:"
+    printfn "  build                  Build assets and presentations for the workspace (default)"
+    printfn "  clean                  Clean generated out/ and temp/ directories in the workspace"
+    printfn "  help                   Display this standalone help message"
+    printfn ""
+    printfn "Standalone options:"
+    printfn "  --workspace <path>     Use the supplied workspace root instead of the current directory"
+    printfn "  --log, -l              Print full processing log output"
+    printfn "  --treedir, -td <path>  Override the tree picture directory for all presentations"
+    printfn "  --savetmp, -st         Save temporary markdown files for debugging"
+    printfn "  --debugmeta, -dm       Print readable per-slide metadata for slides that have metadata"
+    printfn "  --backtrace, -b        Show full backtrace on errors"
+
+let private tryGetStandaloneCommand (args: string[]) =
+    let rec loop index =
+        if index >= args.Length then
+            Some "build"
+        else
+            let arg = args.[index]
+
+            if equalsIgnoreCase arg "--workspace" then
+                if index + 1 < args.Length then loop (index + 2) else Some "help"
+            elif equalsIgnoreCase arg "--treedir" || equalsIgnoreCase arg "-td" then
+                if index + 1 < args.Length then loop (index + 2) else Some "help"
+            elif arg.StartsWith("-", StringComparison.Ordinal) then
+                loop (index + 1)
+            elif equalsIgnoreCase arg "build" || equalsIgnoreCase arg "clean" || equalsIgnoreCase arg "help" then
+                Some(arg.ToLowerInvariant())
+            else
+                None
+
+    loop 0
+
+let private tryGetPositionalArg (args: string[]) =
+    let rec loop index =
+        if index >= args.Length then
+            None
+        else
+            let arg = args.[index]
+
+            if equalsIgnoreCase arg "--workspace" || equalsIgnoreCase arg "--treedir" || equalsIgnoreCase arg "-td" || equalsIgnoreCase arg "--target" || equalsIgnoreCase arg "-t" then
+                if index + 1 < args.Length then loop (index + 2) else None
+            elif arg.StartsWith("-", StringComparison.Ordinal) then
+                loop (index + 1)
+            else
+                Some arg
+
+    loop 0
+
+let private isFakeInvocation (args: string[]) =
+    inArgs ["--target"; "-t"] args
+    || (match tryGetPositionalArg args with
+        | Some arg -> knownTargets |> List.exists (fun target -> equalsIgnoreCase target arg)
+        | None -> false)
+
+let private runStandaloneBuild (paths: StandalonePaths) outputTempMd debugMeta logEnabled treeDirOverride =
+    standaloneWorkspaceSubdirectories paths |> List.iter ensureDir
+
+    checkBinariesExist toolPaths
+    checkPowerPointExists ()
+
+    if not (File.Exists paths.Template) then
+        failwithf "Reference PPTX template not found at: %s" paths.Template
+
+    SlideAssetsPpt.pptxFigureBuild (standalonePptFigurePaths paths) logEnabled assetBuildDependencies
+    SlideAssetsImages.generateImageAssets (standaloneImagePaths paths) logEnabled assetBuildDependencies
+    SlideAssetsMermaid.generateMermaidSVGs toolPaths (standaloneMermaidPaths paths) logEnabled (mermaidBuildDependencies toolPaths)
+    TransformSlides.createPresentationFiles toolPaths (standalonePresentationPaths paths) Seq.empty outputTempMd debugMeta logEnabled treeDirOverride
+    |> ignore
+
+let private runStandaloneClean (paths: StandalonePaths) =
+    Shell.cleanDirs [ paths.OutDir; paths.TempDir ]
 
 let rec unwrapException (ex: exn) =
     match ex with
@@ -299,6 +535,49 @@ let configureTargets outputTempMd debugMeta logEnabled treeDirOverride =
             ()
     )
 
+    Target.create "PublishCliApp" (fun _ ->
+        ensureDir paths.DistDir
+        Shell.cleanDir paths.PublishDir
+        let args = $"publish \"{paths.ProjectFile}\" -c Release -r win-x64 --self-contained true -o \"{paths.PublishDir}\""
+        runQuiet "dotnet" args
+    )
+
+    Target.create "Publish" ignore
+
+    Target.create "PrepareWorkspaceSkeleton" (fun _ ->
+        ensureDir paths.PackageDir
+        workspaceSubdirectories paths |> List.iter ensureDir
+    )
+
+    Target.create "WriteLaunchers" (fun _ ->
+        ensureDir paths.PackageDir
+        writeUtf8NoBom paths.PackageLauncherPath (launcherText paths)
+        writeUtf8NoBom paths.PackageReadmePath distributionReadmeText
+    )
+
+    Target.create "AssembleDistribution" (fun _ ->
+        Shell.cleanDir paths.PackageDir
+        ensureDir paths.PackageAppDir
+        copyDirectoryContentsRecursive paths.PublishDir paths.PackageAppDir
+        let packagedTemplateDir = Path.Combine(paths.PackageAppDir, "template")
+        ensureDir packagedTemplateDir
+        File.Copy(paths.Template, Path.Combine(packagedTemplateDir, Path.GetFileName paths.Template), true)
+        workspaceSubdirectories paths |> List.iter ensureDir
+        let packagedSamplesDir = Path.Combine(paths.PackageWorkspaceDir, "lectures", "samples")
+        copyDirectoryContentsRecursive paths.SamplesDir packagedSamplesDir
+        copyDirectoryContentsRecursive paths.TreeSamplesDir (Path.Combine(paths.PackageWorkspaceDir, "treeDir"))
+        writeUtf8NoBom paths.PackageLauncherPath (launcherText paths)
+        writeUtf8NoBom paths.PackageReadmePath distributionReadmeText
+    )
+
+    Target.create "ZipDistribution" (fun _ ->
+        ensureDir paths.DistDir
+        if File.Exists paths.DistributionZipPath then
+            File.Delete paths.DistributionZipPath
+
+        ZipFile.CreateFromDirectory(paths.PackageDir, paths.DistributionZipPath, CompressionLevel.Optimal, true)
+    )
+
     Target.create "Rebuild" ignore
     Target.create "Default" ignore
 
@@ -311,6 +590,8 @@ let configureTargets outputTempMd debugMeta logEnabled treeDirOverride =
 
     "Clean" ==> "Rebuild" |> ignore
     "Default" ==> "Rebuild" |> ignore
+
+    "PublishCliApp" ==> "PrepareWorkspaceSkeleton" ==> "WriteLaunchers" ==> "AssembleDistribution" ==> "ZipDistribution" ==> "Publish" |> ignore
 
 let main args =
     initializeContext args
@@ -339,3 +620,39 @@ let main args =
         | ex ->
             printBuildFailure showBacktrace ex
             1
+
+let standaloneMain args =
+    let showBacktrace = shouldShowBacktrace args
+    let outputTemp = shouldSaveTempMD args
+    let debugMeta = shouldDebugMeta args
+    let logEnabled = shouldLog args
+    let treeDirOverride = tryGetArgValue ["--treedir"; "-td"] args
+    let workspaceRoot = tryGetArgValue ["--workspace"] args |> Option.defaultValue (Directory.GetCurrentDirectory())
+
+    try
+        let standalonePaths = resolveStandalonePaths workspaceRoot
+
+        match tryGetStandaloneCommand args with
+        | Some "build" ->
+            runStandaloneBuild standalonePaths outputTemp debugMeta logEnabled treeDirOverride
+            0
+        | Some "clean" ->
+            runStandaloneClean standalonePaths
+            0
+        | Some "help" ->
+            displayStandaloneHelp ()
+            0
+        | Some _
+        | None ->
+            displayStandaloneHelp ()
+            1
+    with
+    | ex ->
+        printBuildFailure showBacktrace ex
+        1
+
+let dispatchMain (args: string[]) =
+    if args.Length = 0 || isFakeInvocation args then
+        main args
+    else
+        standaloneMain args

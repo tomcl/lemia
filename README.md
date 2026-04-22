@@ -1,4 +1,4 @@
-# Markdown to PowerPoint Slides Conversion Toolchain
+# lemia
 
 Builds lecture markdown into PowerPoint presentations with Pandoc, Mermaid rendering, PowerPoint figure export, and PPTX post-processing.
 
