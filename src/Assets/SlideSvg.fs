@@ -91,6 +91,34 @@ let svgViewportSize (svgText: string) : XYSize =
 let private formatFloat (value: float) =
     value.ToString("0.###", CultureInfo.InvariantCulture)
 
+let private ensurePreserveAspectRatio (root: XElement) =
+    if not (isNull root) then
+        root.SetAttributeValue(XName.Get "preserveAspectRatio", "xMidYMid meet")
+
+let private hasExplicitAbsoluteSvgLength (attr: XAttribute) =
+    if isNull attr then
+        false
+    else
+        let value = attr.Value.Trim()
+        not (String.IsNullOrWhiteSpace value)
+        && not (value.EndsWith("%", StringComparison.Ordinal))
+        && tryParseSvgLength value |> Option.exists (fun length -> length > 0.0)
+
+let private ensureExplicitSvgSizeFromViewBox (root: XElement) =
+    if not (isNull root) then
+        match tryGetViewBoxSize root with
+        | Some size ->
+            let widthAttr = root.Attribute(XName.Get "width")
+            let heightAttr = root.Attribute(XName.Get "height")
+
+            if not (hasExplicitAbsoluteSvgLength widthAttr) then
+                root.SetAttributeValue(XName.Get "width", formatFloat size.X)
+
+            if not (hasExplicitAbsoluteSvgLength heightAttr) then
+                root.SetAttributeValue(XName.Get "height", formatFloat size.Y)
+        | None ->
+            ()
+
 let private hasClass (className: string) (el: XElement) =
     match el.Attribute(XName.Get "class") with
     | null -> false
@@ -312,6 +340,9 @@ let svgPowerPointText (svgText: string) : string =
 
     normalizeEdgeLabels doc
 
+    ensureExplicitSvgSizeFromViewBox doc.Root
+    ensurePreserveAspectRatio doc.Root
+
     doc.ToString(SaveOptions.DisableFormatting)
 
 let svgScaleXY (svgText: string) (xScale: float) (yScale: float) : string =
@@ -337,6 +368,7 @@ let svgScaleXY (svgText: string) (xScale: float) (yScale: float) : string =
         root.SetAttributeValue(XName.Get "viewBox", viewBoxText)
         root.SetAttributeValue(XName.Get "width", formatFloat scaledWidth)
         root.SetAttributeValue(XName.Get "height", formatFloat scaledHeight)
+        ensurePreserveAspectRatio root
 
         doc.ToString(SaveOptions.DisableFormatting)
 
