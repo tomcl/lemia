@@ -1,80 +1,62 @@
 # lemia
 
-Builds lecture markdown into PowerPoint presentations with Pandoc, Mermaid rendering, PowerPoint figure export, and PPTX post-processing.
+Builds lecture markdown into polished PowerPoint presentations.
 
-This toolchain currently only works on Windows.
+lemia is a Windows tool for university teaching: write slides in Markdown, get a PowerPoint deck. It handles layout, fonts, tables, diagrams, and left-hand decoration panels automatically.
 
-## What it does
+## What you get
 
-This toolchain turns a lecture folder into a polished PowerPoint deck.
+<!-- TODO: replace placeholder paths with real screenshots -->
 
-It is currently a Windows-only workflow because it depends on desktop Microsoft PowerPoint.
+A clean slide with left-hand tree panel and bulleted content:
 
-At a high level it:
+![Slide with tree panel](docs/images/screenshot-tree-panel.png)
 
-- reads Pandoc-style markdown slides from `lectures/`
-- renders Mermaid diagrams to PNG images
-- exports figure slides from source PowerPoint files when needed
-- copies and crops named image assets into the generated asset tree
-- runs Pandoc to produce a `.pptx`
-- post-processes the generated PPTX to apply slide metadata, LHS decoration panels, footer/layout fixes, font sizing, table adjustments, and paragraph spacing
+A two-column layout with text and image:
 
-The intended workflow is to edit markdown and supporting assets, then rebuild the deck.
-A typical lecture often rebuilds within a few seconds, and the generated PPTX is opened immediately for review.
-The build process is designed to be incremental, so only changed slides and assets are re-rendered.
+![Two-column slide](docs/images/screenshot-two-column.png)
 
-For a quick tour of the main features, start with `lectures/samples/showcase.md`.
+A Mermaid diagram rendered automatically from a fenced code block:
 
-## Get started
+![Mermaid diagram slide](docs/images/screenshot-mermaid.png)
 
-### Published lemia release
+A table with controlled column widths:
 
-The easiest way to try lemia is to download the published Windows release zip from the repository releases page.
+![Table slide](docs/images/screenshot-table.png)
 
-1. Download the latest `lemia-win-x64.zip` release.
-2. If Windows shows an **Unblock** checkbox in the zip file properties, tick it before extracting.
-3. Extract the zip to a normal writable folder.
-4. Run `Run-lemia.bat` from the extracted top-level folder.
-5. If you need to add prerequisite software do so as instructed, then rerun 4.
-6. Find the sample lecture sources under `workspace/lectures/samples/` and generated presentations under `workspace/out/`.
+![Inline and dispaly latx math](docs/images/screenshot-math.png)
 
-The published release includes:
+The authoring loop is fast: edit a `.md` file, run lemia, and the updated deck opens in PowerPoint. Typical rebuilds take a few seconds. Only changed slides are re-rendered.
 
-- `app/` with the `lemia.exe` CLI and bundled template
-- `workspace/lectures/samples/` with sample lecture markdown
-- `workspace/treeDir/` with sample tree images
+## Is this for you?
 
-The published release still requires Windows, Microsoft PowerPoint, Pandoc, and Mermaid CLI (`mmdc`), but it does not require a local .NET SDK installation.
+lemia is a good fit if you:
 
-### Onboarding: the metadata that matters first
+- write lecture slides regularly and want a plain-text source format
+- want consistent layout and fonts across a whole deck without manual PowerPoint work
+- use Mermaid diagrams, LaTeX math, or need to embed exported PowerPoint figures
+- want left-hand decoration panels (portrait images alongside slide content)
 
-Most new users only need three per-slide metadata keys to get started:
+lemia is **not** a general-purpose presentation tool. It is designed for university lecture decks with a specific layout style. You control layout through metadata in the markdown, not by dragging objects in PowerPoint.
 
-- `tree` — turn on the left-hand tree / image panel for a slide
-- `treewidth` — control how much width that left panel takes
-- `colwidth` — control the left/right split on two-column slides
+lemia is Windows-only. It requires desktop Microsoft PowerPoint.
 
-These are the most useful slide-level layout controls for ordinary authoring.
+## Get started (end users)
 
-The most important deck-wide YAML settings to know early are:
+Download the published release and follow the included `README.txt`. No .NET SDK or developer tooling required.
 
-- `textfontsize`
-- `lineheight`
-- `paragraphspace`
+The release includes sample lecture sources under `workspace/lectures/samples/`. Start with `workspace/lectures/samples/my-first-lecture.md`.
 
-Advanced deck-wide YAML settings also include:
+Requirements for the release:
 
-- `autosize: true|false` — enable or disable placeholder autosizing for the whole deck
+- Windows
+- Microsoft PowerPoint
+- Pandoc
+- Mermaid CLI (`mmdc`)
 
-Those are reasonable global defaults to configure for a lecture or course style.
+## Get started (developers)
 
-Most other metadata options are better treated as advanced fine-tuning.
-
-### Getting started for developers
-
-#### Requirements
-
-This workflow currently assumes:
+### Requirements
 
 - Windows
 - Microsoft PowerPoint
@@ -82,181 +64,75 @@ This workflow currently assumes:
 - Mermaid CLI (`mmdc`)
 - .NET 8 SDK
 
-#### First run
+### First run
 
-The repo already includes sample decks in `lectures/samples/`. To try the pipeline immediately:
-
-**Clone this repo to a Windows PC**
-
-1. Run the prerequisite check:
+1. Clone this repo to a Windows PC.
+2. Run the prerequisite check:
    ```
    .\setup.ps1
    ```
    This checks every requirement and prints a pass/fail with download links for anything missing.
-2. Once all checks pass, build the sample decks:
+3. Once all checks pass, build the sample decks:
    ```
    dotnet run
    ```
-3. Find generated presentations under `out/`.
+4. Find generated presentations under `out/`.
 
 To create your own lecture, copy `lectures/samples/my-first-lecture.md` to `lectures/your-lecture-name.md` and edit it. Add lecture-local assets (`.mmd`, `.pptx`, `.png`) alongside the markdown file. The PowerPoint template at `template/reference.pptx` can be replaced with your own if you want a different slide design.
 
-When starting out, focus first on:
-
-- per-slide metadata: `tree`, `treewidth`, `colwidth`
-- deck-wide YAML: `textfontsize`, `lineheight`, `paragraphspace`
-
-Advanced text sizing controls:
-
-- YAML `autosize: false` disables text placeholder autosizing for the whole presentation
-- per-slide `fontadjust=<n>` adjusts eligible text placeholders by `n` percent after sizing
-- per-slide `fontadjustlhs=<n>` / `fontadjustrhs=<n>` target the left/right eligible placeholder on two-column slides, or the sole eligible placeholder on one-column slides
-
-Leave the many other metadata options for later unless you have a specific layout problem to solve.
+For a quick syntax reference while authoring, see `CHEATSHEET.md`.
 
 Sample decks included:
 
-- `lectures/samples/my-first-lecture.md` → annotated starter template; copy and adapt this
-- `lectures/samples/showcase.md` → broad feature showcase
-- `lectures/samples/mathsamples.md` → LaTeX math support checklist
+- `lectures/samples/my-first-lecture.md` — annotated starter template; copy and adapt this
+- `lectures/samples/showcase.md` — broad feature showcase
+- `lectures/samples/mathsamples.md` — LaTeX math support
 
-For a quick syntax reference while authoring, see `CHEATSHEET.md`.
+### Build targets
 
-## Build
-
-The commands in this section are the developer / repo-clone workflow.
-
-Recommended command:
-
-- `dotnet run`
-
-Other useful commands:
-
-- `dotnet run --project build.fsproj -- --target Default`
+- `dotnet run` — default build (recommended)
+- `dotnet run --project build.fsproj -- --target <Target>`
 - `dotnet run --project build.fsproj -- --help`
 
-Common targets include:
+Available targets: `Setup`, `BuildFiguresFromPptx`, `BuildMermaidSVGs`, `BuildPresentations`, `Default`, `Rebuild`, `Clean`, `CleanCache`
 
-- `Setup`
-- `BuildFiguresFromPptx`
-- `BuildMermaidSVGs`
-- `BuildPresentations`
-- `Default`
+Useful flags: `--log`, `--savetmp`, `--debugmeta`, `--backtrace`
 
 ## How authoring works
 
-- lecture markdown lives under `lectures/`
-- lecture-local asset sources can live alongside lecture content, for example `.mmd`, `.pptx`, and `.png`
-- in practice, lectures are expected to start with a YAML front matter block to define the title slide and footer, and can also carry other deck-wide metadata
-- generated assets are written under `assets/`
-- reusable caches are written under `assetCache/`
-- generated presentations are written under `out/`
-- left-hand decoration panel images come from `treeDir/`
+Lecture markdown lives under `lectures/`. Each `.md` file produces one `.pptx` under `out/`.
 
-## Sample and asset conventions
-
-### Lecture-local generated assets
-
-The pipeline supports referencing generated assets by their expected asset paths.
-
-Examples:
-
-- `datapath.mmd` can provide `datapath.png`
-- `testpptx.pptx` can provide exported images under `testpptx_/`, for example `testpptx_/slide_001.png`
-
-Derived asset folders use the source file stem with a trailing underscore to avoid collisions.
-
-### Tree panel images
-
-Tree / left-hand decoration panel images are loaded from `treeDir/`.
-
-The repo ships with placeholder images in `treeDir/`. Replace them with your own portrait `.jpg` or `.jpeg` files before use.
-
-- add images by copying portrait `.jpg` or `.jpeg` files into `treeDir/`
-- remove images by deleting them from `treeDir/`
-- images are used in filename sort order
-- renaming, adding, or deleting files can change which image index a slide resolves to
-- if you use `treeindex` or `startindex`, keep this ordering in mind
-- non-portrait images are ignored
-
-## Repository structure
-
-### Source inputs
-
-- `lectures/` → lecture markdown sources, sample decks, and lecture-local asset sources such as `.mmd`, `.pptx`, and `.png`
-- `lectures/samples/showcase.md` → sample lecture demonstrating the main slide-generation features
-- `lectures/samples/mathsamples.md` → sample lecture focused on LaTeX math support and limitations
-- `treeDir/` → source images used for left tree/image panels
-- `template/` → reference PowerPoint template, including `reference.pptx`
-
-### Build outputs and caches
-
-- `assets/` → generated assets mirrored from lecture-relative paths
-- `assetCache/` → reusable Mermaid PNG cache, tree-panel image cache, and presentation rebuild stamps
-- `assetCache/presentation/` → presentation rebuild stamp files
-- `out/` → generated presentation `.pptx` files
-- `temp/` / system temp dirs → transient intermediate files used during builds
-- `.tmp/` → local scratch files created during development
-
-### F# source layout
-
-- `src/BuildTypes.fs` → shared pipeline types and slide metadata types
-- `src/Utilities.fs` → common helpers
-- `src/SlideImageRendering.fs` → left-panel tree image rendering and caching
-- `src/PptFigureRendering.fs` → PowerPoint COM-based figure export helpers
-- `src/PptxHelpers.fs` → low-level Open XML / PPTX helper functions
-- `src/PptxEditing.fs` → slide-level PPTX post-processing and editing passes
-- `src/Preprocess.fs` → markdown preprocessing, Mermaid handling, and metadata parsing
-- `src/TransformAssetShared.fs` → shared asset path and collision helpers
-- `src/TransformSlideHelpers.fs` → presentation helper functions used by slide generation
-- `src/TransformSlidesAssetsPpt.fs` → PowerPoint-to-PNG asset generation
-- `src/TransformSlidesAssetsMermaid.fs` → Mermaid asset generation from `.mmd` sources
-- `src/TransformSlidesAssetsImages.fs` → named PNG asset generation
-- `src/TransformSlides.fs` → presentation build orchestration and top-level slide generation
-- `src/build.fs` → FAKE entry point and targets
-
-## Markdown features
-
-Markdown is Pandoc Markdown with embedded Mermaid and the extensions documented below.
-
-### Slide structure
-
-Slides are separated by `---` (a horizontal rule on its own line). Each heading or `---` in the source creates a new slide. For example:
+A minimal lecture looks like:
 
 ```markdown
-## Slide one
+---
+title: My Lecture
+footer: Course name · Week 1
+textfontsize: 22
+---
 
-Content for slide one.
+## First slide
+
+Content for the first slide.
 
 ---
 
-## Slide two
+## Second slide
 
-Content for slide two.
+Left column content.
+
+---
+
+![](my-image.png)
 ```
 
-Typically Pandoc slides here are used as:
+Slides are separated by `---`. A heading starts a slide; a bare `---` also starts a new slide or separates columns on a two-column slide.
 
-- LH textbox, RH image
-- single textbox
-- single image.
+For a full annotated example, open `lectures/samples/my-first-lecture.md`.
 
-## Global metadata in YAML front matter
+## Global metadata (YAML front matter)
 
-In practice, lecture markdown is expected to start with a YAML front matter block.
-
-This is normally used to define the title slide and footer, and can also carry other deck-wide settings such as:
-
-- `title`
-- `subtitle`
-- `author`
-- `footer`
-- `treedir`
-- `textfontsize`
-- `textsublistfontsize`
-- `tablefontsize`
-
-Example:
+Every lecture should start with a YAML front matter block:
 
 ```yaml
 ---
@@ -269,138 +145,164 @@ tablefontsize: 16
 ---
 ```
 
-The font-size keys apply globally to the whole deck.
+Key settings:
+
+- `title`, `subtitle`, `author` — title slide content
+- `footer` — footer text on every slide
+- `treedir` — folder of portrait images for left-hand decoration panels
+- `textfontsize`, `textsublistfontsize`, `tablefontsize` — global font sizes
+- `lineheight`, `paragraphspace` — global spacing
+- `autosize: true|false` — enable or disable placeholder autosizing
+
+## Per-slide metadata
+
+Add a `%%` metadata line anywhere on a slide:
+
+```
+%% tree treewidth=35 colwidth=45
+```
+
+Supported keys:
+
+- `tree` — enable left-hand image panel on this slide
+- `treeindex=<n>` — which tree image to use
+- `treewidth=<n>` — tree panel width as a percentage
+- `startindex=<n>` — reset running tree image index from this slide
+- `colwidth=<n>` — left column width percentage on two-column slides
+- `textfontsize=<n>` — text font size for this slide
+- `tablefontsize=<n>` — table font size for this slide
+- `table<i>col<j>=<n>` — column width percentage for table `i`, column `j`
+- `fontadjust=<n>` — adjust eligible text placeholders by `n` percent after sizing
+- `fontadjustlhs=<n>` / `fontadjustrhs=<n>` — target left or right placeholder
+
+Examples:
+
+```
+%% tree
+%% tree treewidth=40
+%% tree treeindex=2 treewidth=35 startindex=2
+%% textfontsize=24
+%% colwidth=45
+%% table1col1=20 table1col2=50 table1col3=30
+```
 
 ## Columns
 
-Two columns are supported by a single `---` line delimiter. `::: Columns` syntax is not expected to be used.
+A single `---` delimiter between content blocks on the same slide creates a two-column layout — left column before the delimiter, right column after:
 
-## Trees
+```markdown
+## Two-column slide
 
-Any slide can be tagged with a `tree`. In that case a left-hand decoration image occupies the full slide height on the left, and the remaining layout is shrunk to fit the reduced space.
+Left column text.
+
+---
+
+![](right-image.png)
+```
+
+Use `colwidth=<n>` in the slide metadata to control the left column width percentage.
+
+## Tree panels
+
+Any slide can carry a left-hand decoration panel by adding `tree` to its metadata:
+
+```
+%% tree treewidth=35
+```
+
+Portrait `.jpg` / `.jpeg` images are loaded from the folder specified by `treedir` in the YAML front matter. Images are assigned to slides in filename sort order. Replace the sample images in `treeDir/` with your own before use.
+
+Tree panels are optional — slides without `tree` in their metadata are unaffected.
 
 ## Mermaid
 
-Mermaid diagrams use fenced code blocks with an optional attribute block on the opening fence:
+Fenced Mermaid blocks are rendered automatically:
 
-- ```` ```mermaid{fontSize=24 padding=10}```` 
+````markdown
+```mermaid{fontSize=24 scale=1.5 padding=10}
+graph TD
+    A --> B
+```
+````
 
-Supported attributes:
-
-- `fontSize=<n>` sets the Mermaid render font size in pixels
-- `scale=<f>` adds padding around the diagram, making it appear smaller within its placeholder (e.g. `scale=1.5`). Must be ≥ 1.0; higher values add more whitespace around the diagram.
-- `padding=<n>` adds image padding around the rendered diagram before it is embedded
-
-Example:
-
-- ```` ```mermaid{fontSize=24 scale=1.5 padding=10}````
+Supported attributes: `fontSize=<n>`, `scale=<f>` (≥ 1.0, adds whitespace), `padding=<n>`.
 
 ## Math
 
-Standard Pandoc math often works well in this workflow, including:
+Standard Pandoc math works for inline and display math, fractions, roots, scripts, matrices, and aligned equations. Check output visually in PowerPoint.
 
-- inline math
-- display math
-- many common fractions, roots, scripts, matrices, and aligned equations
-
-Math output should still be checked visually in PowerPoint.
-
-For practical examples and limitations, see:
-
-- `lectures/samples/mathsamples.md`
-
-## Slide metadata
-
-Slide metadata is written as a `%%` metadata line on a slide, for example:
-
-- `%% tree treeindex=3 treewidth=33`
-
-Supported metadata:
-
-- `tree` enables a left tree/image panel on the slide
-- `treeindex=<n>` selects which source tree image index to use for that slide
-- `treewidth=<n>` sets the tree panel width percentage
-- `colwidth=<n>` adjusts the main two-column split so the left column gets `<n>` percent
-- `startindex=<n>` resets the running tree image index from this slide onward
-- `textfontsize=<n>` sets the text font size for that slide
-- `tablefontsize=<n>` sets the table font size for that slide
-- `table<tableIndex>col<colIndex>=<n>` sets one table column width percentage, for example `table1col2=30`
-
-Examples:
-
-- `%% tree`
-- `%% tree treewidth=40`
-- `%% tree treeindex=2 treewidth=35 startindex=2`
-- `%% textfontsize=24`
-- `%% tablefontsize=16`
-- `%% colwidth=45`
-- `%% table1col1=20 table1col2=50 table1col3=30`
-- `%% table2col1=25 table2col2=75`
+See `lectures/samples/mathsamples.md` for practical examples and known limitations.
 
 ## Vertical spacing markers
 
-Standalone `@@` markers can be used in markdown to add extra vertical space between paragraph-like blocks.
+Standalone `@@` markers add extra vertical space at paragraph boundaries:
 
-Syntax:
+- `@@0.5` — add 0.5 line units at this boundary
+- `@@1.5*` — add 1.5 units and update the running default from here
 
-- `@@f` adds `f` extra line units at that one paragraph boundary
-- `@@f*` updates the running default paragraph spacing baseline from that point onward to `1 + f` line units
+Rules: marker must be on its own line; ignored around tables and inside fenced blocks; a marker inside a list splits the list into two blocks.
 
-Rules:
+## Repository structure
 
-- the marker line must contain only the marker, apart from surrounding whitespace
-- markers are replaced by blank lines in emitted markdown
-- markers apply between the nearest eligible blocks on either side
-- markers around tables are ignored
-- markers inside fenced code and mermaid blocks are ignored as spacing syntax
-- spacing inside a list block is not supported; a marker inside a list will split the list
+### Source inputs
 
-Examples:
+- `lectures/` — lecture markdown and lecture-local assets (`.mmd`, `.pptx`, `.png`)
+- `treeDir/` — portrait images for tree panels
+- `template/reference.pptx` — PowerPoint template
 
-- `@@0.5`
-- `@@1`
-- `@@1.5*`
+### Build outputs
+
+- `assets/` — generated assets
+- `assetCache/` — Mermaid PNG cache, tree-panel image cache, rebuild stamps
+- `out/` — generated `.pptx` files
+
+### F# source layout
+
+- `src/BuildTypes.fs` — shared pipeline types
+- `src/Utilities.fs` — common helpers
+- `src/Preprocess.fs` — markdown preprocessing and metadata parsing
+- `src/TransformSlides.fs` — presentation build orchestration
+- `src/PptxEditing.fs` — PPTX post-processing passes
+- `src/PptxFonts.fs` — font sizing
+- `src/PptxFooter.fs` — footer and decoration
+- `src/PptxAlign.fs` — image alignment
+- `src/PptxMath.fs` — LaTeX math
+- `src/PptxLineEditing.fs` — line-level spacing
+- `src/DeckQualityDetect.fs` — overrun and quality detection
+- `src/DeckQualityCorrect.fs` — auto-correction of quality warnings
+- `src/SlideImageRendering.fs` — tree image rendering and caching
+- `src/TransformSlidesAssetsMermaid.fs` — Mermaid asset generation
+- `src/TransformSlidesAssetsPpt.fs` — PowerPoint figure export
+- `src/TransformSlidesAssetsImages.fs` — named PNG asset generation
 
 ## Notes and limitations
 
-- this is currently a Windows-only workflow
-- slides are generated via Pandoc and then post-processed as Open XML
-- layout is controlled primarily by the PowerPoint template plus post-processing passes
-- Mermaid diagrams are rendered automatically
-- table column width adjustment is controlled explicitly per column via metadata
-- this is not a full LaTeX document build workflow
-- some math constructs may compile but still need visual checking in PowerPoint
-- tree images must be portrait `.jpg` / `.jpeg`
-- some layout behavior depends on Pandoc placeholder selection and the PowerPoint template
-- slide content overrun is detected and reported; major overrun is a hard error
+- Windows-only; requires desktop Microsoft PowerPoint
+- Layout is controlled by the PowerPoint template plus post-processing; not by dragging objects
+- Table column widths are set explicitly per column via metadata
+- Tree images must be portrait `.jpg` / `.jpeg`
+- Some math constructs need visual checking in PowerPoint
+- Slide content overrun is detected; major overrun is a hard error
+- Close PowerPoint before rebuilding a deck that is currently open
 
 ## Troubleshooting
 
-Common problems:
+**PowerPoint not found** — Install desktop Microsoft PowerPoint.
 
-- PowerPoint not found  
-  Install desktop Microsoft PowerPoint.
+**Pandoc not found** — Install Pandoc and ensure the expected executable path exists.
 
-- Pandoc not found  
-  Install Pandoc and ensure the expected executable path exists.
+**Mermaid CLI not found** — Install Mermaid CLI globally via npm.
 
-- Mermaid CLI not found  
-  Install Mermaid CLI globally, for example via npm.
+**Missing asset** — Check the referenced path; confirm the source or generated asset exists in the expected lecture-local location.
 
-- Missing asset referenced from markdown  
-  Check the referenced path and confirm the source asset or generated asset exists in the expected lecture-local or shared location.
+**No portrait tree images found** — Add portrait `.jpg` / `.jpeg` files to `treeDir/`, or omit `treedir` from YAML and don't use `tree` on any slide.
 
-- No portrait tree images found  
-  Add portrait `.jpg` or `.jpeg` files to `treeDir/`.
+**PPTX locked during rebuild** — Close the generated presentation in PowerPoint and rebuild.
 
-- PPTX locked during rebuild  
-  Close the generated presentation in PowerPoint and rebuild.
+## Tests
 
-## Notes for developers
-
-- Pandoc produces the initial `.pptx`
-- Open XML post-processing then applies metadata-driven layout and formatting fixes
-- asset generation is split from presentation generation
-- sample decks under `lectures/samples/` should be kept aligned with repo features as the pipeline evolves
-
-
+```bash
+dotnet test tests/DecaSlides.Tests
+# or with Expecto filter support:
+dotnet run --project tests/DecaSlides.Tests/DecaSlides.Tests.fsproj
+```
