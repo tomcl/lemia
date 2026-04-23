@@ -86,7 +86,7 @@ let deckMetadataTests =
 [<Tests>]
 let preprocessMarkdownTests =
     testList "Preprocess.preprocessMarkdownWithMermaid" [
-        testCase "collectMermaidBlocks is a separate explicit preprocessing stage" <| fun _ ->
+        testCase "collectBlocks is a separate explicit preprocessing stage for mermaid fences" <| fun _ ->
             let src = "## Intro
 ```mermaid
 graph TD
@@ -94,7 +94,7 @@ graph TD
 ```"
 
             let parsed = parseMarkdown src
-            let collected = collectMermaidBlocks parsed
+            let collected = collectBlocks parsed
 
             Expect.equal parsed [
                 MDHeader "## Intro"
@@ -107,21 +107,65 @@ graph TD
             Expect.equal collected [
                 MDHeader "## Intro"
                 MermaidBlock { MermaidText = "graph TD\n    A --> B"; ScaleOpt = None; FontSizePxOpt = None }
-            ] "collectMermaidBlocks should collapse Mermaid fences into a single MermaidBlock"
+            ] "collectBlocks should collapse Mermaid fences into a single MermaidBlock"
 
-        testCase "collectMermaidBlocks keeps explicit Mermaid font and scale attributes separate from the body" <| fun _ ->
+        testCase "collectBlocks keeps explicit Mermaid font and scale attributes separate from the body" <| fun _ ->
             let src = "## Intro
 ```mermaid{fontSize=24 scale=1.25}
 graph TD
     A --> B
 ```"
 
-            let collected = parseMarkdown src |> collectMermaidBlocks
+            let collected = parseMarkdown src |> collectBlocks
 
             Expect.equal collected [
                 MDHeader "## Intro"
                 MermaidBlock { MermaidText = "graph TD\n    A --> B"; ScaleOpt = Some 1.25; FontSizePxOpt = Some 24 }
             ] "Mermaid fence attributes should be preserved for later rendering rather than being injected into the parsed body"
+
+        testCase "collectBlocks collapses generic fenced code into CodeBlock values" <| fun _ ->
+            let src = "## Intro
+```
+let x = 1
+printfn \"%d\" x
+```"
+
+            let parsed = parseMarkdown src
+            let collected = collectBlocks parsed
+
+            Expect.equal parsed [
+                MDHeader "## Intro"
+                CodeBlock ("", [])
+                MDLine "let x = 1"
+                MDLine "printfn \"%d\" x"
+                MDLine "```"
+            ] "raw parse should leave generic code fences expanded until the explicit collection stage"
+
+            Expect.equal collected [
+                MDHeader "## Intro"
+                CodeBlock ("", [ "let x = 1"; "printfn \"%d\" x" ])
+            ] "collectBlocks should collapse generic fenced code into a CodeBlock"
+
+        testCase "collectBlocks preserves generic code fence suffix for pandoc" <| fun _ ->
+            let src = "## Intro
+```fsharp
+let x = 1
+```"
+
+            let parsed = parseMarkdown src
+            let collected = collectBlocks parsed
+
+            Expect.equal parsed [
+                MDHeader "## Intro"
+                CodeBlock ("fsharp", [])
+                MDLine "let x = 1"
+                MDLine "```"
+            ] "raw parse should preserve the opening fence suffix"
+
+            Expect.equal collected [
+                MDHeader "## Intro"
+                CodeBlock ("fsharp", [ "let x = 1" ])
+            ] "collectBlocks should preserve the opening fence suffix for markdown recreation"
 
         testCase "reads YAML settings and slide metadata without external tools" <| fun _ ->
             withTempDir "preprocess" (fun root ->

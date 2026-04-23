@@ -266,6 +266,8 @@ type ParseOutput =
     | MDRule
     | VSpace of lineUnits: decimal * isDefault: bool
     | MermaidBlock of MermaidBlockData
+      /// stores the original opening fence suffix after ``` plus the code lines.
+    | CodeBlock of string * string list
     | MetaData of SlideMeta
 
 

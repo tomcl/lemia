@@ -24,3 +24,7 @@
 ## Code Quality
 - Prefer refactors in this codebase to be justified primarily by cleaner code and design clarity rather than speculative performance gains.
 - Favor low-risk maintainability refactors that clearly simplify the code; helpers are acceptable, but wrapper layers that add complexity without clear simplification are not.
+
+## Code Formatting
+- Preserve any characters after opening ``` in generic code fences and pass them through to Pandoc so syntax highlighting is retained for code blocks.
+- Use a tuple for `ParseOutput.CodeBlock`: `string * string list`, preserving the opening fence suffix separately from the code lines.

@@ -30,8 +30,8 @@ let extractYaml = PreprocessMetadata.getYamlFrontMatterMap
 /// Parses markdown source into the temporary `ParseOutput` representation used by preprocessing.
 let parseMarkdown = PreprocessParsing.parseMarkdown
 
-/// Collapses embedded Mermaid fences into `MermaidBlock` values after raw markdown parsing.
-let collectMermaidBlocks = PreprocessParsing.collectMermaidBlocks
+/// Collapses supported fenced blocks into structured values after raw markdown parsing.
+let collectBlocks = PreprocessParsing.collectBlocks
 
 /// Resolves a markdown image target to a local file path when the target is file-based.
 let tryGetLocalImageReferencePath = PreprocessParsing.tryGetLocalImageReferencePath
@@ -98,7 +98,7 @@ let preprocessMarkdown
 
     src
     |> parseMarkdown
-    |> collectMermaidBlocks
+    |> collectBlocks
     |> buildDeck inputMdPath yaml
     |> createMermaidSvgs mermaidInfo
     |> renderMarkdown paths mermaidInfo

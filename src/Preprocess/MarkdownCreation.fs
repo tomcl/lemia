@@ -99,6 +99,8 @@ let rec parseOutputToPandocMarkdown
             | _ -> raisePresentationBuildError (UnknownError "Mermaid link creation should produce a markdown image line.")
         | None ->
             raisePresentationBuildError (UnknownError $"Mermaid block on slide {slideNumber} requires Mermaid markdown creation info.")
+    | CodeBlock (fenceSuffix, lines) ->
+        [ "```" + fenceSuffix ] @ lines @ [ "```" ]
     | MetaData _ -> []
 
 let mainPlaceHolderContentToPandocMarkdown

@@ -96,6 +96,8 @@ let private slideUnitsFromItems (items: ParseOutput list) =
             loop (BlockText line :: current) acc rest
         | MermaidBlock _ :: rest ->
             loop (BlockOther :: current) acc rest
+        | CodeBlock _ :: rest ->
+            loop (BlockOther :: current) acc rest
         | MDRule :: rest ->
             loop [] (Block Ineligible :: flushBlock current acc) rest
         | MDHeader _ :: rest

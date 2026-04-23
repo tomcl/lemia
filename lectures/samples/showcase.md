@@ -22,6 +22,7 @@ It demonstrates:
 - images backed by lecture-local `.mmd` and `.pptx` sources
 - tree / left-panel decoration metadata
 - table column metadata
+- syntax highlighted code
 - vertical spacing markers
 - inline and display math
 
@@ -129,6 +130,23 @@ The table below uses explicit per-column width metadata.
 | Tree panel | Adds a left-hand image panel | Controlled per slide |
 | Tables | Can be post-adjusted | Per-column metadata is supported |
 | Math | Pandoc math into PPTX | Check visual output in PowerPoint |
+
+## Syntax Highlighting Code
+
+```ocaml
+let rec fib n =
+    match n with
+    | 0 | 1 -> 1
+    | n when n < 0 -> failwithf "Negative arguments to fib are not allowed"
+    | n -> fib n + fib (n-1)
+```
+
+```c
+int func(int:n) : int
+{
+    return (n + 1);
+};
+```
 
 ## Combined feature slide
 
