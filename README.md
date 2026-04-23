@@ -1,4 +1,4 @@
-# lemia
+# LEMIA
 
 Builds lecture markdown into polished PowerPoint presentations.
 
@@ -30,7 +30,7 @@ The authoring loop is fast: edit a `.md` file, run lemia, and the updated deck o
 
 ## Is this for you?
 
-lemia is a good fit if you:
+Lemia is a good fit if you:
 
 - write lecture slides regularly and want a plain-text source format
 - want consistent layout and fonts across a whole deck without manual PowerPoint work
@@ -126,7 +126,7 @@ Left column content.
 ![](my-image.png)
 ```
 
-Slides are separated by `---`. A heading starts a slide; a bare `---` also starts a new slide or separates columns on a two-column slide.
+A `##` or `#` heading starts a slide; a bare `---` also separates columns on a two-column slide.
 
 For a full annotated example, open `lectures/samples/my-first-lecture.md`.
 
@@ -154,26 +154,32 @@ Key settings:
 - `lineheight`, `paragraphspace` — global spacing
 - `autosize: true|false` — enable or disable placeholder autosizing
 
+
 ## Per-slide metadata
 
-Add a `%%` metadata line anywhere on a slide:
+Add a single `%%` metadata line anywhere on a slide:
 
 ```
 %% tree treewidth=35 colwidth=45
 ```
 
-Supported keys:
+Common keys:
 
 - `tree` — enable left-hand image panel on this slide
-- `treeindex=<n>` — which tree image to use
 - `treewidth=<n>` — tree panel width as a percentage
+- `table<i>col<j>=<n>` — column width percentage for table `i`, column `j`
+- `colwidth=<pct>` — left column width percentage on two-column slides
+
+Advanced Keys:
+
+- `fontadjust=<pct>` — %age adjust the font size, typically for small corrections to text autosizing
 - `startindex=<n>` — reset running tree image index from this slide
-- `colwidth=<n>` — left column width percentage on two-column slides
 - `textfontsize=<n>` — text font size for this slide
 - `tablefontsize=<n>` — table font size for this slide
-- `table<i>col<j>=<n>` — column width percentage for table `i`, column `j`
 - `fontadjust=<n>` — adjust eligible text placeholders by `n` percent after sizing
 - `fontadjustlhs=<n>` / `fontadjustrhs=<n>` — target left or right placeholder
+- `treeindex=<n>` — which tree image to use
+
 
 Examples:
 
