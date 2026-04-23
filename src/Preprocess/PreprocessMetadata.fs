@@ -20,6 +20,9 @@ Supported metadata:
 - `startindex=<n>` resets the running tree image index from this slide onward.
 - `lineheight=<n>` sets the text line-height multiple for the slide.
 - `paragraphspace=<n>` sets the paragraph spacing before non-initial paragraphs in line units.
+- `fontadjust=<n>` adjusts eligible text placeholder font sizes by `<n>` percent after autosizing.
+- `fontadjustlhs=<n>` adjusts the left eligible text placeholder, or the sole eligible placeholder, by `<n>` percent after autosizing.
+- `fontadjustrhs=<n>` adjusts the right eligible text placeholder, or the sole eligible placeholder, by `<n>` percent after autosizing.
 - `mermaidfontsize=<n>` sets the Mermaid font size.
 - `mermaidminfontsize=<n>` sets the Mermaid minimum font size.
 - `mermaidmaxfontsize=<n>` sets the Mermaid maximum font size.
@@ -31,6 +34,8 @@ Examples:
 - `<!-- tree treewidth=40 -->`
 - `<!-- tree treeindex=2 treewidth=35 startindex=2 -->`
 - `<!-- lineheight=0.9 paragraphspace=0.35 -->`
+- `<!-- fontadjust=5 -->`
+- `<!-- fontadjustlhs=-8 fontadjustrhs=4 -->`
 - `<!-- mermaidfontsize=20 mermaidminfontsize=14 mermaidmaxfontsize=24 -->`
 - `<!-- colwidth=45 -->`
 - `<!-- table1col1=20 table1col2=50 table1col3=30 -->`
@@ -111,6 +116,33 @@ let (|ProcessKey|_|) (alwaysMatch: bool) (maxKeyValue: int) (key: string) (words
         let message = $"Metadata key '{key}' found multiple times in: {words}"
         failMetadata message message
 
+let (|ProcessIntRangeKey|_|) (minKeyValue: int) (maxKeyValue: int) (alwaysMatch: bool) (key: string) (words : string list) : (int option * string list) option =
+    let pairs = List.pairwise words
+    let keyCount = List.sumBy (fun (k,_v) -> if k = key then 1 else 0) pairs
+    match keyCount, alwaysMatch with
+    | 0, false -> None
+    | 0, true -> Some (None, words)
+    | 1, _ ->
+        if List.tryLast words = Some key then
+            let message = $"Metadata key '{key}' found without value in: {words}"
+            failMetadata message message
+        else
+            List.tryFindIndex (fun (k,_v) -> k = key) pairs
+            |> Option.map (fun idx ->
+                let k, v = pairs.[idx]
+                match Int32.TryParse v with
+                | true, n when n >= minKeyValue && n <= maxKeyValue ->
+                    Some n, words[0..idx-1] @ words[idx+2..]
+                | true, _ ->
+                    let message = $"Value for metadata key '{key}' must be between {minKeyValue} and {maxKeyValue} in: {words}"
+                    failMetadata message message
+                | _ ->
+                    let message = $"Invalid value for metadata key '{k}': {v}"
+                    failMetadata message message)
+    | _ ->
+        let message = $"Metadata key '{key}' found multiple times in: {words}"
+        failMetadata message message
+
 let (|ProcessFloatKey|_|) (minKeyValue: float option) (maxKeyValue: float option) (alwaysMatch: bool) (key: string) (words : string list) : (float option * string list) option =
     let minVal = Option.defaultValue 0. minKeyValue
     let maxVal = Option.defaultValue Double.MaxValue maxKeyValue
@@ -161,7 +193,7 @@ let parseMetaLine (line: string) : SlideMeta =
             .ToLower()
             .Split([|' '; '\t'|], StringSplitOptions.RemoveEmptyEntries)
             |> Array.toList
-            |> failIfAnyRepeats ["tree";"treeindex"; "treewidth"; "colwidth"; "startindex"; "lineheight"; "paragraphspace"; "mermaidfontsize"; "mermaidminfontsize"; "mermaidmaxfontsize"]
+            |> failIfAnyRepeats ["tree";"treeindex"; "treewidth"; "colwidth"; "startindex"; "lineheight"; "paragraphspace"; "fontadjust"; "fontadjustlhs"; "fontadjustrhs"; "mermaidfontsize"; "mermaidminfontsize"; "mermaidmaxfontsize"]
 
     let rec parse (acc: SlideMeta) (words: string list) =
         match words with
@@ -180,6 +212,12 @@ let parseMetaLine (line: string) : SlideMeta =
             parse { acc with TableFontSize = Some v } rest
         | ProcessKey false 100 "textfontsize" (Some v, rest) ->
             parse { acc with TextFontSize = Some v } rest
+        | ProcessIntRangeKey -50 50 false "fontadjust" (Some v, rest) ->
+            parse { acc with FontAdjustPct = Some v } rest
+        | ProcessIntRangeKey -50 50 false "fontadjustlhs" (Some v, rest) ->
+            parse { acc with FontAdjustLHSPct = Some v } rest
+        | ProcessIntRangeKey -50 50 false "fontadjustrhs" (Some v, rest) ->
+            parse { acc with FontAdjustRHSPct = Some v } rest
         | ProcessFloatKey (Some 0.8) (Some 2.0) false "lineheight" (Some v, rest) ->
             parse { acc with LineHeight = Some v } rest
         | ProcessFloatKey (Some 0.0) (Some 5.0) false "paragraphspace" (Some v, rest) ->
@@ -289,7 +327,8 @@ let deckMetaOverridesFromYaml (yaml: Map<string, string>) : DeckMetaOverrides =
         GlobalMermaidFontSizeOverride = tryFindYamlInt yaml "mermaidfontsize"
         GlobalMermaidMinScaledFontSizeOverride = tryFindYamlInt yaml "mermaidminfontsize"
         GlobalMermaidMaxInputFontSizeOverride = tryFindYamlInt yaml "mermaidmaxfontsize"
-        AutoCorrectWarningsOverride = tryFindYamlBoolOpt yaml "autocorrectwarnings" }
+        AutoCorrectWarningsOverride = tryFindYamlBoolOpt yaml "autocorrectwarnings"
+        AutosizeEnabledOverride = tryFindYamlBoolOpt yaml "autosize" }
 
 /// Reads the optional `treedir` YAML value from a markdown source file.
 let getYamlTreeDir inputMdPath =

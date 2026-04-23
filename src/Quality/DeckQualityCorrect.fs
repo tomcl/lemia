@@ -79,6 +79,81 @@ let private chooseUniformAutosizeFontSize (results: PlaceholderFontSearchResult 
             |> List.fold (fun chosen candidate -> if candidate.TextPts < chosen.TextPts then candidate else chosen) fontSizes
             |> Some
 
+let private placeholderFontAdjustments (slideMetaOpt: SlideMeta option) (eligiblePlaceholders: TextPlaceholderRef list) =
+    let generalAdjustment = slideMetaOpt |> Option.bind _.FontAdjustPct |> Option.defaultValue 0
+    let lhsAdjustment = slideMetaOpt |> Option.bind _.FontAdjustLHSPct |> Option.defaultValue 0
+    let rhsAdjustment = slideMetaOpt |> Option.bind _.FontAdjustRHSPct |> Option.defaultValue 0
+
+    match eligiblePlaceholders with
+    | [] ->
+        Map.empty
+    | [ placeholder ] ->
+        Map.ofList [ placeholder.Id, generalAdjustment + lhsAdjustment + rhsAdjustment ]
+    | placeholders ->
+        let lhsId = placeholders |> List.head |> _.Id
+        let rhsId = placeholders |> List.last |> _.Id
+
+        placeholders
+        |> List.map (fun placeholder ->
+            let sideAdjustment =
+                (if placeholder.Id = lhsId then lhsAdjustment else 0)
+                + (if placeholder.Id = rhsId then rhsAdjustment else 0)
+
+            placeholder.Id, generalAdjustment + sideAdjustment)
+        |> Map.ofList
+
+let private adjustedFontSizes (adjustPct: int) (fontSizes: FontSizeSet) =
+    let adjustedTextPts = max 0.1 (fontSizes.TextPts * (1.0 + float adjustPct / 100.0))
+    fontSizesAtTextPts fontSizes adjustedTextPts
+
+let private applyPlaceholderFontAdjustments (slideMetaOpt: SlideMeta option) (fontSizing: SlideFontSizing) (model: SlideTextModel) (autosizeResultOpt: SlideAutosizeResult option) =
+    let eligiblePlaceholders = getOrderedAutosizeEligibleTextPlaceholders model
+    let adjustmentByPlaceholder = placeholderFontAdjustments slideMetaOpt eligiblePlaceholders
+
+    let changed =
+        eligiblePlaceholders
+        |> List.fold (fun anyChanged placeholder ->
+            let adjustPct = adjustmentByPlaceholder |> Map.tryFind placeholder.Id |> Option.defaultValue 0
+
+            if adjustPct = 0 then
+                anyChanged
+            else
+                let baseFontSizes =
+                    match autosizeResultOpt with
+                    | Some autosizeResult ->
+                        autosizeResult.PlaceholderResults
+                        |> List.tryFind (fun result -> result.Placeholder.Id = placeholder.Id)
+                        |> Option.map _.ChosenFontSize
+                        |> Option.defaultValue fontSizing.FontSizes
+                    | None ->
+                        fontSizing.FontSizes
+
+                let placeholderFontSizing =
+                    { fontSizing with FontSizes = adjustedFontSizes adjustPct baseFontSizes }
+
+                applyFontSizesToPlaceholder placeholder.Id placeholderFontSizing model || anyChanged) false
+
+    let adjustedResults =
+        match autosizeResultOpt with
+        | None -> []
+        | Some autosizeResult ->
+            autosizeResult.PlaceholderResults
+            |> List.map (fun result ->
+                let adjustPct = adjustmentByPlaceholder |> Map.tryFind result.Placeholder.Id |> Option.defaultValue 0
+
+                if adjustPct = 0 then
+                    result
+                else
+                    let chosenFontSize = adjustedFontSizes adjustPct result.ChosenFontSize
+                    let finalMeasurement = measureTextPlaceholder fontSizing.LineHeightMultiple fontSizing.ParagraphSpacingLines result.Placeholder.Id model
+
+                    { result with
+                        ChosenFontSize = chosenFontSize
+                        FinalMeasurement = finalMeasurement
+                        Corrected = fitsHeight finalMeasurement })
+
+    changed, adjustedResults
+
 /// Represents the result of attempting to autosize text within a single placeholder, 
 /// including details about the original and final measurements, chosen font size, and whether any corrections were made.
 let private autosizeSinglePlaceholder (fontSizing: SlideFontSizing) (placeholder: TextPlaceholderRef) (model: SlideTextModel) =
@@ -209,10 +284,10 @@ let private formatBoundsPtsOpt (boundsOpt: BinarySearchBounds option) =
 /// This includes both applying explicit font sizes specified by the user and autosizing text to fit within 
 /// placeholders when possible and necessary.
 let applyFontSizingInSlide (deckMeta: DeckMetaData) (slideMdMap: Map<int, ResolvedOutputSlideData>) (slideNumber: int) (paths: SlidePaths) (logEnabled: bool) =
+    let slideDataOpt = slideMdMap |> Map.tryFind slideNumber
+    let slideMetaOpt = slideDataOpt |> Option.bind _.SlideMeta
     let fontSizing =
-        slideMdMap
-        |> Map.tryFind slideNumber
-        |> effectiveFontSizes deckMeta
+        slideDataOpt |> effectiveFontSizes deckMeta
 
     let model = readSlideTextModel paths
 
@@ -225,13 +300,20 @@ let applyFontSizingInSlide (deckMeta: DeckMetaData) (slideMdMap: Map<int, Resolv
             |> List.fold (fun changed placeholderId -> applyFontSizesToPlaceholder placeholderId fontSizing model || changed) false
 
     let baseTableChanged = applyTableFontSizes model fontSizing.FontSizes
-    let autosizeResult = autosizeSlideTextPlaceholders fontSizing model
-    let changed = baseTextChanged || baseTableChanged || autosizeResult.Changed
+    let autosizeResultOpt =
+        if deckMeta.AutosizeEnabled then
+            Some(autosizeSlideTextPlaceholders fontSizing model)
+        else
+            None
+
+    let adjustedChanged, adjustedResults = applyPlaceholderFontAdjustments slideMetaOpt fontSizing model autosizeResultOpt
+    let autosizeChanged = autosizeResultOpt |> Option.exists _.Changed
+    let changed = baseTextChanged || baseTableChanged || autosizeChanged || adjustedChanged
 
     if changed then
         saveSlideTextModel paths model
 
-    autosizeResult.PlaceholderResults
+    adjustedResults
     |> List.filter (fun result -> not (fitsHeight result.OriginalMeasurement))
     |> List.iter (fun result ->
         let placeholderName = result.Placeholder.Name |> Option.defaultValue "content placeholder"

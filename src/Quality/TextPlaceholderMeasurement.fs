@@ -412,6 +412,21 @@ let private textBodyHorizontalInsetsPts (txBody: XElement) =
     insetPts "lIns" textPlaceholderDefaultLeftInsetEmu
     + insetPts "rIns" textPlaceholderDefaultRightInsetEmu
 
+let textBodyVerticalInsetsPts (txBody: XElement) =
+    let bodyPr = txBody.Element(xname aNs "bodyPr")
+
+    let insetPts attrName defaultInsetEmu =
+        if isNull bodyPr then
+            emuToPt defaultInsetEmu
+        else
+            tryGetAttrValue attrName bodyPr
+            |> Option.bind tryParseInt64
+            |> Option.defaultValue defaultInsetEmu
+            |> emuToPt
+
+    insetPts "tIns" textPlaceholderDefaultTopInsetEmu
+    + insetPts "bIns" textPlaceholderDefaultBottomInsetEmu
+
 let private createFormattedTextForWidthPts (text: string) (runs: TextRunMeasurement list) (paragraph: XElement) (txBody: XElement) (inheritedSources: XDocument list) (availableWidthPts: float) =
     let baseRun = runs |> List.head
     let typeface = Typeface(FontFamily(baseRun.TypefaceName), paragraphStyle paragraph, paragraphWeight paragraph, FontStretches.Normal)

@@ -62,6 +62,10 @@ The most important deck-wide YAML settings to know early are:
 - `lineheight`
 - `paragraphspace`
 
+Advanced deck-wide YAML settings also include:
+
+- `autosize: true|false` — enable or disable placeholder autosizing for the whole deck
+
 Those are reasonable global defaults to configure for a lecture or course style.
 
 Most other metadata options are better treated as advanced fine-tuning.
@@ -101,6 +105,12 @@ When starting out, focus first on:
 
 - per-slide metadata: `tree`, `treewidth`, `colwidth`
 - deck-wide YAML: `textfontsize`, `lineheight`, `paragraphspace`
+
+Advanced text sizing controls:
+
+- YAML `autosize: false` disables text placeholder autosizing for the whole presentation
+- per-slide `fontadjust=<n>` adjusts eligible text placeholders by `n` percent after sizing
+- per-slide `fontadjustlhs=<n>` / `fontadjustrhs=<n>` target the left/right eligible placeholder on two-column slides, or the sole eligible placeholder on one-column slides
 
 Leave the many other metadata options for later unless you have a specific layout problem to solve.
 

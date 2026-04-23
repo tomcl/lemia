@@ -14,11 +14,14 @@ open TestHelpers
 let parseMetaLineTests =
     testList "Preprocess.parseMetaLine" [
         testCase "parses tree, sizing, and table-column metadata" <| fun _ ->
-            let md = parseMetaLine "tree treeindex=2 treewidth=35 colwidth=45 table1col2=30 textfontsize=24 tablefontsize=18 lineheight=0.9 paragraphspace=0.35 mermaidfontsize=20 mermaidminfontsize=14 mermaidmaxfontsize=28 startindex=4"
+            let md = parseMetaLine "tree treeindex=2 treewidth=35 colwidth=45 table1col2=30 textfontsize=24 fontadjust=5 fontadjustlhs=-8 fontadjustrhs=4 tablefontsize=18 lineheight=0.9 paragraphspace=0.35 mermaidfontsize=20 mermaidminfontsize=14 mermaidmaxfontsize=28 startindex=4"
 
             Expect.equal md.Tree (Some { Index = Some 2; WidthPct = Some 35 }) "tree metadata should be parsed"
             Expect.equal md.ColAdjustWidthPct (Some 45) "column width should be parsed"
             Expect.equal md.TextFontSize (Some 24) "text font size should be parsed"
+            Expect.equal md.FontAdjustPct (Some 5) "font adjust should be parsed"
+            Expect.equal md.FontAdjustLHSPct (Some -8) "lhs font adjust should be parsed"
+            Expect.equal md.FontAdjustRHSPct (Some 4) "rhs font adjust should be parsed"
             Expect.equal md.TableFontSize (Some 18) "table font size should be parsed"
             Expect.equal md.LineHeight (Some 0.9) "line height should be parsed"
             Expect.equal md.ParagraphSpace (Some 0.35) "paragraph spacing should be parsed"
@@ -134,6 +137,7 @@ graph TD
 title: Week 1 lecture
 footer: Week 1
 autocorrectwarnings: yes
+autosize: false
 textfontsize: 26
 tablefontsize: 18
 lineheight: 1.1
@@ -163,6 +167,7 @@ Second paragraph.
 
                 Expect.equal result.Deck.DeckMeta.FooterText "Week 1" "footer should come from YAML"
                 Expect.equal result.Deck.DeckMeta.AutoCorrectWarnings true "autocorrectwarnings should be parsed"
+                Expect.equal result.Deck.DeckMeta.AutosizeEnabled false "autosize should be parsed"
                 Expect.equal result.Deck.DeckMeta.GlobalTextFontSize 26 "textfontsize should be parsed"
                 Expect.equal result.Deck.DeckMeta.GlobalTableFontSize 18 "tablefontsize should be parsed"
                 Expect.equal result.Deck.DeckMeta.GlobalTextLineHeight 1.1 "lineheight should be parsed"

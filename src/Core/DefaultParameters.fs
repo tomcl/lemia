@@ -121,7 +121,8 @@ let deckDefaults : DeckMetaData =
       GlobalMermaidFontSize = 14
       GlobalMermaidMinScaledFontSize = mermaidMinScaledFont
       GlobalMermaidMaxInputFontSize = mermaidMaxInputFont
-      AutoCorrectWarnings = false }
+      AutoCorrectWarnings = false
+      AutosizeEnabled = true }
 
 
 

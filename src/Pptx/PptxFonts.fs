@@ -280,6 +280,15 @@ let private tryFindTextPlaceholderShapeAndBounds (placeholderId: TextPlaceholder
     | None ->
         None
 
+let getOrderedAutosizeEligibleTextPlaceholders (model: SlideTextModel) =
+    getTextPlaceholders model
+    |> List.filter isAutosizeEligibleTextPlaceholder
+    |> List.choose (fun placeholder ->
+        tryFindTextPlaceholderShapeAndBounds placeholder.Id model
+        |> Option.map (fun (_, bounds) -> placeholder, bounds.X))
+    |> List.sortBy snd
+    |> List.map fst
+
 let private deckFontSizeOpt (points: int) =
     if points > 0 then Some(float points) else None
 
@@ -634,15 +643,16 @@ let applyTableFontSizes (model: SlideTextModel) (fontSizes: FontSizeSet) =
 let measureTextPlaceholder (lineHeightMultiple: float) (paragraphSpacingLines: float) (placeholderId: TextPlaceholderId) (model: SlideTextModel) =
     match tryFindTextPlaceholder placeholderId model, tryFindTextPlaceholderShapeAndBounds placeholderId model with
     | Some placeholder, Some(shape, bounds) ->
-        let availableHeight =
-            max 1.0 (emuToPt bounds.Cy - emuToPt textPlaceholderDefaultTopInsetEmu - emuToPt textPlaceholderDefaultBottomInsetEmu)
-
-        let contentHeight, lineCount =
+        let contentHeight, lineCount, verticalInsetsPts =
             match shape.Element(xname pNs "txBody") with
             | null ->
-                0.0, 0
+                0.0, 0, emuToPt textPlaceholderDefaultTopInsetEmu + emuToPt textPlaceholderDefaultBottomInsetEmu
             | txBody ->
-                measureTextBodyHeightAndLineCountPts lineHeightMultiple paragraphSpacingLines (emuToPt bounds.Cx) model.InheritedTransformSources txBody
+                let contentHeight, lineCount = measureTextBodyHeightAndLineCountPts lineHeightMultiple paragraphSpacingLines (emuToPt bounds.Cx) model.InheritedTransformSources txBody
+                contentHeight, lineCount, textBodyVerticalInsetsPts txBody
+
+        let availableHeight =
+            max 1.0 (emuToPt bounds.Cy - verticalInsetsPts)
 
         { Placeholder = placeholder
           AvailableHeight = availableHeight

@@ -138,6 +138,9 @@ type SlideMeta = {
     StartIndex: int option
     TableFontSize: int option
     TextFontSize: int option
+    FontAdjustPct: int option
+    FontAdjustLHSPct: int option
+    FontAdjustRHSPct: int option
     LineHeight: float option
     ParagraphSpace: float option
     MermaidFontSize: int option
@@ -151,6 +154,9 @@ let slideMetaColAdjustWidthPct_ = mkLens (fun x -> x.ColAdjustWidthPct) (fun col
 let slideMetaStartIndex_ = mkLens (fun x -> x.StartIndex) (fun startIndex x -> { x with StartIndex = startIndex })
 let slideMetaTableFontSize_ = mkLens (fun x -> x.TableFontSize) (fun tableFontSize x -> { x with TableFontSize = tableFontSize })
 let slideMetaTextFontSize_ = mkLens (fun x -> x.TextFontSize) (fun textFontSize x -> { x with TextFontSize = textFontSize })
+let slideMetaFontAdjustPct_ = mkLens (fun x -> x.FontAdjustPct) (fun fontAdjustPct x -> { x with FontAdjustPct = fontAdjustPct })
+let slideMetaFontAdjustLHSPct_ = mkLens (fun x -> x.FontAdjustLHSPct) (fun fontAdjustLHSPct x -> { x with FontAdjustLHSPct = fontAdjustLHSPct })
+let slideMetaFontAdjustRHSPct_ = mkLens (fun x -> x.FontAdjustRHSPct) (fun fontAdjustRHSPct x -> { x with FontAdjustRHSPct = fontAdjustRHSPct })
 let slideMetaLineHeight_ = mkLens (fun x -> x.LineHeight) (fun lineHeight x -> { x with LineHeight = lineHeight })
 let slideMetaParagraphSpace_ = mkLens (fun x -> x.ParagraphSpace) (fun paragraphSpace x -> { x with ParagraphSpace = paragraphSpace })
 let slideMetaMermaidFontSize_ = mkLens (fun x -> x.MermaidFontSize) (fun mermaidFontSize x -> { x with MermaidFontSize = mermaidFontSize })
@@ -165,6 +171,9 @@ module SlideMeta =
           StartIndex = None
           TableFontSize = None
           TextFontSize = None
+          FontAdjustPct = None
+          FontAdjustLHSPct = None
+          FontAdjustRHSPct = None
           LineHeight = None
           ParagraphSpace = None
           MermaidFontSize = None
@@ -201,6 +210,18 @@ module SlideMeta =
 
                 match md.StartIndex with
                 | Some index -> yield sprintf "start index: %d" index
+                | None -> ()
+
+                match md.FontAdjustPct with
+                | Some pct -> yield sprintf "font adjust: %+d%%" pct
+                | None -> ()
+
+                match md.FontAdjustLHSPct with
+                | Some pct -> yield sprintf "font adjust lhs: %+d%%" pct
+                | None -> ()
+
+                match md.FontAdjustRHSPct with
+                | Some pct -> yield sprintf "font adjust rhs: %+d%%" pct
                 | None -> ()
 
                 match md.MermaidFontSize with
@@ -357,7 +378,9 @@ type DeckMetaOverrides =
       /// Authored YAML override for global Mermaid maximum font size.
       GlobalMermaidMaxInputFontSizeOverride: int option
       /// Authored YAML override for whether warning auto-correction is enabled.
-      AutoCorrectWarningsOverride: bool option }
+      AutoCorrectWarningsOverride: bool option
+      /// Authored YAML override for whether text placeholder autosizing is enabled.
+      AutosizeEnabledOverride: bool option }
 
 let authorOverride_ = mkLens (fun x -> x.AuthorOverride) (fun authorOverride x -> { x with AuthorOverride = authorOverride })
 let titleOverride_ = mkLens (fun x -> x.TitleOverride) (fun titleOverride x -> { x with TitleOverride = titleOverride })
@@ -372,6 +395,7 @@ let globalMermaidFontSizeOverride_ = mkLens (fun x -> x.GlobalMermaidFontSizeOve
 let globalMermaidMinFontSizeOverride_ = mkLens (fun x -> x.GlobalMermaidMinScaledFontSizeOverride) (fun globalMermaidMinFontSizeOverride x -> { x with GlobalMermaidMinScaledFontSizeOverride = globalMermaidMinFontSizeOverride })
 let globalMermaidMaxFontSizeOverride_ = mkLens (fun x -> x.GlobalMermaidMaxInputFontSizeOverride) (fun globalMermaidMaxFontSizeOverride x -> { x with GlobalMermaidMaxInputFontSizeOverride = globalMermaidMaxFontSizeOverride })
 let autoCorrectWarningsOverride_ = mkLens (fun x -> x.AutoCorrectWarningsOverride) (fun autoCorrectWarningsOverride x -> { x with AutoCorrectWarningsOverride = autoCorrectWarningsOverride })
+let autosizeEnabledOverride_ = mkLens (fun x -> x.AutosizeEnabledOverride) (fun autosizeEnabledOverride x -> { x with AutosizeEnabledOverride = autosizeEnabledOverride })
 
 module DeckMetaOverrides =
     let empty: DeckMetaOverrides =
@@ -387,7 +411,8 @@ module DeckMetaOverrides =
           GlobalMermaidFontSizeOverride = None
           GlobalMermaidMinScaledFontSizeOverride = None
           GlobalMermaidMaxInputFontSizeOverride = None
-          AutoCorrectWarningsOverride = None }
+          AutoCorrectWarningsOverride = None
+          AutosizeEnabledOverride = None }
 
 type DeckMetaData =
     { 
@@ -409,6 +434,7 @@ type DeckMetaData =
       GlobalMermaidMinScaledFontSize: int
       GlobalMermaidMaxInputFontSize: int
       AutoCorrectWarnings: bool
+      AutosizeEnabled: bool
     }
 
 let overrides_ = mkLens (fun x -> x.Overrides) (fun overrides x -> { x with Overrides = overrides })
@@ -427,6 +453,7 @@ let globalMermaidFontSize_ = mkLens (fun x -> x.GlobalMermaidFontSize) (fun glob
 let globalMermaidMinFontSize_ = mkLens (fun x -> x.GlobalMermaidMinScaledFontSize) (fun globalMermaidMinFontSize x -> { x with GlobalMermaidMinScaledFontSize = globalMermaidMinFontSize })
 let globalMermaidMaxFontSize_ = mkLens (fun x -> x.GlobalMermaidMaxInputFontSize) (fun globalMermaidMaxFontSize x -> { x with GlobalMermaidMaxInputFontSize = globalMermaidMaxFontSize })
 let autoCorrectWarnings_ = mkLens (fun x -> x.AutoCorrectWarnings) (fun autoCorrectWarnings x -> { x with AutoCorrectWarnings = autoCorrectWarnings })
+let autosizeEnabled_ = mkLens (fun x -> x.AutosizeEnabled) (fun autosizeEnabled x -> { x with AutosizeEnabled = autosizeEnabled })
 
 module DeckMetaData =
     let applyOverrides (overrides: DeckMetaOverrides) (defaults: DeckMetaData) : DeckMetaData =
@@ -446,7 +473,8 @@ module DeckMetaData =
             GlobalMermaidFontSize = overrides.GlobalMermaidFontSizeOverride |> Option.defaultValue defaults.GlobalMermaidFontSize
             GlobalMermaidMinScaledFontSize = overrides.GlobalMermaidMinScaledFontSizeOverride |> Option.defaultValue defaults.GlobalMermaidMinScaledFontSize
             GlobalMermaidMaxInputFontSize = overrides.GlobalMermaidMaxInputFontSizeOverride |> Option.defaultValue defaults.GlobalMermaidMaxInputFontSize
-            AutoCorrectWarnings = overrides.AutoCorrectWarningsOverride |> Option.defaultValue defaults.AutoCorrectWarnings }
+            AutoCorrectWarnings = overrides.AutoCorrectWarningsOverride |> Option.defaultValue defaults.AutoCorrectWarnings
+            AutosizeEnabled = overrides.AutosizeEnabledOverride |> Option.defaultValue defaults.AutosizeEnabled }
 
     let applySlideOverrides (slideMetaOpt: SlideMeta option) (deckMeta: DeckMetaData) : DeckMetaData =
         match slideMetaOpt with
@@ -492,7 +520,8 @@ module DeckMetaData =
                 valueOpt |> Option.map (fun value -> ( key, value.ToString(System.Globalization.CultureInfo.InvariantCulture) )))
 
         let boolEntries =
-            [ "autocorrectwarnings", meta.Overrides.AutoCorrectWarningsOverride ]
+            [ "autocorrectwarnings", meta.Overrides.AutoCorrectWarningsOverride
+              "autosize", meta.Overrides.AutosizeEnabledOverride ]
             |> List.choose (fun (key, valueOpt) ->
                 valueOpt |> Option.map (fun value -> ( key, if value then "true" else "false" )))
 
