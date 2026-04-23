@@ -10,7 +10,7 @@ lemia is a Windows tool for university teaching: write slides in Markdown, get a
 
 A clean slide with left-hand tree panel and bulleted content:
 
-![Slide with tree panel](docs/images/screenshot-tree-panel.png)
+![Slide with tree panel](docs/images/screenshot-tree-panel.PNG)
 
 A two-column layout with text and image:
 
