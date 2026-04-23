@@ -35,7 +35,8 @@ The easiest way to try lemia is to download the published Windows release zip fr
 2. If Windows shows an **Unblock** checkbox in the zip file properties, tick it before extracting.
 3. Extract the zip to a normal writable folder.
 4. Run `Run-lemia.bat` from the extracted top-level folder.
-5. Find the sample lecture sources under `workspace/lectures/samples/` and generated presentations under `workspace/out/`.
+5. If you need to add prerequisite software do so as instructed, then rerun 4.
+6. Find the sample lecture sources under `workspace/lectures/samples/` and generated presentations under `workspace/out/`.
 
 The published release includes:
 
