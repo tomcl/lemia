@@ -35,6 +35,7 @@
     <Compile Include="src\Preprocess\Preprocess.fs" />
     <Compile Include="src\Transform\TransformSlideHelpers.fs" />
     <Compile Include="src\Quality\DeckQualityHelpers.fs" />
+    <Compile Include="src\quality\MathMeasurements.fs" />
     <Compile Include="src\Quality\TextPlaceholderMeasurement.fs" />
     <Compile Include="src\Pptx\PptxEditing.fs" />
     <Compile Include="src\Pptx\PptxFonts.fs" />

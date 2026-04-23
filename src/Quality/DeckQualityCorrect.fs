@@ -9,9 +9,42 @@ open Utilities
 open DefaultParameters
 open TextPlaceholderMeasurement
 
+/// Determines precision of binary searches for firring font sizes.
 let private autosizeTolerancePts = 0.05
+
+/// Distance below line wrapping "cliff" that a chosen autosize bound must respect.
+/// This is intended to ensure that when autosizing selects a font size very close to the point at which text would wrap, 
+/// it errs on the side of choosing a slightly smaller font size that provides a safety margin against wrapping, 
+/// rather than risking selecting a font size that causes text to wrap when it is very close to the line count boundary.
+/// The height measurement is approximate, this offers some protection against overflow.
 let private wrapSafetyFraction = 0.02
 
+/// Determines whether the content of a placeholder measurement fits within the available height, 
+/// indicating that no autosizing correction is needed.
+let fitsHeight (measurement: PlaceholderMeasurement) =
+    measurement.ContentHeight <= measurement.AvailableHeight
+
+/// Calculates the percentage by which the content height exceeds the available height in a placeholder measurement
+let excessPct (measurement: PlaceholderMeasurement) =
+    ((measurement.ContentHeight / measurement.AvailableHeight) - 1.0) * 100.0
+
+/// Performs a binary search to find the largest value within the specified bounds for which the provided predicate returns true.
+let binarySearchLastTrue tolerance lower upper predicate =
+    let rec loop low high =
+        if high - low <= tolerance then
+            { Lower = low; Upper = high }
+        else
+            let mid = (low + high) / 2.0
+
+            if predicate mid then
+                loop mid high
+            else
+                loop low mid
+
+    loop lower upper
+
+/// Performs a binary search to find the largest value within the specified bounds for which 
+/// the provided function returns the expected integer result,
 let private binarySearchLastSameInt tolerance lower upper valueAt expected =
     let rec loop low high =
         if high - low <= tolerance then
@@ -26,46 +59,8 @@ let private binarySearchLastSameInt tolerance lower upper valueAt expected =
 
     loop lower upper
 
-let private findLargestFittingTextPts (minTextPts: float) (maxTextPts: float) (tolerancePts: float) (baseFontSizes: FontSizeSet) (placeholder: TextPlaceholderRef) (model: SlideTextModel) =
-    let fitsAt textPts =
-        let fontSizing =
-            { FontSizes = baseFontSizes
-              LineHeightMultiple = textPlaceholderDefaultLineSpacingMultiple
-              ParagraphSpacingLines = textPlaceholderDefaultParagraphSpacingLines
-              ExplicitSlideTextFont = false }
-
-        measureTextPlaceholderAtFontSize fontSizing placeholder.Id (fontSizesAtTextPts baseFontSizes textPts) model
-        |> fitsHeight
-
-    if not (fitsAt minTextPts) then
-        { Lower = minTextPts; Upper = minTextPts }
-    elif fitsAt maxTextPts then
-        { Lower = maxTextPts; Upper = maxTextPts }
-    else
-        binarySearchLastTrue tolerancePts minTextPts maxTextPts fitsAt
-
-let private findLargestSameLineCountTextPts (fittingTextPts: float) (maxTextPts: float) (tolerancePts: float) (baseFontSizes: FontSizeSet) (placeholder: TextPlaceholderRef) (model: SlideTextModel) =
-    let fontSizing =
-        { FontSizes = baseFontSizes
-          LineHeightMultiple = textPlaceholderDefaultLineSpacingMultiple
-          ParagraphSpacingLines = textPlaceholderDefaultParagraphSpacingLines
-          ExplicitSlideTextFont = false }
-
-    let baselineLineCount =
-        measureTextPlaceholderAtFontSize fontSizing placeholder.Id (fontSizesAtTextPts baseFontSizes fittingTextPts) model
-        |> _.TotalLineCount
-
-    let maxLineCount =
-        measureTextPlaceholderAtFontSize fontSizing placeholder.Id (fontSizesAtTextPts baseFontSizes maxTextPts) model
-        |> _.TotalLineCount
-
-    if maxLineCount <= baselineLineCount || maxTextPts <= fittingTextPts then
-        None
-    else
-        Some(binarySearchLastSameInt tolerancePts fittingTextPts maxTextPts (fun textPts ->
-            measureTextPlaceholderAtFontSize fontSizing placeholder.Id (fontSizesAtTextPts baseFontSizes textPts) model
-            |> _.TotalLineCount) baselineLineCount)
-
+/// Finds the largest font size (in points) that fits within the same line count as the baseline while also respecting a wrap safety margin,
+/// ensuring that the chosen font size does not cause text to wrap when it is close to the line count boundary or "cliff".
 let private findWrapSafeTextPts (minTextPts: float) (tolerancePts: float) (baseFontSizes: FontSizeSet) (placeholder: TextPlaceholderRef) (model: SlideTextModel) (sameLineBoundsOpt: BinarySearchBounds option) =
     match sameLineBoundsOpt with
     | None ->
@@ -84,6 +79,8 @@ let private chooseUniformAutosizeFontSize (results: PlaceholderFontSearchResult 
             |> List.fold (fun chosen candidate -> if candidate.TextPts < chosen.TextPts then candidate else chosen) fontSizes
             |> Some
 
+/// Represents the result of attempting to autosize text within a single placeholder, 
+/// including details about the original and final measurements, chosen font size, and whether any corrections were made.
 let private autosizeSinglePlaceholder (fontSizing: SlideFontSizing) (placeholder: TextPlaceholderRef) (model: SlideTextModel) =
     let originalMeasurement = measureTextPlaceholder fontSizing.LineHeightMultiple fontSizing.ParagraphSpacingLines placeholder.Id model
     let maxTextPts = fontSizing.FontSizes.TextPts
@@ -142,6 +139,8 @@ let private autosizeSinglePlaceholder (fontSizing: SlideFontSizing) (placeholder
           UsedExplicitUserFont = false
           Corrected = fitsHeight finalMeasurement }
 
+/// Autosizes text within eligible placeholders on a slide according to the provided font sizing parameters, 
+/// returning details about the autosizing results and whether any changes were made to the slide model.
 let private autosizeSlideTextPlaceholders (fontSizing: SlideFontSizing) (model: SlideTextModel) =
     let eligiblePlaceholders =
         getTextPlaceholders model
@@ -206,6 +205,9 @@ let private formatBoundsPtsOpt (boundsOpt: BinarySearchBounds option) =
     | Some bounds -> formatBoundsPts bounds
     | None -> "n/a"
 
+/// Applies deck-level and per-slide font-size overrides to content of a single PPTX slide.
+/// This includes both applying explicit font sizes specified by the user and autosizing text to fit within 
+/// placeholders when possible and necessary.
 let applyFontSizingInSlide (deckMeta: DeckMetaData) (slideMdMap: Map<int, ResolvedOutputSlideData>) (slideNumber: int) (paths: SlidePaths) (logEnabled: bool) =
     let fontSizing =
         slideMdMap
@@ -251,7 +253,9 @@ let applyFontSizingInSlide (deckMeta: DeckMetaData) (slideMdMap: Map<int, Resolv
 
     changed
 
-
+/// Checks if there are any font sizing overrides specified at the deck level or in any slide metadata,
+/// in fact there is always a deck-level override - so this function is irrelevant. It therefore
+/// always returns true and should be removed.
 let private hasAnyFontSizing (deckMeta: DeckMetaData) (slideMdMap: Map<int, ResolvedOutputSlideData>) =
     deckMeta.GlobalTextFontSize > 0
     || deckMeta.GlobalTextSubListFontSize > 0
@@ -262,9 +266,9 @@ let private hasAnyFontSizing (deckMeta: DeckMetaData) (slideMdMap: Map<int, Reso
             |> Option.exists (fun md -> md.TextFontSize.IsSome || md.TableFontSize.IsSome)))
 
 /// Applies deck-level and per-slide font-size overrides to PPTX slide content.
-/// This pass works on resolved output-slide compatibility metadata because it edits
-/// the generated PPTX slides after logical-to-output slide mapping.
-let private applyFontSizesInAllSlides (state: PresentationPostProcessState) =
+/// This includes both applying explicit font sizes specified by the user and autosizing text to fit within 
+/// placeholders when possible and necessary.
+let applyFontSizesInAllSlides (state: PresentationPostProcessState) =
     let deckMeta = state.SourceData.Deck.DeckMeta
 
     let slideMdMap =
@@ -298,9 +302,6 @@ let private applyFontSizesInAllSlides (state: PresentationPostProcessState) =
 
         state
 
-/// Applies any enabled warning-level deck corrections and returns the updated state with emitted problems.
-/// Font autosizing currently applies regardless of the AutoCorrectWarnings setting.
-let applyWarningCorrections (state: PresentationPostProcessState) : PresentationPostProcessState * DeckProblem list =
-    applyFontSizesInAllSlides state, []
+
 
 

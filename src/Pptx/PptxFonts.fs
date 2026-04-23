@@ -557,23 +557,5 @@ let measureTextPlaceholderAtFontSize (fontSizing: SlideFontSizing) (placeholderI
     |> withPlaceholderFontSize placeholderId { fontSizing with FontSizes = fontSizes }
     |> measureTextPlaceholder fontSizing.LineHeightMultiple fontSizing.ParagraphSpacingLines placeholderId
 
-let fitsHeight (measurement: PlaceholderMeasurement) =
-    measurement.ContentHeight <= measurement.AvailableHeight
 
-let excessPct (measurement: PlaceholderMeasurement) =
-    ((measurement.ContentHeight / measurement.AvailableHeight) - 1.0) * 100.0
-
-let binarySearchLastTrue tolerance lower upper predicate =
-    let rec loop low high =
-        if high - low <= tolerance then
-            { Lower = low; Upper = high }
-        else
-            let mid = (low + high) / 2.0
-
-            if predicate mid then
-                loop mid high
-            else
-                loop low mid
-
-    loop lower upper
 

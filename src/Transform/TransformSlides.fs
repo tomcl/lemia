@@ -162,13 +162,10 @@ let rebuildOnePresentation
                 |> PptxFooter.applyDeckFooterInAllSlides
                 |> PptxEditing.fixAllOverlappingTablePlaceholders
                 |> PptxAlign.alignImagesWithAdjacentTextInAllSlides
-                |> checkAndResolveOutputSlideMetadata (Some relMd)
+                |> DeckQualityDetect.checkAndResolveOutputSlideMetadata (Some relMd)
                 |> PptxEditing.addSlideImagesInPlace slideImagePaths pictureFiles outPptx
                 |> PptxLineEditing.applyAllParagraphSpacingInPlace outPptx
-                |> (fun state ->
-                    let correctedState, problems = DeckQualityCorrect.applyWarningCorrections state
-                    printProblems problems
-                    correctedState)
+                |> DeckQualityCorrect.applyFontSizesInAllSlides
                 |> (fun state ->
                     PptxEditing.zipPptx outPptx state.UnzipDir
                     PptxEditing.validatePptx outPptx
