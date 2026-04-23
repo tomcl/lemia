@@ -54,6 +54,7 @@ Right column: an image, diagram, or complementary content goes here.
 
 ## Two-column slide with tree
 
+
 %% tree treewidth=25 colwidth=60
 <!--! colwidth is one of the most useful metadata keys for new users. -->
 <!--! The metadata line above combines tree, treewidth, and colwidth. -->

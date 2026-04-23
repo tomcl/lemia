@@ -70,6 +70,12 @@ let textPlaceholderDefaultTopInsetEmu = 45720L
 /// Default bottom inset assumed for PPTX text placeholders, in EMU.
 let textPlaceholderDefaultBottomInsetEmu = 45720L
 
+/// Default left inset assumed for PPTX text placeholders, in EMU.
+let textPlaceholderDefaultLeftInsetEmu = 91440L
+
+/// Default right inset assumed for PPTX text placeholders, in EMU.
+let textPlaceholderDefaultRightInsetEmu = 91440L
+
 /// Default paragraph spacing before non-initial paragraphs, measured in line units.
 let textPlaceholderDefaultParagraphSpacingLines = 0.35
 

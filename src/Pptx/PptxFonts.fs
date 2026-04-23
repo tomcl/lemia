@@ -642,7 +642,7 @@ let measureTextPlaceholder (lineHeightMultiple: float) (paragraphSpacingLines: f
             | null ->
                 0.0, 0
             | txBody ->
-                measureTextBodyHeightAndLineCountPts lineHeightMultiple paragraphSpacingLines (emuToPt bounds.Cx) txBody
+                measureTextBodyHeightAndLineCountPts lineHeightMultiple paragraphSpacingLines (emuToPt bounds.Cx) model.InheritedTransformSources txBody
 
         { Placeholder = placeholder
           AvailableHeight = availableHeight

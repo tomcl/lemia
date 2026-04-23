@@ -27,6 +27,9 @@ let private ptToDip (pts: float) =
 let private dipToPt (dip: float) =
     dip * pointsPerInch / dipPerInch
 
+let private emuToPt (emu: int64) =
+    float emu * pointsPerInch / 914400.0
+
 let private mathSizeAtPts (fontPts: float) (mathEl: XElement) =
     measureMath fontPts mathEl
 
@@ -37,6 +40,11 @@ let private debugMathMeasurement message =
 let private tryGetAttrValue (name: string) (el: XElement) =
     let attr = el.Attribute(XName.Get name)
     if isNull attr then None else Some attr.Value
+
+let private tryParseInt64 (value: string) =
+    match Int64.TryParse value with
+    | true, number -> Some number
+    | _ -> None
 
 let private paragraphMathContainers (paragraph: XElement) =
     seq {
@@ -301,34 +309,110 @@ let private paragraphStyle (paragraph: XElement) =
 
     if isItalic then FontStyles.Italic else FontStyles.Normal
 
-let private paragraphIndentPts (paragraph: XElement) =
-    let pPr = paragraph.Element(xname aNs "pPr")
+let private paragraphLevelIndex (paragraph: XElement) =
+    match paragraph.Element(xname aNs "pPr") with
+    | null -> 0
+    | pPr ->
+        match tryGetAttrValue "lvl" pPr with
+        | Some value ->
+            match Int32.TryParse value with
+            | true, level -> max 0 level
+            | _ -> 0
+        | None -> 0
 
-    if isNull pPr then
+let private paragraphLevelPropName (levelIndex: int) =
+    $"lvl{levelIndex + 1}pPr"
+
+let private tryGetTxBodyListStyleLevelProps (txBody: XElement) (levelIndex: int) =
+    let lstStyle = txBody.Element(xname aNs "lstStyle")
+
+    if isNull lstStyle then
+        None
+    else
+        match lstStyle.Element(xname aNs (paragraphLevelPropName levelIndex)) with
+        | null -> None
+        | levelProps -> Some levelProps
+
+let private tryGetMasterBodyStyleLevelProps (inheritedSources: XDocument list) (levelIndex: int) =
+    inheritedSources
+    |> Seq.tryPick (fun doc ->
+        doc.Descendants(xname pNs "txStyles")
+        |> Seq.tryPick (fun txStyles ->
+            let bodyStyle = txStyles.Element(xname pNs "bodyStyle")
+
+            if isNull bodyStyle then
+                None
+            else
+                match bodyStyle.Element(xname aNs (paragraphLevelPropName levelIndex)) with
+                | null -> None
+                | levelProps -> Some levelProps))
+
+let private tryResolveParagraphAttrValue (attrName: string) (txBody: XElement) (inheritedSources: XDocument list) (paragraph: XElement) =
+    let levelIndex = paragraphLevelIndex paragraph
+
+    [ paragraph.Element(xname aNs "pPr") |> Option.ofObj
+      tryGetTxBodyListStyleLevelProps txBody levelIndex
+      tryGetMasterBodyStyleLevelProps inheritedSources levelIndex ]
+    |> List.tryPick (Option.bind (tryGetAttrValue attrName))
+
+let private paragraphLeftMarginPts (txBody: XElement) (inheritedSources: XDocument list) (paragraph: XElement) =
+    tryResolveParagraphAttrValue "marL" txBody inheritedSources paragraph
+    |> Option.bind tryParseInt64
+    |> Option.defaultValue 0L
+    |> emuToPt
+
+let private tryResolveSpacingContainer (propName: string) (txBody: XElement) (inheritedSources: XDocument list) (paragraph: XElement) =
+    let levelIndex = paragraphLevelIndex paragraph
+
+    [ paragraph.Element(xname aNs "pPr") |> Option.ofObj
+      tryGetTxBodyListStyleLevelProps txBody levelIndex
+      tryGetMasterBodyStyleLevelProps inheritedSources levelIndex ]
+    |> List.tryPick (fun props ->
+        props
+        |> Option.bind (fun el ->
+            match el.Element(xname aNs propName) with
+            | null -> None
+            | spacing -> Some spacing))
+
+let private trySpacingValuePts (lineHeightPts: float) (spacing: XElement) =
+    let spcPct = spacing.Element(xname aNs "spcPct")
+    let spcPts = spacing.Element(xname aNs "spcPts")
+
+    if not (isNull spcPct) then
+        tryGetAttrValue "val" spcPct
+        |> Option.bind tryParseInt64
+        |> Option.map (fun value -> lineHeightPts * float value / 100000.0)
+    elif not (isNull spcPts) then
+        tryGetAttrValue "val" spcPts
+        |> Option.bind tryParseInt64
+        |> Option.map (fun value -> float value / 100.0)
+    else
+        None
+
+let private paragraphSpacingBeforePts (paragraphSpacingLines: float) (lineHeightPts: float) (isFirstParagraph: bool) (txBody: XElement) (inheritedSources: XDocument list) (paragraph: XElement) =
+    if isFirstParagraph then
         0.0
     else
-        let marL =
-            tryGetAttrValue "marL" pPr
-            |> Option.bind (fun value ->
-                match Int64.TryParse value with
-                | true, number -> Some number
-                | _ -> None)
-            |> Option.defaultValue 0L
+        tryResolveSpacingContainer "spcBef" txBody inheritedSources paragraph
+        |> Option.bind (trySpacingValuePts lineHeightPts)
+        |> Option.defaultValue (paragraphSpacingLines * lineHeightPts)
 
-        let indent =
-            tryGetAttrValue "indent" pPr
-            |> Option.bind (fun value ->
-                match Int64.TryParse value with
-                | true, number -> Some number
-                | _ -> None)
-            |> Option.defaultValue 0L
+let private textBodyHorizontalInsetsPts (txBody: XElement) =
+    let bodyPr = txBody.Element(xname aNs "bodyPr")
 
-        float (max 0L (marL + indent)) * pointsPerInch / 914400.0
+    let insetPts attrName defaultInsetEmu =
+        if isNull bodyPr then
+            emuToPt defaultInsetEmu
+        else
+            tryGetAttrValue attrName bodyPr
+            |> Option.bind tryParseInt64
+            |> Option.defaultValue defaultInsetEmu
+            |> emuToPt
 
-let private paragraphSpacingBeforePts (paragraphSpacingLines: float) (lineHeightPts: float) (isFirstParagraph: bool) =
-    if isFirstParagraph then 0.0 else paragraphSpacingLines * lineHeightPts
+    insetPts "lIns" textPlaceholderDefaultLeftInsetEmu
+    + insetPts "rIns" textPlaceholderDefaultRightInsetEmu
 
-let private createFormattedTextForWidthPts (text: string) (runs: TextRunMeasurement list) (paragraph: XElement) (availableWidthPts: float) =
+let private createFormattedTextForWidthPts (text: string) (runs: TextRunMeasurement list) (paragraph: XElement) (txBody: XElement) (inheritedSources: XDocument list) (availableWidthPts: float) =
     let baseRun = runs |> List.head
     let typeface = Typeface(FontFamily(baseRun.TypefaceName), paragraphStyle paragraph, paragraphWeight paragraph, FontStretches.Normal)
     let formattedText = FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, ptToDip baseRun.FontPts, Brushes.Black, 1.0)
@@ -342,12 +426,12 @@ let private createFormattedTextForWidthPts (text: string) (runs: TextRunMeasurem
         formattedText.SetFontStyle(run.Style, start, run.Text.Length)
         start <- start + run.Text.Length
 
-    let maxTextWidthPts = max 1.0 (availableWidthPts - paragraphIndentPts paragraph)
+    let maxTextWidthPts = max 1.0 (availableWidthPts - paragraphLeftMarginPts txBody inheritedSources paragraph)
     formattedText.MaxTextWidth <- ptToDip maxTextWidthPts
     formattedText.MaxTextHeight <- Double.PositiveInfinity
     formattedText
 
-let private measureParagraphHeightAndLineCountPts (lineHeightMultiple: float) (paragraphSpacingLines: float) (availableWidthPts: float) (isFirstParagraph: bool) (paragraph: XElement) =
+let private measureParagraphHeightAndLineCountPts (lineHeightMultiple: float) (paragraphSpacingLines: float) (availableWidthPts: float) (isFirstParagraph: bool) (txBody: XElement) (inheritedSources: XDocument list) (paragraph: XElement) =
     let maxOrZero values =
         match values with
         | [] -> 0.0
@@ -364,7 +448,7 @@ let private measureParagraphHeightAndLineCountPts (lineHeightMultiple: float) (p
                 1
             else
                 let lineText = lineRuns |> List.map _.Text |> String.concat ""
-                let wrapped = createFormattedTextForWidthPts lineText lineRuns paragraph availableWidthPts
+                let wrapped = createFormattedTextForWidthPts lineText lineRuns paragraph txBody inheritedSources availableWidthPts
                 wrapped.LineHeight <- naturalLineHeightDip
                 max 1 (int (Math.Round(wrapped.Height / naturalLineHeightDip, MidpointRounding.AwayFromZero))))
 
@@ -375,7 +459,7 @@ let private measureParagraphHeightAndLineCountPts (lineHeightMultiple: float) (p
                 heightAcc + lineHeightPts, lineAcc + 1
             else
                 let lineText = lineRuns |> List.map _.Text |> String.concat ""
-                let wrapped = createFormattedTextForWidthPts lineText lineRuns paragraph availableWidthPts
+                let wrapped = createFormattedTextForWidthPts lineText lineRuns paragraph txBody inheritedSources availableWidthPts
                 wrapped.LineHeight <- lineHeightDip
                 let lineHeight = dipToPt wrapped.Height
                 let wrappedLineCount = max 1 (int (Math.Round(wrapped.Height / lineHeightDip, MidpointRounding.AwayFromZero)))
@@ -410,7 +494,7 @@ let private measureParagraphHeightAndLineCountPts (lineHeightMultiple: float) (p
             0.0, 0
         else
             let text = runs |> List.map _.Text |> String.concat ""
-            let singleLine = createFormattedTextForWidthPts text runs paragraph 100000.0
+            let singleLine = createFormattedTextForWidthPts text runs paragraph txBody inheritedSources 100000.0
             let naturalLineHeightDip = max 0.1 singleLine.Height
             let naturalAscentPts = dipToPt singleLine.Baseline
             let naturalDescentPts = max 0.0 (dipToPt singleLine.Height - naturalAscentPts)
@@ -438,12 +522,14 @@ let private measureParagraphHeightAndLineCountPts (lineHeightMultiple: float) (p
             singleLine.LineHeight <- lineHeightDip
             let lineHeightPts = dipToPt lineHeightDip
             let wrappedHeightPts, lineCount = measureWrappedParagraph lineHeightDip lineHeightPts lines
-            let paragraphSpacingPts = paragraphSpacingBeforePts paragraphSpacingLines lineHeightPts isFirstParagraph
+            let paragraphSpacingPts = paragraphSpacingBeforePts paragraphSpacingLines lineHeightPts isFirstParagraph txBody inheritedSources paragraph
             wrappedHeightPts + paragraphSpacingPts, lineCount
 
-let measureTextBodyHeightAndLineCountPts (lineHeightMultiple: float) (paragraphSpacingLines: float) (availableWidthPts: float) (txBody: XElement) =
+let measureTextBodyHeightAndLineCountPts (lineHeightMultiple: float) (paragraphSpacingLines: float) (availableWidthPts: float) (inheritedSources: XDocument list) (txBody: XElement) =
+    let usableWidthPts = max 1.0 (availableWidthPts - textBodyHorizontalInsetsPts txBody)
+
     txBody.Elements(xname aNs "p")
     |> Seq.filter shouldMeasureParagraph
     |> Seq.indexed
-    |> Seq.map (fun (index, paragraph) -> measureParagraphHeightAndLineCountPts lineHeightMultiple paragraphSpacingLines availableWidthPts (index = 0) paragraph)
+    |> Seq.map (fun (index, paragraph) -> measureParagraphHeightAndLineCountPts lineHeightMultiple paragraphSpacingLines usableWidthPts (index = 0) txBody inheritedSources paragraph)
     |> Seq.fold (fun (heightAcc, lineAcc) (heightPts, lines) -> heightAcc + heightPts, lineAcc + lines) (0.0, 0)
