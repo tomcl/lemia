@@ -6,7 +6,10 @@ open System.Windows
 open System.Windows.Media
 open System.Xml.Linq
 open DefaultParameters
+open MathMeasurements
 open PptxHelpers
+
+let private a14Ns = XNamespace.Get "http://schemas.microsoft.com/office/drawing/2010/main"
 
 type private TextRunMeasurement =
     { Text: string
@@ -24,14 +27,41 @@ let private ptToDip (pts: float) =
 let private dipToPt (dip: float) =
     dip * pointsPerInch / dipPerInch
 
+let private mathSizeAtPts (fontPts: float) (mathEl: XElement) =
+    measureMath fontPts mathEl
+
+let private debugMathMeasurement message =
+    if textPlaceholderMathMeasurementDebug then
+        printfn "%s" message
+
 let private tryGetAttrValue (name: string) (el: XElement) =
     let attr = el.Attribute(XName.Get name)
     if isNull attr then None else Some attr.Value
 
+let private paragraphMathContainers (paragraph: XElement) =
+    seq {
+        yield!
+            paragraph.Elements()
+            |> Seq.filter (fun el -> el.Name.LocalName = "m" || el.Name.LocalName = "oMath" || el.Name = xname a14Ns "m")
+
+        yield!
+            paragraph.Descendants(xname a14Ns "m")
+            |> Seq.cast<XElement>
+    }
+    |> Seq.distinctBy (fun el -> el.ToString(SaveOptions.DisableFormatting))
+    |> Seq.toList
+
+let private mathContainerContents (mathContainer: XElement) =
+    match mathContainer.Name with
+    | name when name = xname a14Ns "m" ->
+        mathContainer.Elements()
+        |> Seq.filter (fun child -> child.Name.LocalName = "oMath" || child.Name.LocalName = "oMathPara")
+        |> Seq.toList
+    | _ ->
+        [ mathContainer ]
+
 let private isDisplayMathParagraph (paragraph: XElement) =
-    let hasMath =
-        paragraph.Elements()
-        |> Seq.exists (fun el -> el.Name.LocalName = "m" || el.Name.LocalName = "oMath")
+    let hasMath = paragraphMathContainers paragraph |> List.isEmpty |> not
 
     let hasNonMathVisibleText =
         paragraph.Elements()
@@ -45,10 +75,35 @@ let private isDisplayMathParagraph (paragraph: XElement) =
 
     hasMath && not hasNonMathVisibleText
 
-let private isVisibleParagraph (paragraph: XElement) =
+let private tryGetEndParaFontPts (paragraph: XElement) =
+    let endParaRPr = paragraph.Element(xname aNs "endParaRPr")
+
+    if isNull endParaRPr then
+        None
+    else
+        match tryGetAttrValue "sz" endParaRPr with
+        | Some value ->
+            match Int32.TryParse value with
+            | true, size when size > 0 -> Some(float size / 100.0)
+            | _ -> None
+        | None -> None
+
+let private isSyntheticSpacerParagraph (paragraph: XElement) =
+    let hasVisibleContent =
+        paragraph.Descendants(xname aNs "t")
+        |> Seq.exists (fun text -> not (String.IsNullOrWhiteSpace text.Value))
+        || paragraph.Descendants() |> Seq.exists (fun el -> el.Name.LocalName = "oMath" || el.Name.LocalName = "m")
+
+    let pPr = paragraph.Element(xname aNs "pPr")
+    let hasBuNone = not (isNull pPr) && not (isNull (pPr.Element(xname aNs "buNone")))
+
+    not hasVisibleContent && hasBuNone && (tryGetEndParaFontPts paragraph |> Option.isSome)
+
+let private shouldMeasureParagraph (paragraph: XElement) =
     paragraph.Descendants(xname aNs "t")
     |> Seq.exists (fun text -> not (String.IsNullOrWhiteSpace text.Value))
     || paragraph.Descendants() |> Seq.exists (fun el -> el.Name.LocalName = "oMath" || el.Name.LocalName = "m")
+    || isSyntheticSpacerParagraph paragraph
 
 let private normalizeText (text: string) =
     if String.IsNullOrWhiteSpace text then
@@ -187,12 +242,28 @@ let private tryMeasureRun (fallbackTypeface: string) (fallbackPts: float) (el: X
 
         Some
             { Text = text
-              FontPts = fallbackPts * textPlaceholderMathLineHeightFactor
+              FontPts = fallbackPts
               TypefaceName = fallbackTypeface
               Weight = FontWeights.Normal
               Style = FontStyles.Normal }
     | _ ->
         None
+
+let private paragraphMathSizes (fallbackPts: float) (paragraph: XElement) =
+    let mathSizes =
+        paragraphMathContainers paragraph
+        |> Seq.collect mathContainerContents
+        |> Seq.map (fun mathEl ->
+            let size = mathSizeAtPts fallbackPts mathEl
+            let fallbackText = fallbackPts.ToString("0.0", CultureInfo.InvariantCulture)
+            let totalHeightText = size.TotalHeight.ToString("0.0", CultureInfo.InvariantCulture)
+            let heightText = size.Height.ToString("0.0", CultureInfo.InvariantCulture)
+            let depthText = size.Depth.ToString("0.0", CultureInfo.InvariantCulture)
+            debugMathMeasurement $"Math height estimate: font={fallbackText}pt element={mathEl.Name.LocalName} totalHeight={totalHeightText}pt height={heightText}pt depth={depthText}pt"
+            size)
+        |> Seq.toList
+
+    mathSizes
 
 let private paragraphLineRuns (paragraph: XElement) =
     let fallbackTypeface = paragraphTypeface paragraph
@@ -277,40 +348,102 @@ let private createFormattedTextForWidthPts (text: string) (runs: TextRunMeasurem
     formattedText
 
 let private measureParagraphHeightAndLineCountPts (lineHeightMultiple: float) (paragraphSpacingLines: float) (availableWidthPts: float) (isFirstParagraph: bool) (paragraph: XElement) =
-    let lines = paragraphLineRuns paragraph
-    let runs = lines |> List.collect id
+    let maxOrZero values =
+        match values with
+        | [] -> 0.0
+        | xs -> List.max xs
 
-    if List.isEmpty runs then
-        0.0, 0
+    let measureSyntheticSpacerParagraph () =
+        let spacerHeightPts = tryGetEndParaFontPts paragraph |> Option.defaultValue 0.0
+        spacerHeightPts, 1
+
+    let wrappedLineCountAtNaturalLineHeight naturalLineHeightDip lines =
+        lines
+        |> List.sumBy (fun lineRuns ->
+            if List.isEmpty lineRuns then
+                1
+            else
+                let lineText = lineRuns |> List.map _.Text |> String.concat ""
+                let wrapped = createFormattedTextForWidthPts lineText lineRuns paragraph availableWidthPts
+                wrapped.LineHeight <- naturalLineHeightDip
+                max 1 (int (Math.Round(wrapped.Height / naturalLineHeightDip, MidpointRounding.AwayFromZero))))
+
+    let measureWrappedParagraph lineHeightDip lineHeightPts lines =
+        lines
+        |> List.fold (fun (heightAcc, lineAcc) lineRuns ->
+            if List.isEmpty lineRuns then
+                heightAcc + lineHeightPts, lineAcc + 1
+            else
+                let lineText = lineRuns |> List.map _.Text |> String.concat ""
+                let wrapped = createFormattedTextForWidthPts lineText lineRuns paragraph availableWidthPts
+                wrapped.LineHeight <- lineHeightDip
+                let lineHeight = dipToPt wrapped.Height
+                let wrappedLineCount = max 1 (int (Math.Round(wrapped.Height / lineHeightDip, MidpointRounding.AwayFromZero)))
+                let lineHeightText = lineHeight.ToString("0.0", CultureInfo.InvariantCulture)
+                let availableWidthText = availableWidthPts.ToString("0.0", CultureInfo.InvariantCulture)
+                debugMathMeasurement $"Wrapped line: text='{lineText}' lineHeight={lineHeightText}pt wrappedLineCount={wrappedLineCount} availableWidth={availableWidthText}pt"
+                heightAcc + lineHeight, lineAcc + wrappedLineCount) (0.0, 0)
+
+    let computeMathAwareLineHeightPts isDisplayMath naturalLineHeightPts naturalAscentPts naturalDescentPts mathHeightPts maxMathHeightPts maxMathDepthPts preliminaryWrappedLineCount =
+        if mathHeightPts <= 0.0 then
+            naturalLineHeightPts
+        elif isDisplayMath then
+            max naturalLineHeightPts mathHeightPts
+        elif preliminaryWrappedLineCount <= 1 then
+            max naturalLineHeightPts (max naturalAscentPts maxMathHeightPts + max naturalDescentPts maxMathDepthPts)
+        else
+            let currentInlineLineHeightPts = max naturalLineHeightPts (max naturalAscentPts maxMathHeightPts + max naturalDescentPts maxMathDepthPts)
+            let currentInlineParagraphHeightPts = currentInlineLineHeightPts * float preliminaryWrappedLineCount
+            let allLinesMathParagraphHeightPts = mathHeightPts * float preliminaryWrappedLineCount
+            let chosenParagraphHeightPts = min currentInlineParagraphHeightPts allLinesMathParagraphHeightPts
+            max naturalLineHeightPts (chosenParagraphHeightPts / float preliminaryWrappedLineCount)
+
+    if isSyntheticSpacerParagraph paragraph then
+        measureSyntheticSpacerParagraph ()
     else
-        let text = runs |> List.map _.Text |> String.concat ""
-        let singleLine = createFormattedTextForWidthPts text runs paragraph 100000.0
-        let naturalLineHeightDip = max 0.1 singleLine.Height
-        let displayMathFactor =
-            if isDisplayMathParagraph paragraph then textPlaceholderDisplayMathLineHeightFactor else 1.0
+        let lines = paragraphLineRuns paragraph
+        let runs = lines |> List.collect id
+        let fallbackPts = paragraphFontPts paragraph
+        let isDisplayMath = isDisplayMathParagraph paragraph
 
-        let lineHeightDip = max 0.1 (naturalLineHeightDip * lineHeightMultiple * displayMathFactor)
-        singleLine.LineHeight <- lineHeightDip
-        let lineHeightPts = dipToPt lineHeightDip
-        let wrappedHeightPts, lineCount =
-            lines
-            |> List.fold (fun (heightAcc, lineAcc) lineRuns ->
-                if List.isEmpty lineRuns then
-                    heightAcc + lineHeightPts, lineAcc + 1
-                else
-                    let lineText = lineRuns |> List.map _.Text |> String.concat ""
-                    let wrapped = createFormattedTextForWidthPts lineText lineRuns paragraph availableWidthPts
-                    wrapped.LineHeight <- lineHeightDip
-                    let lineHeight = dipToPt wrapped.Height
-                    let wrappedLineCount = max 1 (int (Math.Round(wrapped.Height / lineHeightDip, MidpointRounding.AwayFromZero)))
-                    heightAcc + lineHeight, lineAcc + wrappedLineCount) (0.0, 0)
+        if List.isEmpty runs then
+            0.0, 0
+        else
+            let text = runs |> List.map _.Text |> String.concat ""
+            let singleLine = createFormattedTextForWidthPts text runs paragraph 100000.0
+            let naturalLineHeightDip = max 0.1 singleLine.Height
+            let naturalAscentPts = dipToPt singleLine.Baseline
+            let naturalDescentPts = max 0.0 (dipToPt singleLine.Height - naturalAscentPts)
+            let mathSizes = paragraphMathSizes fallbackPts paragraph
+            let mathHeightPts = mathSizes |> List.map _.TotalHeight |> maxOrZero
+            let maxMathHeightPts = mathSizes |> List.map _.Height |> maxOrZero
+            let maxMathDepthPts = mathSizes |> List.map _.Depth |> maxOrZero
+            let naturalLineHeightPts = dipToPt naturalLineHeightDip
+            let preliminaryWrappedLineCount = wrappedLineCountAtNaturalLineHeight naturalLineHeightDip lines
+            let mathAwareLineHeightPts =
+                computeMathAwareLineHeightPts isDisplayMath naturalLineHeightPts naturalAscentPts naturalDescentPts mathHeightPts maxMathHeightPts maxMathDepthPts preliminaryWrappedLineCount
 
-        let paragraphSpacingPts = paragraphSpacingBeforePts paragraphSpacingLines lineHeightPts isFirstParagraph
-        wrappedHeightPts + paragraphSpacingPts, lineCount
+            let displayMathFactor =
+                if isDisplayMath && mathHeightPts <= 0.0 then textPlaceholderDisplayMathLineHeightFactor else 1.0
+
+            let naturalLineHeightText = naturalLineHeightPts.ToString("0.0", CultureInfo.InvariantCulture)
+            let naturalAscentText = naturalAscentPts.ToString("0.0", CultureInfo.InvariantCulture)
+            let naturalDescentText = naturalDescentPts.ToString("0.0", CultureInfo.InvariantCulture)
+            let mathHeightText = mathHeightPts.ToString("0.0", CultureInfo.InvariantCulture)
+            let lineHeightMultipleText = lineHeightMultiple.ToString("0.00", CultureInfo.InvariantCulture)
+            let displayMathFactorText = displayMathFactor.ToString("0.00", CultureInfo.InvariantCulture)
+            debugMathMeasurement $"Paragraph measurement: text='{text}' naturalLineHeight={naturalLineHeightText}pt ascent={naturalAscentText}pt descent={naturalDescentText}pt mathHeight={mathHeightText}pt displayMath={isDisplayMath} wrappedLines={preliminaryWrappedLineCount} lineHeightMultiple={lineHeightMultipleText} displayMathFactor={displayMathFactorText}"
+
+            let lineHeightDip = max 0.1 (ptToDip mathAwareLineHeightPts * lineHeightMultiple * displayMathFactor)
+            singleLine.LineHeight <- lineHeightDip
+            let lineHeightPts = dipToPt lineHeightDip
+            let wrappedHeightPts, lineCount = measureWrappedParagraph lineHeightDip lineHeightPts lines
+            let paragraphSpacingPts = paragraphSpacingBeforePts paragraphSpacingLines lineHeightPts isFirstParagraph
+            wrappedHeightPts + paragraphSpacingPts, lineCount
 
 let measureTextBodyHeightAndLineCountPts (lineHeightMultiple: float) (paragraphSpacingLines: float) (availableWidthPts: float) (txBody: XElement) =
     txBody.Elements(xname aNs "p")
-    |> Seq.filter isVisibleParagraph
+    |> Seq.filter shouldMeasureParagraph
     |> Seq.indexed
     |> Seq.map (fun (index, paragraph) -> measureParagraphHeightAndLineCountPts lineHeightMultiple paragraphSpacingLines availableWidthPts (index = 0) paragraph)
     |> Seq.fold (fun (heightAcc, lineAcc) (heightPts, lines) -> heightAcc + heightPts, lineAcc + lines) (0.0, 0)

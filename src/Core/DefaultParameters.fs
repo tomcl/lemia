@@ -82,6 +82,9 @@ let textPlaceholderMathLineHeightFactor = 1.2
 /// Approximate relative line-height factor used when measuring display-math paragraphs.
 let textPlaceholderDisplayMathLineHeightFactor = 1.5
 
+/// Debug-only tracing for text placeholder math measurement. Produces a lot of output and should normally remain disabled.
+let textPlaceholderMathMeasurementDebug = false
+
 /// Enables verbose autosize diagnostics including fit/cliff bounds and line counts.
 let textPlaceholderAutosizeDebug = false
 

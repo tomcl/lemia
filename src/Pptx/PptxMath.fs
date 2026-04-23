@@ -83,6 +83,7 @@ let private wrapShapeForA14 (shape: XElement) =
 
     shape.ReplaceWith alt
 
+
 let private wrapTableMathForPowerPointInSlide (slidePath: string) =
     let slideDoc = loadSlideDocForMathPatching slidePath
 
@@ -123,3 +124,4 @@ let wrapTableMathForPowerPointInAllSlides (state: PresentationPostProcessState) 
                 log state.Log $"Wrapped table math for PowerPoint compatibility on slide {slideNum}"
 
     state
+

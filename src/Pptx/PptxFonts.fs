@@ -11,6 +11,8 @@ open PptxHelpers
 open TextPlaceholderMeasurement
 open Utilities
 
+let private a14Ns = XNamespace.Get "http://schemas.microsoft.com/office/drawing/2010/main"
+
 type SlidePaths =
     { RootDir: string
       SlidePath: string }
@@ -202,6 +204,12 @@ let private isWhollyInBottomStripBounds (slideSize: XYSize) (bounds: ShapeBounds
 let private hasVisibleText (shape: XElement) =
     shape.Descendants(xname aNs "t")
     |> Seq.exists (fun text -> not (String.IsNullOrWhiteSpace text.Value))
+    || shape.Descendants() |> Seq.exists (fun el -> el.Name.LocalName = "oMath" || el.Name.LocalName = "m")
+
+let private isVisibleParagraph (paragraph: XElement) =
+    paragraph.Descendants(xname aNs "t")
+    |> Seq.exists (fun text -> not (String.IsNullOrWhiteSpace text.Value))
+    || paragraph.Descendants() |> Seq.exists (fun el -> el.Name.LocalName = "oMath" || el.Name.LocalName = "m")
 
 let private tryGetUsableBounds (model: SlideTextModel) (shape: XElement) =
     ensurePlaceholderTransformFromInheritance model.InheritedTransformSources shape |> ignore
@@ -371,6 +379,9 @@ let private setSizeAttr (sizePts: float) (el: XElement) =
 let private spacingPctValue (lineFraction: float) =
     int (Math.Round(lineFraction * 100000.0, MidpointRounding.AwayFromZero))
 
+let private spacingPtsValue (points: float) =
+    int (Math.Round(max 0.0 points * 100.0, MidpointRounding.AwayFromZero))
+
 let private getOrCreateParagraphProps (paragraph: XElement) =
     match paragraph.Element(xname aNs "pPr") with
     | null ->
@@ -394,6 +405,13 @@ let private getOrCreateDefaultRunProps (paragraph: XElement) =
 let private addParagraphPropInSchemaOrder (pPr: XElement) (child: XElement) =
     let laterChildNames =
         set [
+            match child.Name.LocalName with
+            | "lnSpc" ->
+                "spcBef"
+                "spcAft"
+            | "spcBef" ->
+                "spcAft"
+            | _ -> ()
             "buClrTx"
             "buClr"
             "buSzTx"
@@ -434,6 +452,26 @@ let private setParagraphSpacingPct (propName: string) (lineFraction: float) (par
     | existing ->
         let before = existing.ToString(SaveOptions.DisableFormatting)
         setPct existing
+        existing.ToString(SaveOptions.DisableFormatting) <> before
+
+let private setParagraphSpacingPts (propName: string) (points: float) (paragraph: XElement) =
+    let pPr = getOrCreateParagraphProps paragraph
+    let prop = pPr.Element(xname aNs propName)
+    let ptsValue = spacingPtsValue points
+
+    let setPts (container: XElement) =
+        container.Elements() |> Seq.toList |> List.iter (fun el -> el.Remove())
+        container.Add(XElement(xname aNs "spcPts", XAttribute(XName.Get "val", ptsValue)))
+
+    match prop with
+    | null ->
+        let container = XElement(xname aNs propName)
+        setPts container
+        addParagraphPropInSchemaOrder pPr container
+        true
+    | existing ->
+        let before = existing.ToString(SaveOptions.DisableFormatting)
+        setPts existing
         existing.ToString(SaveOptions.DisableFormatting) <> before
 
 let private removeParagraphSpacingProp (propName: string) (paragraph: XElement) =
@@ -478,6 +516,70 @@ let private setParagraphFontSize (sizePts: float) (paragraph: XElement) =
 
     defaultRunChanged || runChanged || endParaChanged
 
+let private paragraphSpacingPtsForTextFont (fontSizing: SlideFontSizing) =
+    fontSizing.FontSizes.TextPts * fontSizing.ParagraphSpacingLines
+
+let private makeDisplayMathSpacerParagraph (spacingPts: float) =
+    let spacerSize = max 1 (spacingPtsValue spacingPts)
+
+    XElement(
+        xname aNs "p",
+        XElement(
+            xname aNs "pPr",
+            XElement(xname aNs "buNone")
+        ),
+        XElement(
+            xname aNs "endParaRPr",
+            XAttribute(XName.Get "sz", spacerSize)
+        )
+    )
+
+let private hasVisibleTextInParagraph (paragraph: XElement) =
+    paragraph.Descendants(xname aNs "t")
+    |> Seq.exists (fun text -> not (String.IsNullOrWhiteSpace text.Value))
+
+let private hasMathInParagraph (paragraph: XElement) =
+    paragraph.Descendants(xname a14Ns "m") |> Seq.isEmpty |> not
+    || paragraph.Descendants() |> Seq.exists (fun el -> el.Name.LocalName = "oMath" || el.Name.LocalName = "m")
+
+let private isDisplayMathOnlyParagraph (paragraph: XElement) =
+    hasMathInParagraph paragraph && not (hasVisibleTextInParagraph paragraph)
+
+let private isDisplayMathSpacerParagraph (paragraph: XElement) =
+    not (hasVisibleTextInParagraph paragraph)
+    && (paragraph.Descendants(xname a14Ns "m") |> Seq.isEmpty)
+
+let private insertDisplayMathSpacerParagraphs (fontSizing: SlideFontSizing) (txBody: XElement) =
+    let spacingPts = paragraphSpacingPtsForTextFont fontSizing
+    let paragraphs = txBody.Elements(xname aNs "p") |> Seq.toList
+
+    paragraphs
+    |> List.pairwise
+    |> List.fold (fun changed (leftParagraph, rightParagraph) ->
+        if isDisplayMathOnlyParagraph rightParagraph && not (isDisplayMathSpacerParagraph leftParagraph) then
+            rightParagraph.AddBeforeSelf(makeDisplayMathSpacerParagraph spacingPts)
+            true
+        else
+            changed) false
+
+let private applyMathOnlyParagraphSpacing (fontSizing: SlideFontSizing) (txBody: XElement) =
+    txBody.Elements(xname aNs "p")
+    |> Seq.indexed
+    |> Seq.fold (fun changed (index, paragraph) ->
+        let hasA14Math = paragraph.Descendants(xname a14Ns "m") |> Seq.isEmpty |> not
+
+        if not hasA14Math then
+            changed
+        else
+            let lineSpacingChanged = setParagraphSpacingPct "lnSpc" fontSizing.LineHeightMultiple paragraph
+            let spacingPts = paragraphSpacingPtsForTextFont fontSizing
+            let beforeSpacingChanged =
+                if index = 0 then removeParagraphSpacingProp "spcBef" paragraph
+                else setParagraphSpacingPct "spcBef" fontSizing.ParagraphSpacingLines paragraph
+            let afterSpacingChanged = setParagraphSpacingPts "spcAft" spacingPts paragraph
+
+            lineSpacingChanged || beforeSpacingChanged || afterSpacingChanged || changed) false
+
 let applyFontSizesToPlaceholder (placeholderId: TextPlaceholderId) (fontSizing: SlideFontSizing) (model: SlideTextModel) =
     match tryFindTextPlaceholderShape placeholderId model with
     | Some shape ->
@@ -486,9 +588,6 @@ let applyFontSizesToPlaceholder (placeholderId: TextPlaceholderId) (fontSizing: 
             false
         | txBody ->
             txBody.Elements(xname aNs "p")
-            |> Seq.filter (fun paragraph ->
-                paragraph.Descendants(xname aNs "t")
-                |> Seq.exists (fun text -> not (String.IsNullOrWhiteSpace text.Value)))
             |> Seq.indexed
             |> Seq.fold (fun changed (index, paragraph) ->
                 let sizePts =
@@ -502,6 +601,7 @@ let applyFontSizesToPlaceholder (placeholderId: TextPlaceholderId) (fontSizing: 
                     else setParagraphSpacingPct "spcBef" fontSizing.ParagraphSpacingLines paragraph
 
                 fontChanged || lineSpacingChanged || beforeSpacingChanged || changed) false
+            |> fun changed -> insertDisplayMathSpacerParagraphs fontSizing txBody || applyMathOnlyParagraphSpacing fontSizing txBody || changed
     | None ->
         false
 

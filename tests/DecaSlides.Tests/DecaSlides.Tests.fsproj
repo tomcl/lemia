@@ -26,6 +26,7 @@
     <Compile Include="..\..\src\Assets\SlideAssetsShared.fs" Link="Assets\SlideAssetsShared.fs" />
     <Compile Include="..\..\src\Transform\TransformSlideHelpers.fs" Link="Transform\TransformSlideHelpers.fs" />
     <Compile Include="..\..\src\Quality\DeckQualityHelpers.fs" Link="Quality\DeckQualityHelpers.fs" />
+    <Compile Include="..\..\src\Quality\MathMeasurements.fs" Link="Quality\MathMeasurements.fs" />
     <Compile Include="..\..\src\Quality\TextPlaceholderMeasurement.fs" Link="Quality\TextPlaceholderMeasurement.fs" />
     <Compile Include="..\..\src\Pptx\PptxFonts.fs" Link="Pptx\PptxFonts.fs" />
     <Compile Include="..\..\src\Quality\DeckQualityDetect.fs" Link="Quality\DeckQualityDetect.fs" />

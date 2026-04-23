@@ -1,14 +1,6 @@
 module MathMeasurements
+
 open System.Xml.Linq
-
-
-//------------------------------------------------------------------------------
-// This module estimates the rendered size of an OMML fragment, in points. It
-// walks the OMML XML tree and applies heuristics based on the structure of the
-// math and the font metrics of Cambria Math. The estimates are not exact, but
-// they should be reasonably close for typical math expressions, and they are
-// much faster than rendering the math and measuring the output.
-//------------------------------------------------------------------------------
 
 /// Estimated rendered size of an OMML fragment, in points.
 type MathSize = { Width: float; Height: float; Depth: float }
@@ -45,14 +37,14 @@ let rec private measure (ptSize: float) (el: XElement) : MathSize =
           Height = max a.Height b.Height
           Depth  = max a.Depth b.Depth }
 
-    // Stack two boxes vertically, second below first.
-    let stack (top: MathSize) (bot: MathSize) gap =
-        { Width  = max top.Width bot.Width
-          Height = top.Height + top.Depth + gap + bot.Height
-          Depth  = bot.Depth }
 
     // Empty box.
     let zero = { Width = 0.0; Height = 0.0; Depth = 0.0 }
+
+    let maxOrZero values =
+        match values with
+        | [] -> 0.0
+        | xs -> List.max xs
 
     // Recursively measure all children and concatenate.
     let measureChildren () =
@@ -204,14 +196,14 @@ let rec private measure (ptSize: float) (el: XElement) : MathSize =
                     cellGrid
                     |> List.choose (fun row -> List.tryItem c row)
                     |> List.map (fun s -> s.Width)
-                    |> function [] -> 0.0 | xs -> List.max xs ]
+                    |> maxOrZero ]
 
             // Row heights: max total-height of each row.
             let rowHeights =
                 cellGrid
                 |> List.map (fun row ->
                     row |> List.map (fun s -> s.TotalHeight)
-                        |> function [] -> 0.0 | xs -> List.max xs)
+                        |> maxOrZero)
 
             let totalW = List.sum colWidths + matrixColGap * ptSize * float (nCols - 1)
             let totalH = List.sum rowHeights * (1.0 + matrixRowGap * float (nRows - 1))
