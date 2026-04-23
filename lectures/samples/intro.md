@@ -41,10 +41,14 @@ Left column: text, lists, or explanations, or a table goes here.
 
 ---
 
-Right column: a table, image, diagram, or complementary content goes here.
+```mermaid
+flowchart TD
+    MD[Write markdown] --> Build[Run Lemia]
+    Build --> PPTX[Slide deck in out/]
+    PPTX --> Review[Review in PowerPoint]
+    Review -- Revise --> MD
+```
 
-- Bullet in the right column
-- Or replace this with an image reference
 
 ## One-column slide with tree
 
@@ -93,7 +97,7 @@ flowchart LR
 
 ## Math Supported
 
-%% fontadjust = -15
+
 
 Latex maths is well supported and translated into powerpoint equations:
 
