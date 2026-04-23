@@ -14,17 +14,17 @@ A clean slide with left-hand tree panel and bulleted content:
 
 A two-column layout with text and image:
 
-![Two-column slide](docs/images/screenshot-two-column.png)
+![Two-column slide](docs/images/screenshot-two-column.PNG)
 
 A Mermaid diagram rendered automatically from a fenced code block:
 
-![Mermaid diagram slide](docs/images/screenshot-mermaid.png)
+![Mermaid diagram slide](docs/images/screenshot-mermaid.PNG)
 
 A table with controlled column widths:
 
-![Table slide](docs/images/screenshot-table.png)
+![Table slide](docs/images/screenshot-table.PNG)
 
-![Inline and dispaly latx math](docs/images/screenshot-math.png)
+![Inline and dispaly latx math](docs/images/screenshot-math.PNG)
 
 The authoring loop is fast: edit a `.md` file, run lemia, and the updated deck opens in PowerPoint. Typical rebuilds take a few seconds. Only changed slides are re-rendered.
 
