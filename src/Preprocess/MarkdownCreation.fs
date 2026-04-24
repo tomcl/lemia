@@ -5,10 +5,26 @@ open System.IO
 open AutosizeMermaid
 open BuildTypes
 open ErrorHandling
+open OtherLanguageClassify
 open PreprocessParsing
 open Utilities
 
 let private approxMarkdownBlankLinePts = 18m
+
+let private codeBlockPlaceholderPrefix = "LEMIA_CODEBLOCK_"
+
+let private isFSharpFenceSuffix (fenceSuffix: string) =
+    let languageName = fenceSuffix.Trim()
+    equalsIgnoreCase languageName "fsharp"
+    || equalsIgnoreCase languageName "f#"
+
+let codeBlockPlaceholderText (fenceSuffix: string) (lines: string list) =
+    if isFSharpFenceSuffix fenceSuffix || isHandledLanguage fenceSuffix then
+        let codeText = String.concat "\n" lines
+        let hash = getStringHash256 (fenceSuffix.Trim() + "\n" + codeText)
+        Some(codeBlockPlaceholderPrefix + hash)
+    else
+        None
 
 let private deckFontSizeOpt (pts: int) =
     if pts > 0 then Some pts else None
@@ -100,7 +116,9 @@ let rec parseOutputToPandocMarkdown
         | None ->
             raisePresentationBuildError (UnknownError $"Mermaid block on slide {slideNumber} requires Mermaid markdown creation info.")
     | CodeBlock (fenceSuffix, lines) ->
-        [ "```" + fenceSuffix ] @ lines @ [ "```" ]
+        match codeBlockPlaceholderText fenceSuffix lines with
+        | Some placeholder -> [ placeholder ]
+        | None -> [ "```" + fenceSuffix ] @ lines @ [ "```" ]
     | MetaData _ -> []
 
 let mainPlaceHolderContentToPandocMarkdown
@@ -186,7 +204,7 @@ let private cacheMermaidContentSvgs (info: MermaidMarkdownInfo) (deck: Deck) (sl
     items
     |> List.iter (function
         | MermaidBlock mmd -> renderMermaidSvg info (Some deckMeta) (Some slide) effectivePlacement mmd |> ignore
-        | _ -> ())
+        | _ ->())
 
 let cacheDeckMermaidSvgs (info: MermaidMarkdownInfo) (deck: Deck) =
     deck.Slides

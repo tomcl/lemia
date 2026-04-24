@@ -30,11 +30,16 @@
     <Compile Include="src\Preprocess\PreprocessParsing.fs" />
     <Compile Include="src\Preprocess\PreprocessDeck.fs" />
     <Compile Include="src\Preprocess\SvgCache.fs" />
+    <Compile Include="src\quality\FSharpLexer.fs" />
+    <Compile Include="src\quality\FSharpColorStyle.fs" />
+    <Compile Include="src\quality\FSharpClassifier.fs" />
+    <Compile Include="src\quality\OtherLanguageClassify.fs" />
     <Compile Include="src\Quality\AutosizeMermaid.fs" />
     <Compile Include="src\Preprocess\MarkdownCreation.fs" />
     <Compile Include="src\Preprocess\Preprocess.fs" />
     <Compile Include="src\Transform\TransformSlideHelpers.fs" />
     <Compile Include="src\Quality\DeckQualityHelpers.fs" />
+    <Compile Include="src\quality\HandleCodeBlocks.fs" />
     <Compile Include="src\quality\MathMeasurements.fs" />
     <Compile Include="src\Quality\TextPlaceholderMeasurement.fs" />
     <Compile Include="src\Pptx\PptxEditing.fs" />
@@ -49,12 +54,14 @@
     <None Include=".github\copilot-instructions.md" />
     <None Include="lectures\samples\mathsamples.md" />
     <None Include="lectures\samples\showcase.md" />
+    <None Include="lectures\samples\syntaxdemo.md" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Fake.Core.Target" Version="6.*" />
     <PackageReference Include="Fake.Core.ReleaseNotes" Version="6.*" />
     <PackageReference Include="Fake.IO.FileSystem" Version="6.*" />
     <PackageReference Include="Fake.DotNet.Cli" Version="6.*" />
+    <PackageReference Include="ColorCode.Core" Version="2.0.15" />
     <PackageReference Include="DocumentFormat.OpenXml" Version="3.2.0" />
     <PackageReference Include="SixLabors.ImageSharp" Version="3.1.12" />
   </ItemGroup>

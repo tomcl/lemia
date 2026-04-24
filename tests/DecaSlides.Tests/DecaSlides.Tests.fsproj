@@ -20,12 +20,17 @@
     <Compile Include="..\..\src\Preprocess\PreprocessParsing.fs" Link="Preprocess\PreprocessParsing.fs" />
     <Compile Include="..\..\src\Preprocess\PreprocessDeck.fs" Link="Preprocess\PreprocessDeck.fs" />
     <Compile Include="..\..\src\Preprocess\SvgCache.fs" Link="Preprocess\SvgCache.fs" />
+    <Compile Include="..\..\src\quality\FSharpLexer.fs" Link="Quality\FSharpLexer.fs" />
+    <Compile Include="..\..\src\quality\FSharpColorStyle.fs" Link="Quality\FSharpColorStyle.fs" />
+    <Compile Include="..\..\src\quality\FSharpClassifier.fs" Link="Quality\FSharpClassifier.fs" />
+    <Compile Include="..\..\src\quality\OtherLanguageClassify.fs" Link="Quality\OtherLanguageClassify.fs" />
     <Compile Include="..\..\src\Quality\AutosizeMermaid.fs" Link="Quality\AutosizeMermaid.fs" />
     <Compile Include="..\..\src\Preprocess\MarkdownCreation.fs" Link="Preprocess\MarkdownCreation.fs" />
     <Compile Include="..\..\src\Preprocess\Preprocess.fs" Link="Preprocess\Preprocess.fs" />
     <Compile Include="..\..\src\Assets\SlideAssetsShared.fs" Link="Assets\SlideAssetsShared.fs" />
     <Compile Include="..\..\src\Transform\TransformSlideHelpers.fs" Link="Transform\TransformSlideHelpers.fs" />
     <Compile Include="..\..\src\Quality\DeckQualityHelpers.fs" Link="Quality\DeckQualityHelpers.fs" />
+    <Compile Include="..\..\src\quality\HandleCodeBlocks.fs" Link="Quality\HandleCodeBlocks.fs" />
     <Compile Include="..\..\src\Quality\MathMeasurements.fs" Link="Quality\MathMeasurements.fs" />
     <Compile Include="..\..\src\Quality\TextPlaceholderMeasurement.fs" Link="Quality\TextPlaceholderMeasurement.fs" />
     <Compile Include="..\..\src\Pptx\PptxFonts.fs" Link="Pptx\PptxFonts.fs" />
@@ -36,10 +41,13 @@
     <Compile Include="PathLogicTests.fs" />
     <Compile Include="SlideMappingTests.fs" />
     <Compile Include="DeckQualityDetectTests.fs" />
+    <Compile Include="HandleCodeBlocksTests.fs" />
+    <Compile Include="SyntaxClassifierTests.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="DocumentFormat.OpenXml" Version="3.2.0" />
+    <PackageReference Include="ColorCode.Core" Version="2.0.15" />
     <PackageReference Include="Expecto" Version="9.*" />
     <PackageReference Include="SixLabors.ImageSharp" Version="3.1.12" />
   </ItemGroup>

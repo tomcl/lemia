@@ -133,18 +133,21 @@ The table below uses explicit per-column width metadata.
 
 ## Syntax Highlighting Code
 
-```ocaml
+```fsharp
+/// simple recursive fib
 let rec fib n =
-    match n with
-    | 0 | 1 -> 1
+    match n with 
+    | 0 | 1 -> 1 // end cases
     | n when n < 0 -> failwithf "Negative arguments to fib are not allowed"
-    | n -> fib n + fib (n-1)
+    | n -> fib n + fib (n-1) // reduction rule
 ```
 
-```c
+and another block:
+
+```cpp
 int func(int:n) : int
 {
-    return (n + 1);
+    return (n + 1); // here is a C comment
 };
 ```
 
