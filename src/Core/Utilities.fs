@@ -180,6 +180,14 @@ let getFileHash256 (path: string) =
     |> Array.map (fun b -> b.ToString("x2"))
     |> String.concat ""
 
+let getStringHash256 (text: string) =
+    use sha = SHA256.Create()
+    text
+    |> Encoding.UTF8.GetBytes
+    |> sha.ComputeHash
+    |> Array.map (fun b -> b.ToString("x2"))
+    |> String.concat ""
+
 /// Runs a command, writes captured output to the console, and fails if the command exits with a non-zero code.
 let run cmd args =
     let psi = ProcessStartInfo()

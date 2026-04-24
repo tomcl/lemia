@@ -5,6 +5,7 @@ open AutosizeMermaid
 open BuildTypes
 open SvgCache
 open Expecto
+open OtherLanguageClassify
 open MarkdownCreation
 open Preprocess
 open SlideSvg
@@ -166,6 +167,57 @@ let x = 1
                 MDHeader "## Intro"
                 CodeBlock ("fsharp", [ "let x = 1" ])
             ] "collectBlocks should preserve the opening fence suffix for markdown recreation"
+
+        testCase "preprocessMarkdown replaces F# code fences with deterministic placeholders" <| fun _ ->
+            withTempDir "preprocess-fsharp-code" (fun root ->
+                let paths = presentationPaths root
+                let mdPath = Path.Combine(paths.LecturesDir, "topic", "lecture.md")
+                let assetDir = Path.Combine(paths.AssetsDir, "topic", "lecture_")
+                let sharedAssetDir = Path.Combine(paths.AssetsDir, "topic")
+
+                Directory.CreateDirectory assetDir |> ignore
+                Directory.CreateDirectory sharedAssetDir |> ignore
+
+                writeAllText mdPath "## Intro
+```fsharp
+let x = 1
+printfn \"%d\" x
+```
+
+```ocaml
+print_endline \"leave me alone\"
+```"
+
+                let mermaidPaths: MermaidAssetPaths =
+                    { AssetDir = assetDir
+                      SharedAssetDir = Some sharedAssetDir
+                      AssetCacheDir = paths.AssetCacheDir }
+
+                let result = preprocessMarkdown (fun _ _ -> ()) "mmdc" mermaidPaths mdPath
+                let expectedPlaceholder = codeBlockPlaceholderText "fsharp" [ "let x = 1"; "printfn \"%d\" x" ]
+
+                Expect.equal expectedPlaceholder.IsSome true "supported F# code fences should produce placeholders"
+                Expect.stringContains result.Markdown expectedPlaceholder.Value "rendered markdown should contain the F# code placeholder"
+                Expect.stringContains result.Markdown "```ocaml" "unsupported code fences should remain fenced markdown"
+                Expect.stringContains result.Markdown "print_endline \"leave me alone\"" "unsupported code block content should be preserved")
+
+        testCase "F# fence detection accepts Pandoc-style suffix variants" <| fun _ ->
+            let codeLines = [ "let value = 42" ]
+
+            Expect.isSome (codeBlockPlaceholderText "fsharp" codeLines) "plain fsharp fences should be supported"
+            Expect.isSome (codeBlockPlaceholderText "FSharp" codeLines) "language matching should be case-insensitive"
+            Expect.isSome (codeBlockPlaceholderText "csharp" codeLines) "handled non-F# languages should also use placeholders"
+            Expect.equal (codeBlockPlaceholderText "{.fsharp .numberLines}" codeLines) None "Pandoc attribute fences should not be treated as the language name"
+            Expect.equal (codeBlockPlaceholderText " {.FSharp .foo}" codeLines) None "only the direct suffix after the opening fence should count as the language"
+            Expect.equal (codeBlockPlaceholderText "{#sample .fsharp}" codeLines) None "attribute lists containing fsharp should be ignored"
+            Expect.equal (codeBlockPlaceholderText "ocaml" codeLines) None "other languages should still be ignored"
+
+        testCase "OtherLanguageClassify exposes the shared handled-language decision" <| fun _ ->
+            Expect.equal (tryGetHandledLanguage "csharp") (Some "c#") "common aliases should resolve to built-in ColorCode language ids"
+            Expect.equal (tryGetHandledLanguage "js") (Some "javascript") "built-in aliases should be honored"
+            Expect.equal (tryGetHandledLanguage "fsharp") None "F# should remain handled by the custom classifier path"
+            Expect.equal (isHandledLanguage "python") true "built-in supported languages should be reported as handled"
+            Expect.equal (isHandledLanguage "ocaml") false "unsupported languages should not be reported as handled"
 
         testCase "reads YAML settings and slide metadata without external tools" <| fun _ ->
             withTempDir "preprocess" (fun root ->

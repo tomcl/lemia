@@ -27,4 +27,5 @@
 
 ## Code Formatting
 - Preserve any characters after opening ``` in generic code fences and pass them through to Pandoc so syntax highlighting is retained for code blocks.
+- In this repo's fenced code block handling, only the direct suffix in an opening fence of the form ```xxx should be treated as the language name; do not infer language from Pandoc attribute lists or other suffix parsing.
 - Use a tuple for `ParseOutput.CodeBlock`: `string * string list`, preserving the opening fence suffix separately from the code lines.
