@@ -55,14 +55,17 @@
     <None Include="lectures\samples\mathsamples.md" />
     <None Include="lectures\samples\showcase.md" />
     <None Include="lectures\samples\syntaxdemo.md" />
+    <None Include="syntax\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Fake.Core.Target" Version="6.*" />
     <PackageReference Include="Fake.Core.ReleaseNotes" Version="6.*" />
     <PackageReference Include="Fake.IO.FileSystem" Version="6.*" />
     <PackageReference Include="Fake.DotNet.Cli" Version="6.*" />
-    <PackageReference Include="ColorCode.Core" Version="2.0.15" />
     <PackageReference Include="DocumentFormat.OpenXml" Version="3.2.0" />
     <PackageReference Include="SixLabors.ImageSharp" Version="3.1.12" />
+    <PackageReference Include="TextMateSharp" Version="2.0.3" />
   </ItemGroup>
 </Project>

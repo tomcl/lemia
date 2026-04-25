@@ -213,7 +213,7 @@ print_endline \"leave me alone\"
             Expect.equal (codeBlockPlaceholderText "ocaml" codeLines) None "other languages should still be ignored"
 
         testCase "OtherLanguageClassify exposes the shared handled-language decision" <| fun _ ->
-            Expect.equal (tryGetHandledLanguage "csharp") (Some "c#") "common aliases should resolve to built-in ColorCode language ids"
+            Expect.equal (tryGetHandledLanguage "csharp") (Some "csharp") "canonical handled-language ids should come from the repo manifest"
             Expect.equal (tryGetHandledLanguage "js") (Some "javascript") "built-in aliases should be honored"
             Expect.equal (tryGetHandledLanguage "fsharp") None "F# should remain handled by the custom classifier path"
             Expect.equal (isHandledLanguage "python") true "built-in supported languages should be reported as handled"

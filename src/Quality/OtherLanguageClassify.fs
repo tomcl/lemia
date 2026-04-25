@@ -1,117 +1,231 @@
 module OtherLanguageClassify
 
+open System
 open System.Collections.Generic
-open System.Threading
-open ColorCode
-open ColorCode.Common
-open ColorCode.Compilation
-open ColorCode.Parsing
+open System.IO
+open System.Text.Json
 open FSharpColorStyle
+open TextMateSharp.Grammars
+open TextMateSharp.Internal.Grammars.Reader
+open TextMateSharp.Internal.Types
+open TextMateSharp.Internal.Themes.Reader
+open TextMateSharp.Registry
+open TextMateSharp.Themes
 
-let private builtInLanguagesById =
-    let languages = Dictionary<string, ILanguage>()
+[<CLIMutable>]
+type SyntaxLanguage =
+    { fence: string
+      scope: string
+      grammar: string
+      aliases: string array }
 
-    for language in Languages.All do
-        languages.[language.Id.ToLowerInvariant()] <- language
+[<CLIMutable>]
+type SyntaxManifest =
+    { languages: SyntaxLanguage array
+      defaults: string array array
+      overrides: Dictionary<string, string array array> }
 
-    languages
+type private ResolvedLanguage =
+    { CanonicalFence: string
+      ScopeName: string }
 
-let private languageRepository = LanguageRepository(builtInLanguagesById)
-let private languageCompiler = new LanguageCompiler(Dictionary<string, CompiledLanguage>(), new ReaderWriterLockSlim())
-let private languageParser = LanguageParser(languageCompiler, languageRepository)
+type private SyntaxRegistryOptions(grammarByScope: IReadOnlyDictionary<string, IRawGrammar>) =
+    let defaultLocator = DefaultLocator()
+    let defaultTheme =
+        let themeJson =
+            """
+            {
+              \"name\": \"lemia-default\",
+              \"settings\": [
+                {
+                  \"settings\": {
+                    \"foreground\": \"#1A1A1A\"
+                  }
+                }
+              ]
+            }
+            """
 
-let private normalizeLanguageName (fenceSuffix: string) =
-    let languageName = fenceSuffix.Trim().ToLowerInvariant()
-    if languageName = "fsharp" then "f#" else languageName
+        let bytes = System.Text.Encoding.UTF8.GetBytes(themeJson)
+        use stream = new MemoryStream(bytes)
+        use reader = new StreamReader(stream)
+        ThemeReader.ReadThemeSync(reader)
+
+    interface IRegistryOptions with
+        member _.GetGrammar(scopeName: string) =
+            match grammarByScope.TryGetValue scopeName with
+            | true, grammar -> grammar
+            | _ -> null
+
+        member _.GetInjections(_scopeName: string) =
+            upcast Array.empty<string>
+
+        member _.GetDefaultTheme() =
+            defaultTheme
+
+        member _.GetTheme(themeName: string) =
+            match defaultLocator.GetTheme(themeName) with
+            | null -> defaultTheme
+            | theme -> theme
+
+let private normalizeFenceSuffix (fenceSuffix: string) =
+    fenceSuffix.Trim().ToLowerInvariant()
+
+let private candidateManifestPaths () =
+    [ Path.Combine(Directory.GetCurrentDirectory(), "syntax", "manifest.json")
+      Path.Combine(AppContext.BaseDirectory, "syntax", "manifest.json") ]
+
+let private findManifestPath () =
+    candidateManifestPaths ()
+    |> List.tryFind File.Exists
+    |> Option.defaultWith (fun () -> failwith "Could not find syntax/manifest.json for other-language highlighting.")
+
+let private normalizeMappings (mappings: string array array) =
+    mappings
+    |> Array.choose (function
+        | [| scopeFragment; semanticClass |] -> Some(scopeFragment, semanticClass)
+        | _ -> None)
+    |> Array.toList
+
+let private parseClassification (semanticClass: string) =
+    match semanticClass.Trim().ToLowerInvariant() with
+    | "keyword" -> ClsKeyword
+    | "preprocessor" -> ClsPreprocessor
+    | "typeorcase" -> ClsTypeOrCase
+    | "string" -> ClsString
+    | "number" -> ClsNumber
+    | "comment" -> ClsComment
+    | _ -> ClsDefault
+
+let private loadSyntaxConfiguration =
+    lazy
+        let manifestPath = findManifestPath ()
+        let syntaxRoot = Path.GetDirectoryName manifestPath
+        let options = JsonSerializerOptions(PropertyNameCaseInsensitive = true)
+        let manifest = JsonSerializer.Deserialize<SyntaxManifest>(File.ReadAllText manifestPath, options)
+
+        if isNull (box manifest) then
+            failwith "syntax/manifest.json could not be parsed."
+
+        let grammarDir = Path.Combine(syntaxRoot, "grammars")
+        let grammarByScope = Dictionary<string, IRawGrammar>(StringComparer.OrdinalIgnoreCase)
+
+        if Directory.Exists grammarDir then
+            for grammarPath in Directory.GetFiles(grammarDir, "*.json", SearchOption.AllDirectories) do
+                use reader = new StreamReader(grammarPath)
+                let grammar: IRawGrammar = GrammarReader.ReadGrammarSync(reader)
+                let scopeName = grammar.GetScopeName()
+
+                if not (String.IsNullOrWhiteSpace scopeName) then
+                    grammarByScope.[scopeName] <- grammar
+
+        let languagesByFence = Dictionary<string, ResolvedLanguage>(StringComparer.OrdinalIgnoreCase)
+
+        for language in manifest.languages do
+            let resolved =
+                { CanonicalFence = normalizeFenceSuffix language.fence
+                  ScopeName = language.scope }
+
+            if resolved.CanonicalFence <> "" then
+                languagesByFence.[resolved.CanonicalFence] <- resolved
+
+            for alias in language.aliases do
+                let normalizedAlias = normalizeFenceSuffix alias
+                if normalizedAlias <> "" then
+                    languagesByFence.[normalizedAlias] <- resolved
+
+        let defaultMappings = manifest.defaults |> normalizeMappings
+        let overrideMappings =
+            if isNull (box manifest.overrides) then
+                Dictionary<string, (string * string) list>(StringComparer.OrdinalIgnoreCase)
+            else
+                let dict = Dictionary<string, (string * string) list>(StringComparer.OrdinalIgnoreCase)
+                for kvp in manifest.overrides do
+                    dict.[normalizeFenceSuffix kvp.Key] <- kvp.Value |> normalizeMappings
+                dict
+
+        let registry = Registry(SyntaxRegistryOptions(grammarByScope))
+        languagesByFence, defaultMappings, overrideMappings, registry
 
 let private tryResolveLanguage (fenceSuffix: string) =
-    let languageName = normalizeLanguageName fenceSuffix
+    let normalizedFence = normalizeFenceSuffix fenceSuffix
+    let languagesByFence, _, _, _ = loadSyntaxConfiguration.Value
 
-    if languageName = "" then
+    if normalizedFence = "" || normalizedFence = "f#" || normalizedFence = "fsharp" then
         None
     else
-        match builtInLanguagesById.TryGetValue languageName with
+        match languagesByFence.TryGetValue normalizedFence with
         | true, language -> Some language
-        | _ ->
-            Languages.All
-            |> Seq.tryFind (fun language -> language.HasAlias languageName)
+        | _ -> None
 
 let tryGetHandledLanguage (fenceSuffix: string) =
-    match tryResolveLanguage fenceSuffix with
-    | Some language when language.Id <> "f#" -> Some language.Id
-    | _ -> None
+    tryResolveLanguage fenceSuffix |> Option.map _.CanonicalFence
 
 let isHandledLanguage (fenceSuffix: string) =
     tryGetHandledLanguage fenceSuffix |> Option.isSome
 
 let handledLanguages () =
-    builtInLanguagesById.Values
-    |> Seq.map _.Id
-    |> Seq.filter (fun id -> id <> "f#")
+    let languagesByFence, _, _, _ = loadSyntaxConfiguration.Value
+
+    languagesByFence.Values
+    |> Seq.map _.CanonicalFence
     |> Seq.distinct
     |> Seq.sort
     |> Seq.toList
 
-let private styleForScopes (scopes: IList<Scope>) =
-    let scopeNames = scopes |> Seq.map _.Name |> Set.ofSeq
+let private tryMatchScopeMapping (mappings: (string * string) list) (scopes: string list) =
+    mappings
+    |> List.tryPick (fun (scopeFragment, semanticClass) ->
+        let normalizedFragment = scopeFragment.ToLowerInvariant()
 
-    if scopeNames.Contains ScopeName.Comment
-       || scopeNames.Contains ScopeName.HtmlComment
-       || scopeNames.Contains ScopeName.XmlComment then
-        LightTheme.styleFor ClsComment
-    elif scopeNames.Contains ScopeName.String
-         || scopeNames.Contains ScopeName.StringCSharpVerbatim
-         || scopeNames.Contains ScopeName.StringEscape
-         || scopeNames.Contains ScopeName.HtmlAttributeValue
-         || scopeNames.Contains ScopeName.XmlAttributeValue
-         || scopeNames.Contains ScopeName.JsonString then
-        LightTheme.styleFor ClsString
-    elif scopeNames.Contains ScopeName.Number
-         || scopeNames.Contains ScopeName.JsonNumber then
-        LightTheme.styleFor ClsNumber
-    elif scopeNames.Contains ScopeName.Keyword
-         || scopeNames.Contains ScopeName.ControlKeyword
-         || scopeNames.Contains ScopeName.PreprocessorKeyword
-         || scopeNames.Contains ScopeName.PseudoKeyword then
-        LightTheme.styleFor ClsKeyword
-    elif scopeNames.Contains ScopeName.Type
-         || scopeNames.Contains ScopeName.ClassName
-         || scopeNames.Contains ScopeName.NameSpace
-         || scopeNames.Contains ScopeName.Constructor
-         || scopeNames.Contains ScopeName.TypeVariable
-         || scopeNames.Contains ScopeName.Predefined then
-        LightTheme.styleFor ClsTypeOrCase
-    else
-        LightTheme.styleFor ClsDefault
+        scopes
+        |> List.tryFind (fun scope -> scope.ToLowerInvariant().Contains normalizedFragment)
+        |> Option.map (fun _ -> parseClassification semanticClass))
+
+let private classificationForScopes (canonicalFence: string) (scopes: string list) =
+    let _, defaultMappings, overrideMappings, _ = loadSyntaxConfiguration.Value
+    let overrideMappingsForLanguage =
+        match overrideMappings.TryGetValue canonicalFence with
+        | true, mappings -> mappings
+        | _ -> []
+
+    match tryMatchScopeMapping overrideMappingsForLanguage scopes with
+    | Some classification -> classification
+    | None ->
+        match tryMatchScopeMapping defaultMappings scopes with
+        | Some classification -> classification
+        | None -> ClsDefault
 
 let tryHighlight (languageName: string) (code: string) : (RunStyle * string) list list option =
     match tryResolveLanguage languageName with
-    | Some language when language.Id <> "f#" ->
-        let lines = ResizeArray<ResizeArray<RunStyle * string>>()
-        let mutable currentLine = ResizeArray<RunStyle * string>()
+    | None -> None
+    | Some language ->
+        let _, _, _, registry = loadSyntaxConfiguration.Value
+        let grammar = registry.LoadGrammar(language.ScopeName)
 
-        let flushLine () =
-            lines.Add currentLine
-            currentLine <- ResizeArray<RunStyle * string>()
+        if isNull (box grammar) then
+            None
+        else
+            let normalizedCode = code.Replace("\r\n", "\n")
+            let inputLines = normalizedCode.Split('\n') |> Array.toList
+            let mutable ruleStack = null
 
-        let appendSegment style (text: string) =
-            let parts = text.Replace("\r\n", "\n").Split('\n')
+            inputLines
+            |> List.map (fun line ->
+                let result = grammar.TokenizeLine(LineText line, ruleStack, TimeSpan.FromSeconds 1.0)
+                ruleStack <- result.RuleStack
 
-            parts
-            |> Array.iteri (fun index part ->
-                if part <> "" then
-                    currentLine.Add(style, part)
+                result.Tokens
+                |> Seq.choose (fun token ->
+                    let startIndex = max 0 token.StartIndex
+                    let endIndex = min line.Length token.EndIndex
 
-                if index < parts.Length - 1 then
-                    flushLine ())
-
-        languageParser.Parse(code, language, System.Action<string, IList<Scope>>(fun text scopes ->
-            appendSegment (styleForScopes scopes) text))
-
-        lines.Add currentLine
-        lines
-        |> Seq.map Seq.toList
-        |> Seq.toList
-        |> Some
-    | _ ->
-        None
+                    if endIndex <= startIndex then
+                        None
+                    else
+                        let text = line.Substring(startIndex, endIndex - startIndex)
+                        let scopes = token.Scopes |> Seq.toList
+                        let cls = classificationForScopes language.CanonicalFence scopes
+                        Some(LightTheme.styleFor cls, text))
+                |> Seq.toList)
+            |> Some

@@ -1,0 +1,157 @@
+{
+  "languages": [
+    {
+      "fence": "csharp",
+      "scope": "source.cs",
+      "grammar": "grammars/csharp.tmLanguage.json",
+      "aliases": ["c#", "cs"]
+    },
+    {
+      "fence": "javascript",
+      "scope": "source.js",
+      "grammar": "grammars/javascript.tmLanguage.json",
+      "aliases": ["js"]
+    },
+    {
+      "fence": "python",
+      "scope": "source.python",
+      "grammar": "grammars/python.tmLanguage.json",
+      "aliases": ["py"]
+    },
+    {
+      "fence": "java",
+      "scope": "source.java",
+      "grammar": "grammars/java.tmLanguage.json",
+      "aliases": []
+    },
+    {
+      "fence": "cpp",
+      "scope": "source.cpp",
+      "grammar": "grammars/cpp.tmLanguage.json",
+      "aliases": ["c++"]
+    },
+    {
+      "fence": "c",
+      "scope": "source.c",
+      "grammar": "grammars/c.tmLanguage.json",
+      "aliases": []
+    },
+    {
+      "fence": "typescript",
+      "scope": "source.ts",
+      "grammar": "grammars/typescript.tmLanguage.json",
+      "aliases": ["ts"]
+    },
+    {
+      "fence": "sql",
+      "scope": "source.sql",
+      "grammar": "grammars/sql.tmLanguage.json",
+      "aliases": []
+    },
+    {
+      "fence": "powershell",
+      "scope": "source.powershell",
+      "grammar": "grammars/powershell.tmLanguage.json",
+      "aliases": ["ps1", "pwsh"]
+    },
+    {
+      "fence": "json",
+      "scope": "source.json",
+      "grammar": "grammars/json.tmLanguage.json",
+      "aliases": []
+    },
+    {
+      "fence": "armasm",
+      "scope": "source.arm",
+      "grammar": "grammars/armasm.tmLanguage.json",
+      "aliases": ["arm", "asm"]
+    },
+    {
+      "fence": "verilog",
+      "scope": "source.verilog",
+      "grammar": "grammars/verilog.tmLanguage.json",
+      "aliases": ["sv", "systemverilog"]
+    }
+  ],
+  "defaults": [
+    ["comment", "comment"],
+    ["string", "string"],
+    ["constant.numeric", "number"],
+    ["number", "number"],
+    ["keyword.control", "keyword"],
+    ["keyword.operator", "keyword"],
+    ["keyword", "keyword"],
+    ["storage.modifier", "keyword"],
+    ["storage.type", "typeOrCase"],
+    ["storage", "keyword"],
+    ["storage.modifier.import", "preprocessor"],
+    ["entity.name.type", "typeOrCase"],
+    ["entity.name.class", "typeOrCase"],
+    ["entity.name.namespace", "typeOrCase"],
+    ["entity.name.tag", "typeOrCase"],
+    ["entity.name.function", "default"],
+    ["support.type", "typeOrCase"],
+    ["support.class", "typeOrCase"],
+    ["support.type.primitive", "typeOrCase"],
+    ["support.constant", "number"],
+    ["constant.language", "keyword"],
+    ["constant.character.escape", "string"],
+    ["variable.language", "keyword"],
+    ["variable.register", "typeOrCase"],
+    ["punctuation.definition.comment", "comment"],
+    ["punctuation.definition.string", "string"],
+    ["meta.preprocessor", "preprocessor"],
+    ["meta.directive", "preprocessor"],
+    ["keyword.instruction", "keyword"],
+    ["keyword.control.import", "preprocessor"],
+    ["keyword.control.directive", "preprocessor"],
+    ["entity.name.function.preprocessor", "preprocessor"]
+  ],
+  "overrides": {
+    "csharp": [
+      ["entity.name.namespace", "preprocessor"]
+    ],
+    "javascript": [
+      ["storage.type", "keyword"]
+    ],
+    "python": [
+      ["storage.type", "keyword"]
+    ],
+    "java": [
+      ["storage.modifier.import", "preprocessor"]
+    ],
+    "cpp": [
+      ["entity.name.label", "default"]
+    ],
+    "c": [
+      ["entity.name.label", "default"]
+    ],
+    "typescript": [
+      ["support.type.primitive", "typeOrCase"]
+    ],
+    "sql": [
+      ["entity.name.function", "keyword"],
+      ["support.function", "keyword"]
+    ],
+    "powershell": [
+      ["support.function", "keyword"],
+      ["constant.language", "keyword"]
+    ],
+    "json": [
+      ["support.type", "default"],
+      ["entity.name.tag", "default"],
+      ["meta.structure.dictionary.key", "string"]
+    ],
+    "armasm": [
+      ["keyword.instruction", "keyword"],
+      ["variable.register", "typeOrCase"],
+      ["meta.directive", "preprocessor"],
+      ["entity.name.label", "default"]
+    ],
+    "verilog": [
+      ["entity.name.type.module", "typeOrCase"],
+      ["support.function.system", "preprocessor"],
+      ["keyword.control.directive", "preprocessor"]
+    ]
+  }
+}

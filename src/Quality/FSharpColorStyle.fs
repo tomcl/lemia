@@ -5,6 +5,7 @@ module FSharpColorStyle
 /// Owned by the classifier. Knows nothing about colours.
 type Classification =
     | ClsKeyword
+    | ClsPreprocessor    // directives, preprocessor symbols, macro-ish definitions
     | ClsTypeOrCase       // types, DU cases, active patterns
     | ClsString           // string and char literals (content + quotes)
     | ClsNumber           // numeric literals
@@ -46,6 +47,7 @@ module RunStyle =
 module LightPalette =
     let black    = Colour "1A1A1A"   // near-black, slightly softer than pure
     let blue     = Colour "0000C0"   // keywords
+    let purple   = Colour "AF00DB"   // preprocessors / directives
     let teal     = Colour "267F99"   // types, DU cases, active patterns
     let crimson  = Colour "A31515"   // string and char literals
     let green    = Colour "098658"   // numeric literals
@@ -60,6 +62,7 @@ module LightTheme =
     let styleFor (cls: Classification) : RunStyle =
         match cls with
         | ClsKeyword    -> RunStyle.plain blue
+        | ClsPreprocessor -> RunStyle.plain purple
         | ClsTypeOrCase -> RunStyle.plain teal
         | ClsString     -> RunStyle.plain crimson
         | ClsNumber     -> RunStyle.plain green
