@@ -106,7 +106,7 @@ let private adjustedFontSizes (adjustPct: int) (fontSizes: FontSizeSet) =
     let adjustedTextPts = max 0.1 (fontSizes.TextPts * (1.0 + float adjustPct / 100.0))
     fontSizesAtTextPts fontSizes adjustedTextPts
 
-let private applyPlaceholderFontAdjustments (slideMetaOpt: SlideMeta option) (fontSizing: SlideFontSizing) (model: SlideTextModel) (autosizeResultOpt: SlideAutosizeResult option) =
+let private applyPlaceholderFontAdjustments (slideMetaOpt: SlideMeta option) (slideInfoOpt: SlideInfo option) (fontSizing: SlideFontSizing) (model: SlideTextModel) (autosizeResultOpt: SlideAutosizeResult option) =
     let eligiblePlaceholders = getOrderedAutosizeEligibleTextPlaceholders model
     let adjustmentByPlaceholder = placeholderFontAdjustments slideMetaOpt eligiblePlaceholders
 
@@ -131,7 +131,7 @@ let private applyPlaceholderFontAdjustments (slideMetaOpt: SlideMeta option) (fo
                 let placeholderFontSizing =
                     { fontSizing with FontSizes = adjustedFontSizes adjustPct baseFontSizes }
 
-                applyFontSizesToPlaceholder placeholder.Id placeholderFontSizing model || anyChanged) false
+                applyFontSizesToPlaceholder slideInfoOpt placeholder.Id placeholderFontSizing model || anyChanged) false
 
     let adjustedResults =
         match autosizeResultOpt with
@@ -145,7 +145,7 @@ let private applyPlaceholderFontAdjustments (slideMetaOpt: SlideMeta option) (fo
                     result
                 else
                     let chosenFontSize = adjustedFontSizes adjustPct result.ChosenFontSize
-                    let finalMeasurement = measureTextPlaceholder fontSizing.LineHeightMultiple fontSizing.ParagraphSpacingLines result.Placeholder.Id model
+                    let finalMeasurement = measureTextPlaceholder { fontSizing with FontSizes = chosenFontSize } result.Placeholder.Id model
 
                     { result with
                         ChosenFontSize = chosenFontSize
@@ -157,7 +157,7 @@ let private applyPlaceholderFontAdjustments (slideMetaOpt: SlideMeta option) (fo
 /// Represents the result of attempting to autosize text within a single placeholder, 
 /// including details about the original and final measurements, chosen font size, and whether any corrections were made.
 let private autosizeSinglePlaceholder (fontSizing: SlideFontSizing) (placeholder: TextPlaceholderRef) (model: SlideTextModel) =
-    let originalMeasurement = measureTextPlaceholder fontSizing.LineHeightMultiple fontSizing.ParagraphSpacingLines placeholder.Id model
+    let originalMeasurement = measureTextPlaceholder fontSizing placeholder.Id model
     let maxTextPts = fontSizing.FontSizes.TextPts
     let minTextPts = min textPlaceholderAutosizeMinFontPts maxTextPts
 
@@ -232,7 +232,8 @@ let private autosizeSlideTextPlaceholders (fontSizing: SlideFontSizing) (model: 
         | Some uniformFontSize when not fontSizing.ExplicitSlideTextFont && uniformFontSize.TextPts < fontSizing.FontSizes.TextPts - autosizeTolerancePts ->
             let changedText =
                 let placeholderIds = eligiblePlaceholders |> List.map _.Id
-                withPlaceholdersFontSize placeholderIds { fontSizing with FontSizes = uniformFontSize } model |> ignore
+                let slideInfoOpt = None
+                withPlaceholdersFontSize slideInfoOpt placeholderIds { fontSizing with FontSizes = uniformFontSize } model |> ignore
                 true
 
             let results =
@@ -286,18 +287,40 @@ let private formatBoundsPtsOpt (boundsOpt: BinarySearchBounds option) =
 let applyFontSizingInSlide (deckMeta: DeckMetaData) (slideMdMap: Map<int, ResolvedOutputSlideData>) (slideNumber: int) (paths: SlidePaths) (logEnabled: bool) =
     let slideDataOpt = slideMdMap |> Map.tryFind slideNumber
     let slideMetaOpt = slideDataOpt |> Option.bind _.SlideMeta
+    let slideInfoOpt = slideDataOpt |> Option.map _.SlideInfo
     let fontSizing =
         slideDataOpt |> effectiveFontSizes deckMeta
 
     let model = readSlideTextModel paths
 
+    let allTextPlaceholders = getTextPlaceholders model
+    let eligibleTextPlaceholders = allTextPlaceholders |> List.filter isAutosizeEligibleTextPlaceholder
+
+    if logEnabled then
+        let placeholderSummary =
+            eligibleTextPlaceholders
+            |> List.map (fun placeholder ->
+                let name = placeholder.Name |> Option.defaultValue "(unnamed)"
+                $"{name}:{placeholder.Id}")
+            |> String.concat "; "
+
+        log true $"Font sizing slide {slideNumber}: textPlaceholders={allTextPlaceholders.Length} eligible={eligibleTextPlaceholders.Length} font={formatFontPts fontSizing.FontSizes.TextPts}pt sub={formatFontPts fontSizing.FontSizes.SubListPts}pt lineHeight={fontSizing.LineHeightMultiple:0.00} paraSpacing={fontSizing.ParagraphSpacingLines:0.00} placeholders=[{placeholderSummary}]"
+
+    let baseTextChanges =
+        eligibleTextPlaceholders
+        |> List.map (fun placeholder ->
+            let changed = applyFontSizesToPlaceholder slideInfoOpt placeholder.Id fontSizing model
+            placeholder, changed)
+
+    if logEnabled then
+        baseTextChanges
+        |> List.iter (fun (placeholder, changed) ->
+            let name = placeholder.Name |> Option.defaultValue "(unnamed)"
+            log true $"Font sizing slide {slideNumber}: placeholder {name} {placeholder.Id} changed={changed}")
+
     let baseTextChanged =
-        getTextPlaceholders model
-        |> List.filter isAutosizeEligibleTextPlaceholder
-        |> List.map _.Id
-        |> fun placeholderIds ->
-            placeholderIds
-            |> List.fold (fun changed placeholderId -> applyFontSizesToPlaceholder placeholderId fontSizing model || changed) false
+        baseTextChanges
+        |> List.exists snd
 
     let baseTableChanged = applyTableFontSizes model fontSizing.FontSizes
     let autosizeResultOpt =
@@ -306,12 +329,18 @@ let applyFontSizingInSlide (deckMeta: DeckMetaData) (slideMdMap: Map<int, Resolv
         else
             None
 
-    let adjustedChanged, adjustedResults = applyPlaceholderFontAdjustments slideMetaOpt fontSizing model autosizeResultOpt
+    let adjustedChanged, adjustedResults = applyPlaceholderFontAdjustments slideMetaOpt slideInfoOpt fontSizing model autosizeResultOpt
     let autosizeChanged = autosizeResultOpt |> Option.exists _.Changed
     let changed = baseTextChanged || baseTableChanged || autosizeChanged || adjustedChanged
 
+    if logEnabled then
+        log true $"Font sizing slide {slideNumber}: baseTextChanged={baseTextChanged} baseTableChanged={baseTableChanged} autosizeChanged={autosizeChanged} adjustedChanged={adjustedChanged} finalChanged={changed} slidePath={paths.SlidePath}"
+
     if changed then
         saveSlideTextModel paths model
+
+    if logEnabled then
+        log true $"Font sizing slide {slideNumber}: saved={changed}"
 
     adjustedResults
     |> List.filter (fun result -> not (fitsHeight result.OriginalMeasurement))

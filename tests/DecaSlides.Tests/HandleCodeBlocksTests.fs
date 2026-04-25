@@ -173,6 +173,7 @@ let handleCodeBlocksTests =
             Expect.isFalse (hasSpcBef codeParagraphs[1]) "interior code paragraphs should not keep paragraph-before spacing"
             Expect.isFalse (hasSpcAft codeParagraphs[1]) "interior code paragraphs should not add paragraph-after spacing"
             Expect.isFalse (hasSpcBef codeParagraphs[2]) "the last code paragraph should not regain inter-line paragraph-before spacing"
+            Expect.isFalse (hasSpcAft codeParagraphs[2]) "the last code paragraph should not own trailing spacing because normalized placeholder formatting applies boundary spacing later"
 
         testCase "blank interior code paragraphs remain spacing-free special blocks" <| fun _ ->
             let slideDoc = applyCodeBlockToSingleSlide "fsharp" [ "let x = 1"; ""; "let y = 2" ]

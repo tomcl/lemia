@@ -8,6 +8,7 @@ open BuildTypes
 open DefaultParameters
 open ErrorHandling
 open PptxHelpers
+open TextPlaceholderLayout
 open TextPlaceholderMeasurement
 open Utilities
 
@@ -402,45 +403,6 @@ let private getOrCreateParagraphProps (paragraph: XElement) =
     | pPr ->
         pPr
 
-let private isSpecialBlockParagraph (paragraph: XElement) =
-    let pPr = paragraph.Element(xname aNs "pPr")
-
-    let hasNonDefaultIndentation =
-        if isNull pPr then
-            false
-        else
-            let attrDiffersFromZero name =
-                match tryGetAttrValue name pPr with
-                | Some value when value <> "0" -> true
-                | _ -> false
-
-            attrDiffersFromZero "marL"
-            || attrDiffersFromZero "indent"
-            || attrDiffersFromZero "lvl"
-
-    let hasMonospaceTypeface =
-        seq {
-            yield!
-                paragraph.Descendants(xname aNs "rPr")
-                |> Seq.choose (fun rPr ->
-                    let latin = rPr.Element(xname aNs "latin")
-                    if isNull latin then None else tryGetAttrValue "typeface" latin)
-
-            if not (isNull pPr) then
-                let defRPr = pPr.Element(xname aNs "defRPr")
-                if not (isNull defRPr) then
-                    let latin = defRPr.Element(xname aNs "latin")
-                    if not (isNull latin) then
-                        match tryGetAttrValue "typeface" latin with
-                        | Some face -> yield face
-                        | None -> ()
-        }
-        |> Seq.exists (fun face ->
-            face.Contains("Courier", StringComparison.OrdinalIgnoreCase)
-            || face.Contains("Consolas", StringComparison.OrdinalIgnoreCase))
-
-    hasNonDefaultIndentation || hasMonospaceTypeface
-
 let private getOrCreateDefaultRunProps (paragraph: XElement) =
     let pPr = getOrCreateParagraphProps paragraph
 
@@ -533,19 +495,6 @@ let private removeParagraphSpacingProp (propName: string) (paragraph: XElement) 
         | null -> false
         | prop -> prop.Remove(); true
 
-let private paragraphLevel (paragraph: XElement) =
-    match paragraph.Element(xname aNs "pPr") with
-    | null ->
-        1
-    | pPr ->
-        match tryGetAttrValue "lvl" pPr with
-        | Some value ->
-            match Int32.TryParse value with
-            | true, level -> max 1 (level + 1)
-            | _ -> 1
-        | None ->
-            1
-
 let private setParagraphFontSize (sizePts: float) (paragraph: XElement) =
     let defaultRunChanged =
         paragraph
@@ -566,16 +515,21 @@ let private setParagraphFontSize (sizePts: float) (paragraph: XElement) =
 
     defaultRunChanged || runChanged || endParaChanged
 
-let private paragraphSpacingPtsForTextFont (fontSizing: SlideFontSizing) =
-    fontSizing.FontSizes.TextPts * fontSizing.ParagraphSpacingLines
-
 let private makeDisplayMathSpacerParagraph (spacingPts: float) =
-    let spacerSize = max 1 (spacingPtsValue spacingPts)
+    let spacingValue = spacingPtsValue spacingPts
+    let spacerSize = 100
 
     XElement(
         xname aNs "p",
         XElement(
             xname aNs "pPr",
+            XElement(
+                xname aNs "spcAft",
+                XElement(
+                    xname aNs "spcPts",
+                    XAttribute(XName.Get "val", spacingValue)
+                )
+            ),
             XElement(xname aNs "buNone")
         ),
         XElement(
@@ -584,88 +538,58 @@ let private makeDisplayMathSpacerParagraph (spacingPts: float) =
         )
     )
 
-let private hasVisibleTextInParagraph (paragraph: XElement) =
-    paragraph.Descendants(xname aNs "t")
-    |> Seq.exists (fun text -> not (String.IsNullOrWhiteSpace text.Value))
-
-let private hasMathInParagraph (paragraph: XElement) =
-    paragraph.Descendants(xname a14Ns "m") |> Seq.isEmpty |> not
-    || paragraph.Descendants() |> Seq.exists (fun el -> el.Name.LocalName = "oMath" || el.Name.LocalName = "m")
-
 let private isDisplayMathOnlyParagraph (paragraph: XElement) =
-    hasMathInParagraph paragraph && not (hasVisibleTextInParagraph paragraph)
+    let hasMath = paragraph.Descendants(xname a14Ns "m") |> Seq.isEmpty |> not
+                  || paragraph.Descendants() |> Seq.exists (fun el -> el.Name.LocalName = "oMath" || el.Name.LocalName = "m")
+
+    let hasVisibleText =
+        paragraph.Descendants(xname aNs "t")
+        |> Seq.exists (fun text -> not (String.IsNullOrWhiteSpace text.Value))
+
+    hasMath && not hasVisibleText
 
 let private isDisplayMathSpacerParagraph (paragraph: XElement) =
-    not (hasVisibleTextInParagraph paragraph)
+    let hasVisibleText =
+        paragraph.Descendants(xname aNs "t")
+        |> Seq.exists (fun text -> not (String.IsNullOrWhiteSpace text.Value))
+
+    not hasVisibleText
     && (paragraph.Descendants(xname a14Ns "m") |> Seq.isEmpty)
 
 let private insertDisplayMathSpacerParagraphs (fontSizing: SlideFontSizing) (txBody: XElement) =
-    let spacingPts = paragraphSpacingPtsForTextFont fontSizing
+    let spacingPts = fontSizing.FontSizes.TextPts * fontSizing.ParagraphSpacingLines
     let paragraphs = txBody.Elements(xname aNs "p") |> Seq.toList
 
+    let hasSyntheticSpacerBefore (paragraph: XElement) =
+        match paragraph.ElementsBeforeSelf() |> Seq.tryLast with
+        | Some previous -> isSyntheticSpacerParagraph previous
+        | None -> false
+
+    let hasSyntheticSpacerAfter (paragraph: XElement) =
+        match paragraph.ElementsAfterSelf() |> Seq.tryHead with
+        | Some next -> isSyntheticSpacerParagraph next
+        | None -> false
+
     paragraphs
-    |> List.pairwise
-    |> List.fold (fun changed (leftParagraph, rightParagraph) ->
-        if isDisplayMathOnlyParagraph rightParagraph && not (isDisplayMathSpacerParagraph leftParagraph) then
-            rightParagraph.AddBeforeSelf(makeDisplayMathSpacerParagraph spacingPts)
-            true
+    |> List.fold (fun changed paragraph ->
+        if isDisplayMathOnlyParagraph paragraph then
+            let beforeChanged =
+                if hasSyntheticSpacerBefore paragraph then
+                    false
+                else
+                    paragraph.AddBeforeSelf(makeDisplayMathSpacerParagraph spacingPts)
+                    true
+
+            let afterChanged =
+                if hasSyntheticSpacerAfter paragraph then
+                    false
+                else
+                    paragraph.AddAfterSelf(makeDisplayMathSpacerParagraph spacingPts)
+                    true
+
+            beforeChanged || afterChanged || changed
         else
             changed) false
-
-let private applyMathOnlyParagraphSpacing (fontSizing: SlideFontSizing) (txBody: XElement) =
-    txBody.Elements(xname aNs "p")
-    |> Seq.indexed
-    |> Seq.fold (fun changed (index, paragraph) ->
-        let hasA14Math = paragraph.Descendants(xname a14Ns "m") |> Seq.isEmpty |> not
-
-        if not hasA14Math then
-            changed
-        else
-            let lineSpacingChanged = setParagraphSpacingPct "lnSpc" fontSizing.LineHeightMultiple paragraph
-            let spacingPts = paragraphSpacingPtsForTextFont fontSizing
-            let beforeSpacingChanged =
-                if index = 0 then removeParagraphSpacingProp "spcBef" paragraph
-                else setParagraphSpacingPct "spcBef" fontSizing.ParagraphSpacingLines paragraph
-            let afterSpacingChanged = setParagraphSpacingPts "spcAft" spacingPts paragraph
-
-            lineSpacingChanged || beforeSpacingChanged || afterSpacingChanged || changed) false
-
-let applyFontSizesToPlaceholder (placeholderId: TextPlaceholderId) (fontSizing: SlideFontSizing) (model: SlideTextModel) =
-    match tryFindTextPlaceholderShape placeholderId model with
-    | Some shape ->
-        match shape.Element(xname pNs "txBody") with
-        | null ->
-            false
-        | txBody ->
-            txBody.Elements(xname aNs "p")
-            |> Seq.indexed
-            |> Seq.fold (fun changed (index, paragraph) ->
-                let sizePts =
-                    if paragraphLevel paragraph >= 2 then fontSizing.FontSizes.SubListPts
-                    else fontSizing.FontSizes.TextPts
-
-                let fontChanged = setParagraphFontSize sizePts paragraph
-                let lineSpacingChanged = setParagraphSpacingPct "lnSpc" fontSizing.LineHeightMultiple paragraph
-                let beforeSpacingChanged =
-                    if isSpecialBlockParagraph paragraph then
-                        false
-                    elif index = 0 then
-                        removeParagraphSpacingProp "spcBef" paragraph
-                    else
-                        setParagraphSpacingPct "spcBef" fontSizing.ParagraphSpacingLines paragraph
-
-                fontChanged || lineSpacingChanged || beforeSpacingChanged || changed) false
-            |> fun changed -> insertDisplayMathSpacerParagraphs fontSizing txBody || applyMathOnlyParagraphSpacing fontSizing txBody || changed
-    | None ->
-        false
-
-let withPlaceholderFontSize (placeholderId: TextPlaceholderId) (fontSizing: SlideFontSizing) (model: SlideTextModel) =
-    applyFontSizesToPlaceholder placeholderId fontSizing model |> ignore
-    model
-
-let withPlaceholdersFontSize (placeholderIds: TextPlaceholderId list) (fontSizing: SlideFontSizing) (model: SlideTextModel) =
-    placeholderIds |> List.iter (fun placeholderId -> withPlaceholderFontSize placeholderId fontSizing model |> ignore)
-    model
 
 let private isEligibleTableShape (model: SlideTextModel) (shape: XElement) =
     let placeholderEligible =
@@ -685,7 +609,235 @@ let applyTableFontSizes (model: SlideTextModel) (fontSizes: FontSizeSet) =
     |> Seq.collect (fun table -> table.Descendants(xname aNs "p"))
     |> Seq.fold (fun changed paragraph -> setParagraphFontSize fontSizes.TablePts paragraph || changed) false
 
-let measureTextPlaceholder (lineHeightMultiple: float) (paragraphSpacingLines: float) (placeholderId: TextPlaceholderId) (model: SlideTextModel) =
+let private resolveParagraphFontPts (fontSizing: SlideFontSizing) (kind: LayoutParagraphKind) (levelIndex: int) =
+    match kind with
+    | Code -> fontSizing.FontSizes.TextPts
+    | _ when levelIndex >= 2 -> fontSizing.FontSizes.SubListPts
+    | _ -> fontSizing.FontSizes.TextPts
+
+let private applyNormalizedSpacingBefore (paragraph: XElement) (spacing: LayoutSpacing) =
+    match spacing with
+    | Points points when points <= 0.0 ->
+        removeParagraphSpacingProp "spcBef" paragraph
+    | Points points ->
+        setParagraphSpacingPts "spcBef" points paragraph
+    | LineUnits units when units <= 0.0 ->
+        removeParagraphSpacingProp "spcBef" paragraph
+    | LineUnits units ->
+        setParagraphSpacingPct "spcBef" units paragraph
+
+let private applyNormalizedParagraphFormatting (fontSizing: SlideFontSizing) (txBody: XElement) =
+    let layout = createTextBodyLayout (resolveParagraphFontPts fontSizing) fontSizing.ParagraphSpacingLines 100000.0 [] txBody
+
+    layout.Paragraphs
+    |> List.fold (fun changed paragraph ->
+        match paragraph.Kind with
+        | SyntheticSpacer ->
+            changed
+        | _ ->
+            let fontChanged = setParagraphFontSize paragraph.EffectiveFontPts paragraph.Source
+            let lineSpacingChanged = setParagraphSpacingPct "lnSpc" fontSizing.LineHeightMultiple paragraph.Source
+            let beforeSpacingChanged = applyNormalizedSpacingBefore paragraph.Source paragraph.SpacingBefore
+            let afterSpacingChanged = removeParagraphSpacingProp "spcAft" paragraph.Source
+            fontChanged || lineSpacingChanged || beforeSpacingChanged || afterSpacingChanged || changed) false
+
+let private makeUserSpacerParagraph (spacing: LayoutSpacing) (fontSizing: SlideFontSizing) =
+    let spacingPts =
+        match spacing with
+        | Points points -> points
+        | LineUnits units -> units * fontSizing.FontSizes.TextPts
+
+    let spacingValue = spacingPtsValue spacingPts
+    let spacerSize = 100
+    let pPr = XElement(xname aNs "pPr")
+
+    pPr.Add(
+        XElement(
+            xname aNs "spcAft",
+            XElement(
+                xname aNs "spcPts",
+                XAttribute(XName.Get "val", spacingValue)
+            )
+        )
+    )
+
+    pPr.Add(XElement(xname aNs "buNone"))
+
+    XElement(
+        xname aNs "p",
+        pPr,
+        XElement(
+            xname aNs "endParaRPr",
+            XAttribute(XName.Get "sz", spacerSize)
+        )
+    )
+
+type private ParagraphBlock =
+    { Paragraphs: XElement list }
+
+type private ParagraphBlockKind =
+    | OrdinaryBlock
+    | BulletBlock of key: string
+    | SpecialBlock of key: string
+
+let private tryGetAttrValueLocal (name: string) (el: XElement) =
+    let attr = el.Attribute(XName.Get name)
+    if isNull attr then None else Some attr.Value
+
+let private paragraphPropKey (paragraph: XElement) =
+    let pPr = paragraph.Element(xname aNs "pPr")
+
+    if isNull pPr then
+        ""
+    else
+        let attrs =
+            pPr.Attributes()
+            |> Seq.map (fun attr -> attr.Name.LocalName + "=" + attr.Value)
+            |> Seq.sort
+
+        let children =
+            pPr.Elements()
+            |> Seq.map (fun el ->
+                let attrText =
+                    el.Attributes()
+                    |> Seq.map (fun attr -> attr.Name.LocalName + "=" + attr.Value)
+                    |> Seq.sort
+                    |> String.concat ";"
+
+                if String.IsNullOrWhiteSpace attrText then el.Name.LocalName
+                else el.Name.LocalName + "[" + attrText + "]")
+            |> Seq.sort
+
+        Seq.append attrs children |> String.concat "|"
+
+let private paragraphTypefaceKey (paragraph: XElement) =
+    paragraph.Descendants(xname aNs "rPr")
+    |> Seq.choose (fun rPr ->
+        let latin = rPr.Element(xname aNs "latin")
+        if isNull latin then None else tryGetAttrValueLocal "typeface" latin)
+    |> Seq.distinct
+    |> Seq.sort
+    |> String.concat ","
+
+let private isSpecialBlockParagraph (paragraph: XElement) =
+    let pPr = paragraph.Element(xname aNs "pPr")
+
+    let hasNonDefaultIndentation =
+        if isNull pPr then
+            false
+        else
+            let attrDiffersFromZero name =
+                match tryGetAttrValueLocal name pPr with
+                | Some value when value <> "0" -> true
+                | _ -> false
+
+            attrDiffersFromZero "marL"
+            || attrDiffersFromZero "indent"
+            || attrDiffersFromZero "lvl"
+
+    let hasMonospaceTypeface =
+        let faces = paragraphTypefaceKey paragraph
+        not (String.IsNullOrWhiteSpace faces)
+        && (faces.Contains("Courier", StringComparison.OrdinalIgnoreCase)
+            || faces.Contains("Consolas", StringComparison.OrdinalIgnoreCase))
+
+    hasNonDefaultIndentation || hasMonospaceTypeface
+
+let private paragraphBlockKind (paragraph: XElement) =
+    if isBulletParagraph paragraph then
+        BulletBlock(paragraphPropKey paragraph)
+    elif isSpecialBlockParagraph paragraph then
+        SpecialBlock(paragraphPropKey paragraph + "|font=" + paragraphTypefaceKey paragraph)
+    else
+        OrdinaryBlock
+
+let private paragraphBlocksFromTxBody (txBody: XElement) =
+    let paragraphs =
+        txBody.Elements(xname aNs "p")
+        |> Seq.filter (fun paragraph -> shouldMeasureParagraph paragraph && not (isSyntheticSpacerParagraph paragraph))
+        |> Seq.toList
+
+    let rec loop currentKind currentParagraphs acc remainingParagraphs =
+        match remainingParagraphs with
+        | [] ->
+            match currentParagraphs with
+            | [] -> List.rev acc
+            | _ -> List.rev ({ Paragraphs = List.rev currentParagraphs } :: acc)
+        | paragraph :: restParagraphs ->
+            let nextKind = paragraphBlockKind paragraph
+
+            match currentParagraphs with
+            | [] ->
+                loop nextKind [ paragraph ] acc restParagraphs
+            | _ when currentKind = nextKind && nextKind <> OrdinaryBlock ->
+                loop nextKind (paragraph :: currentParagraphs) acc restParagraphs
+            | _ ->
+                let nextAcc = { Paragraphs = List.rev currentParagraphs } :: acc
+                loop nextKind [ paragraph ] nextAcc restParagraphs
+
+    loop OrdinaryBlock [] [] paragraphs
+
+let private insertUserSpacingSpacers (fontSizing: SlideFontSizing) (slideInfoOpt: SlideInfo option) (txBody: XElement) =
+    match slideInfoOpt with
+    | None -> false
+    | Some slideInfo when slideInfo.ParagraphVSpace.IsEmpty -> false
+    | Some slideInfo ->
+        let blocks = paragraphBlocksFromTxBody txBody |> List.toArray
+
+        let mutable changed = false
+
+        let hasSyntheticSpacerBefore (paragraph: XElement) =
+            match paragraph.ElementsBeforeSelf() |> Seq.tryLast with
+            | Some previous -> isSyntheticSpacerParagraph previous
+            | None -> false
+
+        let hasSyntheticSpacerAfter (paragraph: XElement) =
+            match paragraph.ElementsAfterSelf() |> Seq.tryHead with
+            | Some next -> isSyntheticSpacerParagraph next
+            | None -> false
+
+        slideInfo.ParagraphVSpace
+        |> List.sortBy _.BoundaryIndex
+        |> List.iter (fun tweak ->
+            if tweak.Region = Sole then
+                let spacing = LineUnits(float tweak.LineUnits)
+
+                if tweak.BoundaryIndex = 0 && blocks.Length > 0 then
+                    let firstParagraph = blocks[0].Paragraphs |> List.head
+                    if not (hasSyntheticSpacerBefore firstParagraph) then
+                        firstParagraph.AddBeforeSelf(makeUserSpacerParagraph spacing fontSizing)
+                        changed <- true
+                elif tweak.BoundaryIndex > 0 && tweak.BoundaryIndex < blocks.Length then
+                    let anchorParagraph = blocks[tweak.BoundaryIndex - 1].Paragraphs |> List.last
+                    if not (hasSyntheticSpacerAfter anchorParagraph) then
+                        anchorParagraph.AddAfterSelf(makeUserSpacerParagraph spacing fontSizing)
+                        changed <- true)
+
+        changed
+
+let applyFontSizesToPlaceholder (slideInfoOpt: SlideInfo option) (placeholderId: TextPlaceholderId) (fontSizing: SlideFontSizing) (model: SlideTextModel) =
+    match tryFindTextPlaceholderShape placeholderId model with
+    | Some shape ->
+        match shape.Element(xname pNs "txBody") with
+        | null ->
+            false
+        | txBody ->
+            let userSpacingChanged = insertUserSpacingSpacers fontSizing slideInfoOpt txBody
+            let displayMathSpacerChanged = insertDisplayMathSpacerParagraphs fontSizing txBody
+            let normalizedFormattingChanged = applyNormalizedParagraphFormatting fontSizing txBody
+            userSpacingChanged || displayMathSpacerChanged || normalizedFormattingChanged
+    | None ->
+        false
+
+let withPlaceholderFontSize (slideInfoOpt: SlideInfo option) (placeholderId: TextPlaceholderId) (fontSizing: SlideFontSizing) (model: SlideTextModel) =
+    applyFontSizesToPlaceholder slideInfoOpt placeholderId fontSizing model |> ignore
+    model
+
+let withPlaceholdersFontSize (slideInfoOpt: SlideInfo option) (placeholderIds: TextPlaceholderId list) (fontSizing: SlideFontSizing) (model: SlideTextModel) =
+    placeholderIds |> List.iter (fun placeholderId -> withPlaceholderFontSize slideInfoOpt placeholderId fontSizing model |> ignore)
+    model
+
+let measureTextPlaceholder (fontSizing: SlideFontSizing) (placeholderId: TextPlaceholderId) (model: SlideTextModel) =
     match tryFindTextPlaceholder placeholderId model, tryFindTextPlaceholderShapeAndBounds placeholderId model with
     | Some placeholder, Some(shape, bounds) ->
         let contentHeight, lineCount, verticalInsetsPts =
@@ -693,7 +845,7 @@ let measureTextPlaceholder (lineHeightMultiple: float) (paragraphSpacingLines: f
             | null ->
                 0.0, 0, emuToPt textPlaceholderDefaultTopInsetEmu + emuToPt textPlaceholderDefaultBottomInsetEmu
             | txBody ->
-                let contentHeight, lineCount = measureTextBodyHeightAndLineCountPts lineHeightMultiple paragraphSpacingLines (emuToPt bounds.Cx) model.InheritedTransformSources txBody
+                let contentHeight, lineCount = measureTextBodyHeightAndLineCountPts (resolveParagraphFontPts fontSizing) fontSizing.LineHeightMultiple fontSizing.ParagraphSpacingLines (emuToPt bounds.Cx) model.InheritedTransformSources txBody
                 contentHeight, lineCount, textBodyVerticalInsetsPts txBody
 
         let availableHeight =
@@ -707,10 +859,7 @@ let measureTextPlaceholder (lineHeightMultiple: float) (paragraphSpacingLines: f
         raisePresentationBuildError (UnknownError $"Expected text placeholder {textPlaceholderIdValue placeholderId} to exist in slide measurement.")
 
 let measureTextPlaceholderAtFontSize (fontSizing: SlideFontSizing) (placeholderId: TextPlaceholderId) (fontSizes: FontSizeSet) (model: SlideTextModel) =
-    model
-    |> cloneSlideTextModel
-    |> withPlaceholderFontSize placeholderId { fontSizing with FontSizes = fontSizes }
-    |> measureTextPlaceholder fontSizing.LineHeightMultiple fontSizing.ParagraphSpacingLines placeholderId
+    measureTextPlaceholder { fontSizing with FontSizes = fontSizes } placeholderId model
 
 
 

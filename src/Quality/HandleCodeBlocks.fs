@@ -194,15 +194,6 @@ let private setCodeParagraphSpacing (templateParagraphPropsOpt: XElement option)
         | Some spacing -> insertParagraphPropBeforeContent pPr spacing
         | None -> ()
 
-    if isLastLine then
-        let spacingOpt =
-            cloneParagraphSpacing "spcAft" templateParagraphPropsOpt
-            |> Option.orElseWith (fun () -> cloneParagraphSpacing "spcBef" templateParagraphPropsOpt |> Option.map (fun spacing -> XElement(xname aNs "spcAft", spacing.Elements())))
-
-        match spacingOpt with
-        | Some spacing -> insertParagraphPropBeforeContent pPr spacing
-        | None -> ()
-
 let private makeRun (templateRunPropsOpt: XElement option) (style: RunStyle) (text: string) =
     XElement(
         xname aNs "r",

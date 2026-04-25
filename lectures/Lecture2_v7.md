@@ -129,7 +129,7 @@ EEP1 uses a decode block. We will see why in L3.
 
 ## The datapath: fields as control signals
 
-<!-- colwidth=40 textfontsize=20 -->
+<!-- colwidth=40  -->
 
 ```mermaid
 %%{init: {'themeVariables': { 'fontSize': '40px' }, 'flowchart': { 'nodeSpacing': 30, 'rankSpacing': 120 }}}%%

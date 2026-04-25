@@ -5,6 +5,7 @@ open System.Xml.Linq
 open BuildTypes
 open Expecto
 open PptxHelpers
+open TextPlaceholderLayout
 open TextPlaceholderMeasurement
 
 let private createTxBody (paragraphsXml: string) =
@@ -17,9 +18,126 @@ let private createTxBody (paragraphsXml: string) =
 </p:txBody>
 """)
 
+let private resolveParagraphFontPts kind levelIndex =
+    match kind with
+    | Code -> 18.0
+    | _ when levelIndex >= 2 -> 16.0
+    | _ -> 18.0
+
 [<Tests>]
 let textPlaceholderMeasurementTests =
     testList "TextPlaceholderMeasurement" [
+        testCase "layout normalizes body font family to policy body font" <| fun _ ->
+            let txBody =
+                createTxBody
+                    """
+<a:p>
+  <a:r>
+    <a:rPr sz="1800"><a:latin typeface="Arial" /></a:rPr>
+    <a:t>normal text</a:t>
+  </a:r>
+</a:p>
+"""
+
+            let layout = createTextBodyLayout resolveParagraphFontPts 0.35 200.0 [] txBody
+            let paragraph = layout.Paragraphs |> List.head
+
+            Expect.equal paragraph.EffectiveFontKind Body "ordinary text should normalize to body font kind regardless of Arial template artifacts"
+
+        testCase "layout preserves monospace code font kind" <| fun _ ->
+            let txBody =
+                createTxBody
+                    """
+<a:p>
+  <a:r>
+    <a:rPr sz="1800"><a:latin typeface="Courier New" /></a:rPr>
+    <a:t xml:space="preserve">    let x = 1</a:t>
+  </a:r>
+</a:p>
+"""
+
+            let layout = createTextBodyLayout resolveParagraphFontPts 0.35 200.0 [] txBody
+            let paragraph = layout.Paragraphs |> List.head
+
+            Expect.equal paragraph.EffectiveFontKind Monospace "monospace code paragraphs should normalize to monospace font kind"
+
+        testCase "layout removes inter-line spacing inside code blocks while preserving block-edge spacing" <| fun _ ->
+            let txBody =
+                createTxBody
+                    """
+<a:p>
+  <a:pPr>
+    <a:spcBef><a:spcPts val="1800" /></a:spcBef>
+  </a:pPr>
+  <a:r>
+    <a:rPr sz="1800"><a:latin typeface="Consolas" /></a:rPr>
+    <a:t>let x = 1</a:t>
+  </a:r>
+</a:p>
+<a:p>
+  <a:r>
+    <a:rPr sz="1800"><a:latin typeface="Consolas" /></a:rPr>
+    <a:t>let y = 2</a:t>
+  </a:r>
+</a:p>
+"""
+
+            let layout = createTextBodyLayout resolveParagraphFontPts 0.35 200.0 [] txBody
+
+            Expect.equal layout.Paragraphs.Length 2 "expected two code paragraphs"
+            Expect.equal layout.Paragraphs[0].SpacingBefore (Points 0.0) "the first paragraph should not introduce leading spacing"
+            Expect.equal layout.Paragraphs[1].SpacingBefore (Points 0.0) "interior code paragraphs should not introduce paragraph spacing"
+
+        testCase "layout preserves explicit spacer paragraph height and clears following spacing" <| fun _ ->
+            let txBody =
+                createTxBody
+                    """
+<a:p>
+  <a:r>
+    <a:rPr sz="1800"><a:latin typeface="Calibri" /></a:rPr>
+    <a:t>above</a:t>
+  </a:r>
+</a:p>
+<a:p>
+  <a:pPr>
+    <a:spcAft><a:spcPts val="2400" /></a:spcAft>
+    <a:buNone />
+  </a:pPr>
+  <a:endParaRPr sz="100" />
+</a:p>
+<a:p>
+  <a:r>
+    <a:rPr sz="1800"><a:latin typeface="Calibri" /></a:rPr>
+    <a:t>below</a:t>
+  </a:r>
+</a:p>
+"""
+
+            let layout = createTextBodyLayout resolveParagraphFontPts 0.35 200.0 [] txBody
+
+            Expect.equal layout.Paragraphs.Length 3 "expected ordinary, spacer, ordinary paragraphs"
+            Expect.equal layout.Paragraphs[1].Kind SyntheticSpacer "the middle paragraph should be recognized as a synthetic spacer"
+            Expect.equal layout.Paragraphs[1].SpacerHeight (Some (Points 24.0)) "spacer height should come from explicit spacing points"
+            Expect.equal layout.Paragraphs[2].SpacingBefore (Points 0.0) "content following a spacer paragraph should not gain extra spacing again"
+
+        testCase "synthetic spacer paragraphs keep a minimal end-paragraph font size" <| fun _ ->
+            let paragraph =
+                createTxBody """
+<a:p>
+  <a:pPr>
+    <a:spcAft><a:spcPts val="2400" /></a:spcAft>
+    <a:buNone />
+  </a:pPr>
+  <a:endParaRPr sz="100" />
+</a:p>
+"""
+                |> fun txBody -> txBody.Elements(xname aNs "p") |> Seq.head
+
+            let endPara = paragraph.Element(xname aNs "endParaRPr")
+            let sz = endPara.Attribute(System.Xml.Linq.XName.Get "sz").Value
+
+            Expect.equal sz "100" "synthetic spacer paragraphs should use a minimal end-paragraph font size so only spcAft contributes visible spacing"
+
         testCase "monospace code measurement preserves indentation width" <| fun _ ->
             let proseTxBody =
                 createTxBody
@@ -45,8 +163,8 @@ let textPlaceholderMeasurementTests =
 
             let inheritedSources : XDocument list = []
             let availableWidthPts = 95.0
-            let proseHeight, proseLines = measureTextBodyHeightAndLineCountPts 1.0 0.0 availableWidthPts inheritedSources proseTxBody
-            let codeHeight, codeLines = measureTextBodyHeightAndLineCountPts 1.0 0.0 availableWidthPts inheritedSources codeTxBody
+            let proseHeight, proseLines = measureTextBodyHeightAndLineCountPts resolveParagraphFontPts 1.0 0.0 availableWidthPts inheritedSources proseTxBody
+            let codeHeight, codeLines = measureTextBodyHeightAndLineCountPts resolveParagraphFontPts 1.0 0.0 availableWidthPts inheritedSources codeTxBody
 
             Expect.equal proseLines 1 "the prose-style paragraph should fit on one line at this width"
             Expect.isGreaterThan codeLines 1 "indented Consolas code should wrap when indentation is preserved during measurement"

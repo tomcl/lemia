@@ -8,6 +8,7 @@ open System.Xml.Linq
 open DefaultParameters
 open MathMeasurements
 open PptxHelpers
+open TextPlaceholderLayout
 
 let private a14Ns = XNamespace.Get "http://schemas.microsoft.com/office/drawing/2010/main"
 
@@ -80,19 +81,6 @@ let private tryParseInt64 (value: string) =
     | true, number -> Some number
     | _ -> None
 
-let private paragraphMathContainers (paragraph: XElement) =
-    seq {
-        yield!
-            paragraph.Elements()
-            |> Seq.filter (fun el -> el.Name.LocalName = "m" || el.Name.LocalName = "oMath" || el.Name = xname a14Ns "m")
-
-        yield!
-            paragraph.Descendants(xname a14Ns "m")
-            |> Seq.cast<XElement>
-    }
-    |> Seq.distinctBy (fun el -> el.ToString(SaveOptions.DisableFormatting))
-    |> Seq.toList
-
 let private mathContainerContents (mathContainer: XElement) =
     match mathContainer.Name with
     | name when name = xname a14Ns "m" ->
@@ -102,218 +90,22 @@ let private mathContainerContents (mathContainer: XElement) =
     | _ ->
         [ mathContainer ]
 
-let private isDisplayMathParagraph (paragraph: XElement) =
-    let hasMath = paragraphMathContainers paragraph |> List.isEmpty |> not
+let private typefaceNameForFontKind = function
+    | Body -> "Calibri"
+    | Monospace -> "Consolas"
 
-    let hasNonMathVisibleText =
-        paragraph.Elements()
-        |> Seq.exists (fun el ->
-            match el.Name with
-            | name when name = xname aNs "r" || name = xname aNs "fld" ->
-                el.Descendants(xname aNs "t")
-                |> Seq.exists (fun text -> not (String.IsNullOrWhiteSpace text.Value))
-            | _ ->
-                false)
+let private textRunFromLayoutRun (run: LayoutRun) =
+    { Text = run.Text
+      FontPts = run.FontPts
+      TypefaceName = typefaceNameForFontKind run.FontKind
+      Weight = if run.Bold then FontWeights.Bold else FontWeights.Normal
+      Style = if run.Italic then FontStyles.Italic else FontStyles.Normal }
 
-    hasMath && not hasNonMathVisibleText
+let private paragraphMathSizes (paragraph: LayoutParagraph) =
+    let fallbackPts = paragraph.EffectiveFontPts
 
-let private tryGetEndParaFontPts (paragraph: XElement) =
-    let endParaRPr = paragraph.Element(xname aNs "endParaRPr")
-
-    if isNull endParaRPr then
-        None
-    else
-        match tryGetAttrValue "sz" endParaRPr with
-        | Some value ->
-            match Int32.TryParse value with
-            | true, size when size > 0 -> Some(float size / 100.0)
-            | _ -> None
-        | None -> None
-
-let private isSyntheticSpacerParagraph (paragraph: XElement) =
-    let hasVisibleContent =
-        paragraph.Descendants(xname aNs "t")
-        |> Seq.exists (fun text -> not (String.IsNullOrWhiteSpace text.Value))
-        || paragraph.Descendants() |> Seq.exists (fun el -> el.Name.LocalName = "oMath" || el.Name.LocalName = "m")
-
-    let pPr = paragraph.Element(xname aNs "pPr")
-    let hasBuNone = not (isNull pPr) && not (isNull (pPr.Element(xname aNs "buNone")))
-    let hasOnlySpacerProps =
-        if isNull pPr then
-            false
-        else
-            pPr.Elements()
-            |> Seq.map _.Name.LocalName
-            |> Set.ofSeq
-            |> fun names -> names.IsSubsetOf(set [ "buNone"; "spcAft" ])
-
-    not hasVisibleContent && hasBuNone && hasOnlySpacerProps && (tryGetEndParaFontPts paragraph |> Option.isSome)
-
-let private shouldMeasureParagraph (paragraph: XElement) =
-    paragraph.Descendants(xname aNs "t")
-    |> Seq.exists (fun text -> not (String.IsNullOrWhiteSpace text.Value))
-    || paragraph.Descendants() |> Seq.exists (fun el -> el.Name.LocalName = "oMath" || el.Name.LocalName = "m")
-    || isSyntheticSpacerParagraph paragraph
-
-let private normalizeText (text: string) =
-    if String.IsNullOrWhiteSpace text then
-        ""
-    else
-        text.Split([| ' '; '\t'; '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries)
-        |> String.concat " "
-
-let private isMonospaceTypeface (typefaceName: string) =
-    not (String.IsNullOrWhiteSpace typefaceName)
-    && (typefaceName.Contains("Courier", StringComparison.OrdinalIgnoreCase)
-        || typefaceName.Contains("Consolas", StringComparison.OrdinalIgnoreCase))
-
-let private measuredRunText (typefaceName: string) (text: string) =
-    if isMonospaceTypeface typefaceName then
-        text.Replace("\r", "").Replace("\n", "").Replace("\t", "    ")
-    else
-        normalizeText text
-
-let private paragraphFontPts (paragraph: XElement) =
-    let runSizes =
-        paragraph.Descendants(xname aNs "rPr")
-        |> Seq.choose (fun rPr ->
-            match tryGetAttrValue "sz" rPr with
-            | Some value ->
-                match Int32.TryParse value with
-                | true, size -> Some(float size / 100.0)
-                | _ -> None
-            | None ->
-                None)
-        |> Seq.toList
-
-    let defaultRunSizeOpt =
-        let pPr = paragraph.Element(xname aNs "pPr")
-
-        if isNull pPr then
-            None
-        else
-            let defRPr = pPr.Element(xname aNs "defRPr")
-
-            if isNull defRPr then
-                None
-            else
-                match tryGetAttrValue "sz" defRPr with
-                | Some value ->
-                    match Int32.TryParse value with
-                    | true, size -> Some(float size / 100.0)
-                    | _ -> None
-                | None -> None
-
-    match runSizes, defaultRunSizeOpt with
-    | [], Some size -> size
-    | [], None -> float defaultFontSize
-    | xs, _ -> xs |> List.max
-
-let private paragraphTypeface (paragraph: XElement) =
-    let runTypefaceOpt =
-        paragraph.Descendants(xname aNs "rPr")
-        |> Seq.choose (fun rPr ->
-            let latin = rPr.Element(xname aNs "latin")
-            if isNull latin then None else tryGetAttrValue "typeface" latin)
-        |> Seq.tryHead
-
-    let defaultTypefaceOpt =
-        let pPr = paragraph.Element(xname aNs "pPr")
-
-        if isNull pPr then
-            None
-        else
-            let defRPr = pPr.Element(xname aNs "defRPr")
-
-            if isNull defRPr then
-                None
-            else
-                let latin = defRPr.Element(xname aNs "latin")
-                if isNull latin then None else tryGetAttrValue "typeface" latin
-
-    runTypefaceOpt
-    |> Option.orElse defaultTypefaceOpt
-    |> Option.defaultValue "Calibri"
-
-let private runTypefaceName (fallbackTypeface: string) (runLike: XElement) =
-    let directRPr = runLike.Element(xname aNs "rPr")
-
-    match directRPr with
-    | null -> fallbackTypeface
-    | rPr ->
-        let latin = rPr.Element(xname aNs "latin")
-        if isNull latin then fallbackTypeface
-        else tryGetAttrValue "typeface" latin |> Option.defaultValue fallbackTypeface
-
-let private runFontPts (fallbackPts: float) (runLike: XElement) =
-    let directRPr = runLike.Element(xname aNs "rPr")
-
-    match directRPr with
-    | null -> fallbackPts
-    | rPr ->
-        match tryGetAttrValue "sz" rPr with
-        | Some value ->
-            match Int32.TryParse value with
-            | true, size -> float size / 100.0
-            | _ -> fallbackPts
-        | None -> fallbackPts
-
-let private runWeight (runLike: XElement) =
-    let directRPr = runLike.Element(xname aNs "rPr")
-
-    match directRPr with
-    | null -> FontWeights.Normal
-    | rPr when tryGetAttrValue "b" rPr = Some "1" -> FontWeights.Bold
-    | _ -> FontWeights.Normal
-
-let private runStyle (runLike: XElement) =
-    let directRPr = runLike.Element(xname aNs "rPr")
-
-    match directRPr with
-    | null -> FontStyles.Normal
-    | rPr when tryGetAttrValue "i" rPr = Some "1" -> FontStyles.Italic
-    | _ -> FontStyles.Normal
-
-let private tryMeasureRun (fallbackTypeface: string) (fallbackPts: float) (el: XElement) =
-    match el.Name with
-    | name when name = xname aNs "r" || name = xname aNs "fld" ->
-        let typefaceName = runTypefaceName fallbackTypeface el
-        let text =
-            el.Descendants(xname aNs "t")
-            |> Seq.map _.Value
-            |> String.concat ""
-            |> measuredRunText typefaceName
-
-        if text = "" then
-            None
-        else
-            Some
-                { Text = text
-                  FontPts = runFontPts fallbackPts el
-                  TypefaceName = typefaceName
-                  Weight = runWeight el
-                  Style = runStyle el }
-    | _ when el.Name.LocalName = "m" || el.Name.LocalName = "oMath" ->
-        let text =
-            el.Descendants()
-            |> Seq.filter (fun node -> node.Name.LocalName = "t")
-            |> Seq.map _.Value
-            |> String.concat ""
-            |> normalizeText
-            |> fun mathText -> if String.IsNullOrWhiteSpace mathText then "M" else mathText
-
-        Some
-            { Text = text
-              FontPts = fallbackPts
-              TypefaceName = fallbackTypeface
-              Weight = FontWeights.Normal
-              Style = FontStyles.Normal }
-    | _ ->
-        None
-
-let private paragraphMathSizes (fallbackPts: float) (paragraph: XElement) =
     let mathSizes =
-        paragraphMathContainers paragraph
+        mathElements paragraph
         |> Seq.collect mathContainerContents
         |> Seq.map (fun mathEl ->
             let size = mathSizeAtPts fallbackPts mathEl
@@ -326,56 +118,6 @@ let private paragraphMathSizes (fallbackPts: float) (paragraph: XElement) =
         |> Seq.toList
 
     mathSizes
-
-let private paragraphLineRuns (paragraph: XElement) =
-    let fallbackTypeface = paragraphTypeface paragraph
-    let fallbackPts = paragraphFontPts paragraph
-    let currentLine = ResizeArray<TextRunMeasurement>()
-    let lines = ResizeArray<TextRunMeasurement list>()
-
-    let flushLine () =
-        lines.Add(currentLine |> Seq.toList)
-        currentLine.Clear()
-
-    paragraph.Elements()
-    |> Seq.iter (fun el ->
-        if el.Name = xname aNs "br" then
-            flushLine ()
-        else
-            match tryMeasureRun fallbackTypeface fallbackPts el with
-            | Some run -> currentLine.Add run
-            | None -> ())
-
-    flushLine ()
-    lines |> Seq.toList
-
-let private paragraphWeight (paragraph: XElement) =
-    let isBold =
-        paragraph.Descendants(xname aNs "rPr")
-        |> Seq.exists (fun rPr -> tryGetAttrValue "b" rPr = Some "1")
-
-    if isBold then FontWeights.Bold else FontWeights.Normal
-
-let private paragraphStyle (paragraph: XElement) =
-    let isItalic =
-        paragraph.Descendants(xname aNs "rPr")
-        |> Seq.exists (fun rPr -> tryGetAttrValue "i" rPr = Some "1")
-
-    if isItalic then FontStyles.Italic else FontStyles.Normal
-
-let private paragraphLevelIndex (paragraph: XElement) =
-    match paragraph.Element(xname aNs "pPr") with
-    | null -> 0
-    | pPr ->
-        match tryGetAttrValue "lvl" pPr with
-        | Some value ->
-            match Int32.TryParse value with
-            | true, level -> max 0 level
-            | _ -> 0
-        | None -> 0
-
-let private paragraphLevelPropName (levelIndex: int) =
-    $"lvl{levelIndex + 1}pPr"
 
 let private paragraphTextPreview (paragraph: XElement) =
     paragraph.Descendants(xname aNs "t")
@@ -398,122 +140,33 @@ let private paragraphSpacingDebugValue (propName: string) (paragraph: XElement) 
 let private paragraphLineSpacingDebugValue (paragraph: XElement) =
     paragraphSpacingDebugValue "lnSpc" paragraph
 
-let private paragraphFontDebugValue (paragraph: XElement) =
-    paragraphFontPts paragraph |> fun pts -> pts.ToString("0.0", CultureInfo.InvariantCulture)
+let private paragraphFontDebugValue (paragraph: LayoutParagraph) =
+    paragraph.EffectiveFontPts.ToString("0.0", CultureInfo.InvariantCulture)
 
-let private paragraphTypefaceDebugValue (paragraph: XElement) =
-    paragraphTypeface paragraph
+let private paragraphTypefaceDebugValue (paragraph: LayoutParagraph) =
+    typefaceNameForFontKind paragraph.EffectiveFontKind
 
 let private paragraphHasBuNone (paragraph: XElement) =
     match paragraph.Element(xname aNs "pPr") with
     | null -> false
     | pPr -> not (isNull (pPr.Element(xname aNs "buNone")))
 
-let private logParagraphMeasurementStart (contextLabel: string option) (index: int) (paragraph: XElement) =
-    let preview = paragraphTextPreview paragraph
-    let spcBef = paragraphSpacingDebugValue "spcBef" paragraph
-    let spcAft = paragraphSpacingDebugValue "spcAft" paragraph
-    let lnSpc = paragraphLineSpacingDebugValue paragraph
+let private logParagraphMeasurementStart (contextLabel: string option) (index: int) (paragraph: LayoutParagraph) =
+    let preview = paragraphTextPreview paragraph.Source
+    let spcBef = paragraphSpacingDebugValue "spcBef" paragraph.Source
+    let spcAft = paragraphSpacingDebugValue "spcAft" paragraph.Source
+    let lnSpc = paragraphLineSpacingDebugValue paragraph.Source
     let fontPts = paragraphFontDebugValue paragraph
     let typeface = paragraphTypefaceDebugValue paragraph
     let blank = String.IsNullOrWhiteSpace preview
-    let syntheticSpacer = isSyntheticSpacerParagraph paragraph
-    let buNone = paragraphHasBuNone paragraph
-    debugParagraphMeasurementFor contextLabel paragraph $"Paragraph[{index}] start text='{preview}' blank={blank} syntheticSpacer={syntheticSpacer} buNone={buNone} font={fontPts}pt typeface={typeface} lnSpc={lnSpc} spcBef={spcBef} spcAft={spcAft}"
+    let syntheticSpacer = paragraph.Kind = SyntheticSpacer
+    let buNone = paragraphHasBuNone paragraph.Source
+    debugParagraphMeasurementFor contextLabel paragraph.Source $"Paragraph[{index}] start text='{preview}' blank={blank} syntheticSpacer={syntheticSpacer} buNone={buNone} font={fontPts}pt typeface={typeface} lnSpc={lnSpc} spcBef={spcBef} spcAft={spcAft}"
 
-let private logParagraphMeasurementResult (contextLabel: string option) (index: int) (heightPts: float) (lineCount: int) (paragraph: XElement) =
-    let preview = paragraphTextPreview paragraph
+let private logParagraphMeasurementResult (contextLabel: string option) (index: int) (heightPts: float) (lineCount: int) (paragraph: LayoutParagraph) =
+    let preview = paragraphTextPreview paragraph.Source
     let heightText = heightPts.ToString("0.0", CultureInfo.InvariantCulture)
-    debugParagraphMeasurementFor contextLabel paragraph $"Paragraph[{index}] result text='{preview}' measuredHeight={heightText}pt lineCount={lineCount}"
-
-let private tryGetTxBodyListStyleLevelProps (txBody: XElement) (levelIndex: int) =
-    let lstStyle = txBody.Element(xname aNs "lstStyle")
-
-    if isNull lstStyle then
-        None
-    else
-        match lstStyle.Element(xname aNs (paragraphLevelPropName levelIndex)) with
-        | null -> None
-        | levelProps -> Some levelProps
-
-let private tryGetMasterBodyStyleLevelProps (inheritedSources: XDocument list) (levelIndex: int) =
-    inheritedSources
-    |> Seq.tryPick (fun doc ->
-        doc.Descendants(xname pNs "txStyles")
-        |> Seq.tryPick (fun txStyles ->
-            let bodyStyle = txStyles.Element(xname pNs "bodyStyle")
-
-            if isNull bodyStyle then
-                None
-            else
-                match bodyStyle.Element(xname aNs (paragraphLevelPropName levelIndex)) with
-                | null -> None
-                | levelProps -> Some levelProps))
-
-let private tryResolveParagraphAttrValue (attrName: string) (txBody: XElement) (inheritedSources: XDocument list) (paragraph: XElement) =
-    let levelIndex = paragraphLevelIndex paragraph
-
-    [ paragraph.Element(xname aNs "pPr") |> Option.ofObj
-      tryGetTxBodyListStyleLevelProps txBody levelIndex
-      tryGetMasterBodyStyleLevelProps inheritedSources levelIndex ]
-    |> List.tryPick (Option.bind (tryGetAttrValue attrName))
-
-let private paragraphLeftMarginPts (txBody: XElement) (inheritedSources: XDocument list) (paragraph: XElement) =
-    tryResolveParagraphAttrValue "marL" txBody inheritedSources paragraph
-    |> Option.bind tryParseInt64
-    |> Option.defaultValue 0L
-    |> emuToPt
-
-let private tryResolveSpacingContainer (propName: string) (txBody: XElement) (inheritedSources: XDocument list) (paragraph: XElement) =
-    let levelIndex = paragraphLevelIndex paragraph
-
-    [ paragraph.Element(xname aNs "pPr") |> Option.ofObj
-      tryGetTxBodyListStyleLevelProps txBody levelIndex
-      tryGetMasterBodyStyleLevelProps inheritedSources levelIndex ]
-    |> List.tryPick (fun props ->
-        props
-        |> Option.bind (fun el ->
-            match el.Element(xname aNs propName) with
-            | null -> None
-            | spacing -> Some spacing))
-
-let private trySpacingValuePts (lineHeightPts: float) (spacing: XElement) =
-    let spcPct = spacing.Element(xname aNs "spcPct")
-    let spcPts = spacing.Element(xname aNs "spcPts")
-
-    if not (isNull spcPct) then
-        tryGetAttrValue "val" spcPct
-        |> Option.bind tryParseInt64
-        |> Option.map (fun value -> lineHeightPts * float value / 100000.0)
-    elif not (isNull spcPts) then
-        tryGetAttrValue "val" spcPts
-        |> Option.bind tryParseInt64
-        |> Option.map (fun value -> float value / 100.0)
-    else
-        None
-
-let private paragraphSpacingBeforePts (paragraphSpacingLines: float) (lineHeightPts: float) (isFirstParagraph: bool) (txBody: XElement) (inheritedSources: XDocument list) (paragraph: XElement) =
-    if isFirstParagraph then
-        0.0
-    else
-        tryResolveSpacingContainer "spcBef" txBody inheritedSources paragraph
-        |> Option.bind (trySpacingValuePts lineHeightPts)
-        |> Option.defaultValue (paragraphSpacingLines * lineHeightPts)
-
-let private textBodyHorizontalInsetsPts (txBody: XElement) =
-    let bodyPr = txBody.Element(xname aNs "bodyPr")
-
-    let insetPts attrName defaultInsetEmu =
-        if isNull bodyPr then
-            emuToPt defaultInsetEmu
-        else
-            tryGetAttrValue attrName bodyPr
-            |> Option.bind tryParseInt64
-            |> Option.defaultValue defaultInsetEmu
-            |> emuToPt
-
-    insetPts "lIns" textPlaceholderDefaultLeftInsetEmu
-    + insetPts "rIns" textPlaceholderDefaultRightInsetEmu
+    debugParagraphMeasurementFor contextLabel paragraph.Source $"Paragraph[{index}] result text='{preview}' measuredHeight={heightText}pt lineCount={lineCount}"
 
 let textBodyVerticalInsetsPts (txBody: XElement) =
     let bodyPr = txBody.Element(xname aNs "bodyPr")
@@ -530,9 +183,13 @@ let textBodyVerticalInsetsPts (txBody: XElement) =
     insetPts "tIns" textPlaceholderDefaultTopInsetEmu
     + insetPts "bIns" textPlaceholderDefaultBottomInsetEmu
 
-let private createFormattedTextForWidthPts (text: string) (runs: TextRunMeasurement list) (paragraph: XElement) (txBody: XElement) (inheritedSources: XDocument list) (availableWidthPts: float) =
+let private spacingToPts (lineHeightPts: float) = function
+    | LineUnits units -> units * lineHeightPts
+    | Points points -> points
+
+let private createFormattedTextForWidthPts (text: string) (runs: TextRunMeasurement list) (leftMarginPts: float) (availableWidthPts: float) =
     let baseRun = runs |> List.head
-    let typeface = Typeface(FontFamily(baseRun.TypefaceName), paragraphStyle paragraph, paragraphWeight paragraph, FontStretches.Normal)
+    let typeface = Typeface(FontFamily(baseRun.TypefaceName), baseRun.Style, baseRun.Weight, FontStretches.Normal)
     let formattedText = FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, ptToDip baseRun.FontPts, Brushes.Black, 1.0)
 
     let mutable start = 0
@@ -544,29 +201,27 @@ let private createFormattedTextForWidthPts (text: string) (runs: TextRunMeasurem
         formattedText.SetFontStyle(run.Style, start, run.Text.Length)
         start <- start + run.Text.Length
 
-    let maxTextWidthPts = max 1.0 (availableWidthPts - paragraphLeftMarginPts txBody inheritedSources paragraph)
+    let maxTextWidthPts = max 1.0 (availableWidthPts - leftMarginPts)
     formattedText.MaxTextWidth <- ptToDip maxTextWidthPts
     formattedText.MaxTextHeight <- Double.PositiveInfinity
     formattedText
 
-let private measureParagraphHeightAndLineCountPts (lineHeightMultiple: float) (paragraphSpacingLines: float) (availableWidthPts: float) (isFirstParagraph: bool) (txBody: XElement) (inheritedSources: XDocument list) (paragraph: XElement) =
+let private measureParagraphHeightAndLineCountPts (lineHeightMultiple: float) (availableWidthPts: float) (paragraph: LayoutParagraph) =
     let maxOrZero values =
         match values with
         | [] -> 0.0
         | xs -> List.max xs
 
     let measureSyntheticSpacerParagraph () =
-        let spacerHeightPts = tryGetEndParaFontPts paragraph |> Option.defaultValue 0.0
+        let spacerHeightPts = paragraph.SpacerHeight |> Option.map (spacingToPts paragraph.EffectiveFontPts) |> Option.defaultValue 0.0
         spacerHeightPts, 1
 
     let measureBlankParagraph () =
-        let fallbackPts = paragraphFontPts paragraph
-        let fallbackTypeface = paragraphTypeface paragraph
-        let typeface = Typeface(FontFamily(fallbackTypeface), paragraphStyle paragraph, paragraphWeight paragraph, FontStretches.Normal)
-        let sample = FormattedText("Mg", CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, ptToDip fallbackPts, Brushes.Black, 1.0)
+        let typeface = Typeface(FontFamily(typefaceNameForFontKind paragraph.EffectiveFontKind), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal)
+        let sample = FormattedText("Mg", CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, ptToDip paragraph.EffectiveFontPts, Brushes.Black, 1.0)
         let naturalLineHeightPts = dipToPt sample.Height
         let lineHeightPts = naturalLineHeightPts * lineHeightMultiple
-        let paragraphSpacingPts = paragraphSpacingBeforePts paragraphSpacingLines lineHeightPts isFirstParagraph txBody inheritedSources paragraph
+        let paragraphSpacingPts = spacingToPts lineHeightPts paragraph.SpacingBefore
         lineHeightPts + paragraphSpacingPts, 1
 
     let wrappedLineCountAtNaturalLineHeight naturalLineHeightDip lines =
@@ -576,7 +231,7 @@ let private measureParagraphHeightAndLineCountPts (lineHeightMultiple: float) (p
                 1
             else
                 let lineText = lineRuns |> List.map _.Text |> String.concat ""
-                let wrapped = createFormattedTextForWidthPts lineText lineRuns paragraph txBody inheritedSources availableWidthPts
+                let wrapped = createFormattedTextForWidthPts lineText lineRuns paragraph.LeftMarginPts availableWidthPts
                 wrapped.LineHeight <- naturalLineHeightDip
                 max 1 (int (Math.Round(wrapped.Height / naturalLineHeightDip, MidpointRounding.AwayFromZero))))
 
@@ -587,7 +242,7 @@ let private measureParagraphHeightAndLineCountPts (lineHeightMultiple: float) (p
                 heightAcc + lineHeightPts, lineAcc + 1
             else
                 let lineText = lineRuns |> List.map _.Text |> String.concat ""
-                let wrapped = createFormattedTextForWidthPts lineText lineRuns paragraph txBody inheritedSources availableWidthPts
+                let wrapped = createFormattedTextForWidthPts lineText lineRuns paragraph.LeftMarginPts availableWidthPts
                 wrapped.LineHeight <- lineHeightDip
                 let wrappedLineCount = max 1 (int (Math.Round(wrapped.Height / lineHeightDip, MidpointRounding.AwayFromZero)))
                 let paragraphHeightPts = float wrappedLineCount * lineHeightPts
@@ -611,23 +266,22 @@ let private measureParagraphHeightAndLineCountPts (lineHeightMultiple: float) (p
             let chosenParagraphHeightPts = min currentInlineParagraphHeightPts allLinesMathParagraphHeightPts
             max naturalLineHeightPts (chosenParagraphHeightPts / float preliminaryWrappedLineCount)
 
-    if isSyntheticSpacerParagraph paragraph then
+    if paragraph.Kind = SyntheticSpacer then
         measureSyntheticSpacerParagraph ()
     else
-        let lines = paragraphLineRuns paragraph
+        let lines = paragraph.Lines |> List.map (fun line -> line.Runs |> List.map textRunFromLayoutRun)
         let runs = lines |> List.collect id
-        let fallbackPts = paragraphFontPts paragraph
-        let isDisplayMath = isDisplayMathParagraph paragraph
+        let isDisplayMath = paragraph.Kind = DisplayMath
 
         if List.isEmpty runs then
             measureBlankParagraph ()
         else
             let text = runs |> List.map _.Text |> String.concat ""
-            let singleLine = createFormattedTextForWidthPts text runs paragraph txBody inheritedSources 100000.0
+            let singleLine = createFormattedTextForWidthPts text runs paragraph.LeftMarginPts 100000.0
             let naturalLineHeightDip = max 0.1 singleLine.Height
             let naturalAscentPts = dipToPt singleLine.Baseline
             let naturalDescentPts = max 0.0 (dipToPt singleLine.Height - naturalAscentPts)
-            let mathSizes = paragraphMathSizes fallbackPts paragraph
+            let mathSizes = paragraphMathSizes paragraph
             let mathHeightPts = mathSizes |> List.map _.TotalHeight |> maxOrZero
             let maxMathHeightPts = mathSizes |> List.map _.Height |> maxOrZero
             let maxMathDepthPts = mathSizes |> List.map _.Depth |> maxOrZero
@@ -651,35 +305,21 @@ let private measureParagraphHeightAndLineCountPts (lineHeightMultiple: float) (p
             singleLine.LineHeight <- lineHeightDip
             let lineHeightPts = dipToPt lineHeightDip
             let wrappedHeightPts, lineCount = measureWrappedParagraph lineHeightDip lineHeightPts lines
-            let paragraphSpacingPts = paragraphSpacingBeforePts paragraphSpacingLines lineHeightPts isFirstParagraph txBody inheritedSources paragraph
+            let paragraphSpacingPts = spacingToPts lineHeightPts paragraph.SpacingBefore
             wrappedHeightPts + paragraphSpacingPts, lineCount
 
-let measureTextBodyHeightAndLineCountPts (lineHeightMultiple: float) (paragraphSpacingLines: float) (availableWidthPts: float) (inheritedSources: XDocument list) (txBody: XElement) =
-    let usableWidthPts = max 1.0 (availableWidthPts - textBodyHorizontalInsetsPts txBody)
-    let paragraphs =
-        txBody.Elements(xname aNs "p")
-        |> Seq.filter shouldMeasureParagraph
-        |> Seq.toList
+let measureTextBodyHeightAndLineCountPts (resolveParagraphFontPts: ResolveParagraphFontPts) (lineHeightMultiple: float) (paragraphSpacingLines: float) (availableWidthPts: float) (inheritedSources: XDocument list) (txBody: XElement) =
+    let layout = createTextBodyLayout resolveParagraphFontPts paragraphSpacingLines availableWidthPts inheritedSources txBody
 
-    let contextLabel =
-        txBody.Ancestors(xname pNs "sp")
-        |> Seq.tryHead
-        |> Option.bind (fun shape ->
-            let nvSpPr = shape.Element(xname pNs "nvSpPr")
-            if isNull nvSpPr then None
-            else
-                let cNvPr = nvSpPr.Element(xname pNs "cNvPr")
-                if isNull cNvPr then None else cNvPr.Attribute(XName.Get "name") |> Option.ofObj |> Option.map _.Value)
-
-    paragraphs
+    layout.Paragraphs
     |> List.indexed
     |> List.fold (fun (heightAcc, lineAcc) (index, paragraph) ->
-        logParagraphMeasurementStart contextLabel index paragraph
-        let heightPts, lines = measureParagraphHeightAndLineCountPts lineHeightMultiple paragraphSpacingLines usableWidthPts (index = 0) txBody inheritedSources paragraph
-        logParagraphMeasurementResult contextLabel index heightPts lines paragraph
+        logParagraphMeasurementStart layout.ContextLabel index paragraph
+        let heightPts, lines = measureParagraphHeightAndLineCountPts lineHeightMultiple layout.UsableWidthPts paragraph
+        logParagraphMeasurementResult layout.ContextLabel index heightPts lines paragraph
         let newHeight = heightAcc + heightPts
         let newLines = lineAcc + lines
         let totalHeightText = newHeight.ToString("0.0", CultureInfo.InvariantCulture)
-        let usableWidthText = usableWidthPts.ToString("0.0", CultureInfo.InvariantCulture)
-        debugParagraphMeasurementFor contextLabel paragraph $"Paragraph[{index}] accumulated totalHeight={totalHeightText}pt totalLines={newLines} usableWidth={usableWidthText}pt"
+        let usableWidthText = layout.UsableWidthPts.ToString("0.0", CultureInfo.InvariantCulture)
+        debugParagraphMeasurementFor layout.ContextLabel paragraph.Source $"Paragraph[{index}] accumulated totalHeight={totalHeightText}pt totalLines={newLines} usableWidth={usableWidthText}pt"
         newHeight, newLines) (0.0, 0)

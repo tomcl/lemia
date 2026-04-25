@@ -17,6 +17,7 @@
 - For this repo's PPTX autosize refactor, keep DIP confined inside WPF measurement functions, with inputs/outputs elsewhere using point-based float values by default; in WPF functions convert inputs to DIP immediately and use Pts/Dip suffixes in names within that layer and at its interfaces.
 - Use 'lemia' as the app name for this repo and its packaged/distributed executable.
 - For this repo's text-placeholder cleanup, unify all fenced code blocks through placeholder hashing and post-processing replacement; build a normalized measurement model from XML first and only later write normalized font sizes back through XML; control paragraph spacing centrally; preserve user-authored vertical space inserted from markdown as a separate post-processing concern while deciding consistently when to use spacer paragraphs versus XML paragraph before/after spacing.
+- In this repo's transform pipeline, treat the unzip directory as stable through post-processing; do not assume later passes switch to a different active unzip directory when reasoning about final slide XML.
 
 ## Onboarding Documentation
 - Emphasize tree, treewidth, and colwidth as the key per-slide metadata for beginners.

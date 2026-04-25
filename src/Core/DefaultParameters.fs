@@ -92,7 +92,7 @@ let textPlaceholderDisplayMathLineHeightFactor = 1.5
 let textPlaceholderMathMeasurementDebug = false
 
 /// Debug-only tracing for text placeholder paragraph measurement, useful for investigating code-block overflow and blank-line handling.
-let textPlaceholderParagraphMeasurementDebug = true
+let textPlaceholderParagraphMeasurementDebug = false
 
 /// Enables verbose autosize diagnostics including fit/cliff bounds and line counts.
 let textPlaceholderAutosizeDebug = false
