@@ -42,6 +42,7 @@
     <Compile Include="SlideMappingTests.fs" />
     <Compile Include="DeckQualityDetectTests.fs" />
     <Compile Include="HandleCodeBlocksTests.fs" />
+    <Compile Include="TextPlaceholderMeasurementTests.fs" />
     <Compile Include="SyntaxClassifierTests.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>

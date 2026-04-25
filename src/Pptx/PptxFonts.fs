@@ -41,7 +41,8 @@ type SlideFontSizing =
 type SlideTextModel =
     { SlideDoc: XDocument
       InheritedTransformSources: XDocument list
-      SlideSize: XYSize }
+      SlideSize: XYSize
+      DebugLabel: string option }
 
 type PlaceholderMeasurement =
     { Placeholder: TextPlaceholderRef
@@ -102,7 +103,8 @@ let readSlideTextModel (paths: SlidePaths) =
 
     { SlideDoc = XDocument.Load paths.SlidePath
       InheritedTransformSources = getPlaceholderTransformSources paths.SlidePath
-      SlideSize = XYSize.toXYSize(emuToPt slideWidthEmu, emuToPt slideHeightEmu) }
+      SlideSize = XYSize.toXYSize(emuToPt slideWidthEmu, emuToPt slideHeightEmu)
+      DebugLabel = Some(Path.GetFileNameWithoutExtension paths.SlidePath) }
 
 let saveSlideTextModel (paths: SlidePaths) (model: SlideTextModel) =
     model.SlideDoc.Save paths.SlidePath
@@ -400,6 +402,45 @@ let private getOrCreateParagraphProps (paragraph: XElement) =
     | pPr ->
         pPr
 
+let private isSpecialBlockParagraph (paragraph: XElement) =
+    let pPr = paragraph.Element(xname aNs "pPr")
+
+    let hasNonDefaultIndentation =
+        if isNull pPr then
+            false
+        else
+            let attrDiffersFromZero name =
+                match tryGetAttrValue name pPr with
+                | Some value when value <> "0" -> true
+                | _ -> false
+
+            attrDiffersFromZero "marL"
+            || attrDiffersFromZero "indent"
+            || attrDiffersFromZero "lvl"
+
+    let hasMonospaceTypeface =
+        seq {
+            yield!
+                paragraph.Descendants(xname aNs "rPr")
+                |> Seq.choose (fun rPr ->
+                    let latin = rPr.Element(xname aNs "latin")
+                    if isNull latin then None else tryGetAttrValue "typeface" latin)
+
+            if not (isNull pPr) then
+                let defRPr = pPr.Element(xname aNs "defRPr")
+                if not (isNull defRPr) then
+                    let latin = defRPr.Element(xname aNs "latin")
+                    if not (isNull latin) then
+                        match tryGetAttrValue "typeface" latin with
+                        | Some face -> yield face
+                        | None -> ()
+        }
+        |> Seq.exists (fun face ->
+            face.Contains("Courier", StringComparison.OrdinalIgnoreCase)
+            || face.Contains("Consolas", StringComparison.OrdinalIgnoreCase))
+
+    hasNonDefaultIndentation || hasMonospaceTypeface
+
 let private getOrCreateDefaultRunProps (paragraph: XElement) =
     let pPr = getOrCreateParagraphProps paragraph
 
@@ -606,8 +647,12 @@ let applyFontSizesToPlaceholder (placeholderId: TextPlaceholderId) (fontSizing: 
                 let fontChanged = setParagraphFontSize sizePts paragraph
                 let lineSpacingChanged = setParagraphSpacingPct "lnSpc" fontSizing.LineHeightMultiple paragraph
                 let beforeSpacingChanged =
-                    if index = 0 then removeParagraphSpacingProp "spcBef" paragraph
-                    else setParagraphSpacingPct "spcBef" fontSizing.ParagraphSpacingLines paragraph
+                    if isSpecialBlockParagraph paragraph then
+                        false
+                    elif index = 0 then
+                        removeParagraphSpacingProp "spcBef" paragraph
+                    else
+                        setParagraphSpacingPct "spcBef" fontSizing.ParagraphSpacingLines paragraph
 
                 fontChanged || lineSpacingChanged || beforeSpacingChanged || changed) false
             |> fun changed -> insertDisplayMathSpacerParagraphs fontSizing txBody || applyMathOnlyParagraphSpacing fontSizing txBody || changed

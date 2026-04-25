@@ -32,28 +32,34 @@ Included languages:
 
 ```fsharp
 open System
-
 type Shape = // D.U. for shapes
     | Circle of radius: float 
     | Rectangle of width: float * height: float
-
 let inline area shape =
     match shape with
     | Circle r -> Math.PI * r ** 2.0
     | Rectangle (w, h) when w > 0.0 && h > 0.0 -> w * h
     | _ -> invalidArg "shape" $"bad shape: {shape}"
-
-let total = [ Circle 2.5; Rectangle (3.0, 4.0) ] |> List.sumBy area
+let total = 
+   [ Circle 2.5; Rectangle (3.0, 4.0) ] |> List.sumBy area
+let total1 =
+    a + b
 ```
 
 ## CSharp
 
 ```csharp
 using System;
-
 public sealed record User(int Id, string Name);
-
 public static class Demo
+{
+    public static string Format(User user, int? count = null)
+    {
+        var total = count ?? 0;
+        return $"{user.Id}: {user.Name.ToUpperInvariant()} ({total + 1})";
+    }
+}
+public static class Demo1
 {
     public static string Format(User user, int? count = null)
     {
