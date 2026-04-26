@@ -1,6 +1,5 @@
 module MarkdownCreation
 
-open System
 open System.IO
 open AutosizeMermaid
 open BuildTypes
@@ -8,8 +7,6 @@ open ErrorHandling
 open OtherLanguageClassify
 open PreprocessParsing
 open Utilities
-
-let private approxMarkdownBlankLinePts = 18m
 
 let private codeBlockPlaceholderPrefix = "LEMIA_CODEBLOCK_"
 
@@ -25,26 +22,6 @@ let codeBlockPlaceholderText (fenceSuffix: string) (lines: string list) =
         Some(codeBlockPlaceholderPrefix + hash)
     else
         None
-
-let private deckFontSizeOpt (pts: int) =
-    if pts > 0 then Some pts else None
-
-let private effectiveMarkdownTextFontPts (slideNumber: int) (deck: Deck) =
-    getMetadataForSlide deck slideNumber
-    |> fun md -> md.GlobalTextFontSize
-    |> deckFontSizeOpt
-    |> Option.map decimal
-    |> Option.defaultValue approxMarkdownBlankLinePts
-
-let private vSpaceBlankLines (slideNumber: int) (deck: Deck) (lineUnits: decimal) =
-    let textPts = effectiveMarkdownTextFontPts slideNumber deck
-
-    lineUnits * approxMarkdownBlankLinePts / textPts
-    |> float
-    |> Math.Ceiling
-    |> int
-    |> max 1
-    |> List.replicate <| ""
 
 let private toMarkdownAbsolutePath (path: string) =
     Path.GetFullPath(path).Replace('\\', '/')
@@ -100,8 +77,8 @@ let rec parseOutputToPandocMarkdown
     | MDHeader _ -> []
     | MDSection _ -> []
     | MDRule -> [ "---" ]
-    | VSpace (lineUnits, _) ->
-        vSpaceBlankLines slideNumber deck lineUnits
+    | VSpace (_lineUnits, markerText) ->
+        [ ""; markerText; "" ]
     | MermaidBlock mmd ->
         match mermaidInfo with
         | Some info ->

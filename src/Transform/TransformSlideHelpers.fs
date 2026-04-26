@@ -288,9 +288,7 @@ let validateMarkdownAssets (paths: PresentationPaths) (mdPath: string) =
             let userMessage = missingAssetMessage paths refText mdPath
             raiseStandardError MissingAssetError (Some userMessage) $"Missing asset referenced from markdown '{mdPath}': {refText}")
 let private hasInterestingDebugMetadata (slide: ParsedSlide) =
-    let hasDerivedInfo =
-        slide.SlideInfo.ParagraphVSpace <> []
-        || slide.SlideInfo.DefaultParagraphVSpace.IsSome
+    let hasDerivedInfo = false
 
     let isPlainTreeSlide =
         match slide.SlideMeta with
@@ -309,18 +307,7 @@ let private hasInterestingDebugMetadata (slide: ParsedSlide) =
     || (slide.SlideMeta.IsSome && not isPlainTreeSlide)
 
 let private formatDerivedSlideInfo (info: SlideInfo) =
-    [ match info.DefaultParagraphVSpace with
-      | Some lineUnits ->
-          yield sprintf "default paragraph spacing: %M line(s)" lineUnits
-      | None -> ()
-
-      match info.ParagraphVSpace with
-      | [] -> ()
-      | tweaks ->
-          yield "paragraph spacing tweaks:"
-
-          for tweak in tweaks do
-              yield sprintf "  - boundary %d, region %A: %M line(s)" tweak.BoundaryIndex tweak.Region tweak.LineUnits ]
+    []
 
 let private formatSlideDebugging (slide: ParsedSlide) =
     let authoredLines =

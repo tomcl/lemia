@@ -77,7 +77,7 @@ let textPlaceholderDefaultLeftInsetEmu = 91440L
 let textPlaceholderDefaultRightInsetEmu = 91440L
 
 /// Default paragraph spacing before non-initial paragraphs, measured in line units.
-let textPlaceholderDefaultParagraphSpacingLines = 0.35
+let textPlaceholderDefaultParagraphSpacingLines = 0.5
 
 /// Default line spacing multiple applied to autosized text placeholders.
 let textPlaceholderDefaultLineSpacingMultiple = 0.9

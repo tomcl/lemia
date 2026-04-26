@@ -116,15 +116,6 @@ type ContentRegion =
     | Right
 
 
-type ParagraphVSpace =
-    { BoundaryIndex: int
-      Region: ContentRegion
-      LineUnits: decimal }
-
-let boundaryIndex_ = mkLens (fun x -> x.BoundaryIndex) (fun boundaryIndex x -> { x with BoundaryIndex = boundaryIndex })
-let region_ = mkLens (fun x -> x.Region) (fun region x -> { x with Region = region })
-let lineUnits_ = mkLens (fun x -> x.LineUnits) (fun lineUnits x -> { x with LineUnits = lineUnits })
-
 type SlidePosition =
     { SectionslidesBefore: int
       TitleText: string option }
@@ -264,7 +255,7 @@ type ParseOutput =
     | MDHeader of string
     | MDSection of string
     | MDRule
-    | VSpace of lineUnits: decimal * isDefault: bool
+    | VSpace of lineUnits: decimal * markerText: string
     | MermaidBlock of MermaidBlockData
       /// stores the original opening fence suffix after ``` plus the code lines.
     | CodeBlock of string * string list
@@ -297,28 +288,24 @@ type PlaceHolderLayout =
 
 type SlideInfo =
     {
-      ParagraphVSpace: ParagraphVSpace list
-      DefaultParagraphVSpace: decimal option
       SlidePosition: SlidePosition }
 
-let paragraphVSpace_ = mkLens (fun x -> x.ParagraphVSpace) (fun paragraphVSpace x -> { x with ParagraphVSpace = paragraphVSpace })
-let defaultParagraphVSpace_ = mkLens (fun x -> x.DefaultParagraphVSpace) (fun defaultParagraphVSpace x -> { x with DefaultParagraphVSpace = defaultParagraphVSpace })
 let slidePosition_ = mkLens (fun x -> x.SlidePosition) (fun slidePosition x -> { x with SlidePosition = slidePosition })
 
 module SlideInfo =
     let empty: SlideInfo =
-        { ParagraphVSpace = []
-          DefaultParagraphVSpace = None
-          SlidePosition =
+        { SlidePosition =
             { SectionslidesBefore = 0
               TitleText = None } }
 
 type ResolvedOutputSlideData =
     { SlideMeta: SlideMeta option
-      SlideInfo: SlideInfo }
+      SlideInfo: SlideInfo
+      Layout: PlaceHolderLayout }
 
 let resolvedOutputSlideDataSlideMeta_ = mkLens (fun x -> x.SlideMeta) (fun slideMeta x -> { x with SlideMeta = slideMeta })
 let resolvedOutputSlideDataSlideInfo_ = mkLens (fun x -> x.SlideInfo) (fun slideInfo x -> { x with SlideInfo = slideInfo })
+let resolvedOutputSlideDataLayout_ = mkLens (fun x -> x.Layout) (fun layout x -> { x with Layout = layout })
 
 module ResolvedOutputSlideData =
     let emptyPosition: SlidePosition =
@@ -327,7 +314,8 @@ module ResolvedOutputSlideData =
 
     let empty: ResolvedOutputSlideData =
         { SlideMeta = None
-          SlideInfo = SlideInfo.empty }
+          SlideInfo = SlideInfo.empty
+          Layout = OneColumn(OtherContent []) }
 
 type ParsedSlide =
     { 
@@ -573,17 +561,28 @@ let deckMeta_ = mkLens (fun x -> x.DeckMeta) (fun deckMeta x -> { x with DeckMet
 let deckInfo_ = mkLens (fun x -> x.DeckInfo) (fun deckInfo x -> { x with DeckInfo = deckInfo })
 let assetSummaries_ = mkLens (fun x -> x.AssetSummaries) (fun assetSummaries x -> { x with AssetSummaries = assetSummaries })
 
+let private layoutHasUserSpacingMarker (layout: PlaceHolderLayout) =
+    let rec contentHasMarker = function
+        | TextHolder items
+        | MermaidHolder items
+        | OtherContent items ->
+            items |> List.exists (function | VSpace _ -> true | _ -> false)
+
+    match layout with
+    | TwoColumn (lhs, rhs) -> contentHasMarker lhs || contentHasMarker rhs
+    | OneColumn content -> contentHasMarker content
+    | Section _ -> false
+
 let deckResolvedOutputSlideDataMap (deck: Deck) : Map<int, ResolvedOutputSlideData> =
     deck.Slides
     |> List.choose (fun slide ->
         let resolvedSlideData =
             { SlideMeta = slide.SlideMeta
-              SlideInfo = slide.SlideInfo }
+              SlideInfo = slide.SlideInfo
+              Layout = slide.Layout }
 
         let hasAuthoredMeta = slide.SlideMeta |> Option.exists (not << SlideMeta.isEmpty)
-        let hasDerivedInfo =
-            slide.SlideInfo.ParagraphVSpace <> []
-            || slide.SlideInfo.DefaultParagraphVSpace.IsSome
+        let hasDerivedInfo = layoutHasUserSpacingMarker slide.Layout
 
         if hasAuthoredMeta || hasDerivedInfo then Some(slide.SlideNumber, resolvedSlideData)
         else None)

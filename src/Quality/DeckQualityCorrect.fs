@@ -4,7 +4,9 @@ open System
 open System.IO
 open System.Globalization
 open BuildTypes
+open ErrorHandling
 open PptxFonts
+open PptxHelpers
 open Utilities
 open DefaultParameters
 open TextPlaceholderMeasurement
@@ -106,7 +108,7 @@ let private adjustedFontSizes (adjustPct: int) (fontSizes: FontSizeSet) =
     let adjustedTextPts = max 0.1 (fontSizes.TextPts * (1.0 + float adjustPct / 100.0))
     fontSizesAtTextPts fontSizes adjustedTextPts
 
-let private applyPlaceholderFontAdjustments (slideMetaOpt: SlideMeta option) (slideInfoOpt: SlideInfo option) (fontSizing: SlideFontSizing) (model: SlideTextModel) (autosizeResultOpt: SlideAutosizeResult option) =
+let private applyPlaceholderFontAdjustments (slideMetaOpt: SlideMeta option) (fontSizing: SlideFontSizing) (model: SlideTextModel) (autosizeResultOpt: SlideAutosizeResult option) =
     let eligiblePlaceholders = getOrderedAutosizeEligibleTextPlaceholders model
     let adjustmentByPlaceholder = placeholderFontAdjustments slideMetaOpt eligiblePlaceholders
 
@@ -131,7 +133,7 @@ let private applyPlaceholderFontAdjustments (slideMetaOpt: SlideMeta option) (sl
                 let placeholderFontSizing =
                     { fontSizing with FontSizes = adjustedFontSizes adjustPct baseFontSizes }
 
-                applyFontSizesToPlaceholder slideInfoOpt placeholder.Id placeholderFontSizing model || anyChanged) false
+                applyFontSizesToPlaceholder placeholder.Id placeholderFontSizing model || anyChanged) false
 
     let adjustedResults =
         match autosizeResultOpt with
@@ -232,8 +234,7 @@ let private autosizeSlideTextPlaceholders (fontSizing: SlideFontSizing) (model: 
         | Some uniformFontSize when not fontSizing.ExplicitSlideTextFont && uniformFontSize.TextPts < fontSizing.FontSizes.TextPts - autosizeTolerancePts ->
             let changedText =
                 let placeholderIds = eligiblePlaceholders |> List.map _.Id
-                let slideInfoOpt = None
-                withPlaceholdersFontSize slideInfoOpt placeholderIds { fontSizing with FontSizes = uniformFontSize } model |> ignore
+                withPlaceholdersFontSize placeholderIds { fontSizing with FontSizes = uniformFontSize } model |> ignore
                 true
 
             let results =
@@ -287,40 +288,18 @@ let private formatBoundsPtsOpt (boundsOpt: BinarySearchBounds option) =
 let applyFontSizingInSlide (deckMeta: DeckMetaData) (slideMdMap: Map<int, ResolvedOutputSlideData>) (slideNumber: int) (paths: SlidePaths) (logEnabled: bool) =
     let slideDataOpt = slideMdMap |> Map.tryFind slideNumber
     let slideMetaOpt = slideDataOpt |> Option.bind _.SlideMeta
-    let slideInfoOpt = slideDataOpt |> Option.map _.SlideInfo
     let fontSizing =
         slideDataOpt |> effectiveFontSizes deckMeta
 
     let model = readSlideTextModel paths
 
-    let allTextPlaceholders = getTextPlaceholders model
-    let eligibleTextPlaceholders = allTextPlaceholders |> List.filter isAutosizeEligibleTextPlaceholder
-
-    if logEnabled then
-        let placeholderSummary =
-            eligibleTextPlaceholders
-            |> List.map (fun placeholder ->
-                let name = placeholder.Name |> Option.defaultValue "(unnamed)"
-                $"{name}:{placeholder.Id}")
-            |> String.concat "; "
-
-        log true $"Font sizing slide {slideNumber}: textPlaceholders={allTextPlaceholders.Length} eligible={eligibleTextPlaceholders.Length} font={formatFontPts fontSizing.FontSizes.TextPts}pt sub={formatFontPts fontSizing.FontSizes.SubListPts}pt lineHeight={fontSizing.LineHeightMultiple:0.00} paraSpacing={fontSizing.ParagraphSpacingLines:0.00} placeholders=[{placeholderSummary}]"
-
-    let baseTextChanges =
-        eligibleTextPlaceholders
-        |> List.map (fun placeholder ->
-            let changed = applyFontSizesToPlaceholder slideInfoOpt placeholder.Id fontSizing model
-            placeholder, changed)
-
-    if logEnabled then
-        baseTextChanges
-        |> List.iter (fun (placeholder, changed) ->
-            let name = placeholder.Name |> Option.defaultValue "(unnamed)"
-            log true $"Font sizing slide {slideNumber}: placeholder {name} {placeholder.Id} changed={changed}")
-
     let baseTextChanged =
-        baseTextChanges
-        |> List.exists snd
+        getTextPlaceholders model
+        |> List.filter isAutosizeEligibleTextPlaceholder
+        |> List.map _.Id
+        |> fun placeholderIds ->
+            placeholderIds
+            |> List.fold (fun changed placeholderId -> applyFontSizesToPlaceholder placeholderId fontSizing model || changed) false
 
     let baseTableChanged = applyTableFontSizes model fontSizing.FontSizes
     let autosizeResultOpt =
@@ -329,18 +308,12 @@ let applyFontSizingInSlide (deckMeta: DeckMetaData) (slideMdMap: Map<int, Resolv
         else
             None
 
-    let adjustedChanged, adjustedResults = applyPlaceholderFontAdjustments slideMetaOpt slideInfoOpt fontSizing model autosizeResultOpt
+    let adjustedChanged, adjustedResults = applyPlaceholderFontAdjustments slideMetaOpt fontSizing model autosizeResultOpt
     let autosizeChanged = autosizeResultOpt |> Option.exists _.Changed
     let changed = baseTextChanged || baseTableChanged || autosizeChanged || adjustedChanged
 
-    if logEnabled then
-        log true $"Font sizing slide {slideNumber}: baseTextChanged={baseTextChanged} baseTableChanged={baseTableChanged} autosizeChanged={autosizeChanged} adjustedChanged={adjustedChanged} finalChanged={changed} slidePath={paths.SlidePath}"
-
     if changed then
         saveSlideTextModel paths model
-
-    if logEnabled then
-        log true $"Font sizing slide {slideNumber}: saved={changed}"
 
     adjustedResults
     |> List.filter (fun result -> not (fitsHeight result.OriginalMeasurement))
@@ -377,7 +350,7 @@ let private hasAnyFontSizing (deckMeta: DeckMetaData) (slideMdMap: Map<int, Reso
             |> Option.exists (fun md -> md.TextFontSize.IsSome || md.TableFontSize.IsSome)))
 
 /// Applies deck-level and per-slide font-size overrides to PPTX slide content.
-/// This includes both applying explicit font sizes specified by the user and autosizing text to fit within 
+/// This includes both applying explicit font sizes specified by the user and autosizing text to fit within
 /// placeholders when possible and necessary.
 let applyFontSizesInAllSlides (state: PresentationPostProcessState) =
     let deckMeta = state.SourceData.Deck.DeckMeta
@@ -412,6 +385,86 @@ let applyFontSizesInAllSlides (state: PresentationPostProcessState) =
                 |> ignore)
 
         state
+
+let private userSpacingMarkersFromLayout (layout: PlaceHolderLayout) =
+    let fromContent = function
+        | TextHolder items
+        | MermaidHolder items
+        | OtherContent items ->
+            items |> List.choose (function | VSpace(units, marker) -> Some(marker, units) | _ -> None)
+
+    match layout with
+    | TwoColumn (lhs, rhs) -> fromContent lhs @ fromContent rhs
+    | OneColumn content -> fromContent content
+    | Section _ -> []
+
+/// Replaces user vertical-spacing GUID markers (emitted by the markdown preprocessor for `@@`
+/// lines) with synthetic spacer paragraphs of the requested LineUnits height. Runs once per
+/// slide as a structural normalization, before measurement and autosize see the slide.
+let replaceUserSpacingMarkersInAllSlides (state: PresentationPostProcessState) =
+    let deckMeta = state.SourceData.Deck.DeckMeta
+
+    let slideMdMap =
+        state.SourceData.ResolvedSlideData
+        |> Map.ofList
+
+    let slidesDir = Path.Combine(state.UnzipDir, "ppt", "slides")
+
+    if Directory.Exists slidesDir then
+        Directory.GetFiles(slidesDir, "slide*.xml", SearchOption.TopDirectoryOnly)
+        |> Array.choose (fun path ->
+            let name = Path.GetFileNameWithoutExtension path
+
+            if startsWithIgnoreCase "slide" name then
+                match Int32.TryParse(name.Substring("slide".Length)) with
+                | true, number -> Some(number, path)
+                | _ -> None
+            else
+                None)
+        |> Array.sortBy fst
+        |> Array.iter (fun (slideNumber, slidePath) ->
+            match slideMdMap |> Map.tryFind slideNumber with
+            | None -> ()
+            | Some slideData ->
+                let markers = userSpacingMarkersFromLayout slideData.Layout
+
+                if not (List.isEmpty markers) then
+                    let slidePaths = { RootDir = state.UnzipDir; SlidePath = slidePath }
+                    let model = readSlideTextModel slidePaths
+                    let textPts = (effectiveFontSizes deckMeta (Some slideData)).FontSizes.TextPts
+
+                    if replaceUserSpacingMarkersInSlide markers textPts model then
+                        saveSlideTextModel slidePaths model)
+
+    state
+
+let private guidMarkerRegex = System.Text.RegularExpressions.Regex("^[0-9a-f]{32}$", System.Text.RegularExpressions.RegexOptions.Compiled)
+
+/// Sanity check after marker replacement: any `<a:t>` whose value matches the 32-hex GUID
+/// shape would mean a `@@` marker survived into the final XML, which corrupts the slide.
+let assertNoUnreplacedUserSpacingMarkers (state: PresentationPostProcessState) =
+    let slidesDir = Path.Combine(state.UnzipDir, "ppt", "slides")
+
+    if Directory.Exists slidesDir then
+        Directory.GetFiles(slidesDir, "slide*.xml", SearchOption.TopDirectoryOnly)
+        |> Array.iter (fun slidePath ->
+            let doc = System.Xml.Linq.XDocument.Load slidePath
+
+            let leaks =
+                doc.Descendants(xname aNs "t")
+                |> Seq.map _.Value
+                |> Seq.filter guidMarkerRegex.IsMatch
+                |> Seq.toList
+
+            match leaks with
+            | [] -> ()
+            | _ ->
+                let slideName = Path.GetFileNameWithoutExtension slidePath
+                let leakSummary = leaks |> List.distinct |> String.concat ", "
+                let message = $"Unreplaced user vertical-spacing markers in {slideName}: {leakSummary}"
+                raisePresentationBuildError (UnknownError message))
+
+    state
 
 
 

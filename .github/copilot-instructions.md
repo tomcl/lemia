@@ -18,6 +18,7 @@
 - Use 'lemia' as the app name for this repo and its packaged/distributed executable.
 - For this repo's text-placeholder cleanup, unify all fenced code blocks through placeholder hashing and post-processing replacement; build a normalized measurement model from XML first and only later write normalized font sizes back through XML; control paragraph spacing centrally; preserve user-authored vertical space inserted from markdown as a separate post-processing concern while deciding consistently when to use spacer paragraphs versus XML paragraph before/after spacing.
 - In this repo's transform pipeline, treat the unzip directory as stable through post-processing; do not assume later passes switch to a different active unzip directory when reasoning about final slide XML.
+- For this repo's @@ and code-block marker design, when postprocessing is done per placeholder/ParseOutput stream using known Sole/LHS/RHS layout, marker uniqueness only needs to hold per placeholder stream rather than per slide; emit marker text to Pandoc, let Pandoc place it in the corresponding placeholder paragraph stream, then match and replace markers during placeholder-specific postprocessing.
 
 ## Onboarding Documentation
 - Emphasize tree, treewidth, and colwidth as the key per-slide metadata for beginners.

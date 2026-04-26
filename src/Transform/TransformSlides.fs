@@ -163,10 +163,12 @@ let rebuildOnePresentation
                 |> PptxEditing.fixAllOverlappingTablePlaceholders
                 |> PptxAlign.alignImagesWithAdjacentTextInAllSlides
                 |> DeckQualityDetect.checkAndResolveOutputSlideMetadata (Some relMd)
+                |> DeckQualityCorrect.replaceUserSpacingMarkersInAllSlides
                 |> PptxEditing.addSlideImagesInPlace slideImagePaths pictureFiles outPptx
                 |> HandleCodeBlocks.applyCodeBlocksInAllSlides
                 |> PptxLineEditing.applyAllParagraphSpacingInPlace outPptx
                 |> DeckQualityCorrect.applyFontSizesInAllSlides
+                |> DeckQualityCorrect.assertNoUnreplacedUserSpacingMarkers
                 |> (fun state ->
                     PptxEditing.zipPptx outPptx state.UnzipDir
                     PptxEditing.validatePptx outPptx

@@ -641,22 +641,26 @@ let private applyNormalizedParagraphFormatting (fontSizing: SlideFontSizing) (tx
             let afterSpacingChanged = removeParagraphSpacingProp "spcAft" paragraph.Source
             fontChanged || lineSpacingChanged || beforeSpacingChanged || afterSpacingChanged || changed) false
 
-let private makeUserSpacerParagraph (spacing: LayoutSpacing) (fontSizing: SlideFontSizing) =
+/// Builds a synthetic spacer paragraph carrying the requested vertical gap.
+/// The gap is always written as `spcAft` in absolute points so PowerPoint's render and our
+/// measurement agree: `spcPct` would render against the spacer's own 1pt line height (~1.2pt
+/// of gap) while measurement scales it against `TextPts`, producing a large discrepancy.
+/// LineUnits are converted to points using the current text font size at substitution time.
+let private makeUserSpacerParagraph (spacing: LayoutSpacing) (textPtsForLineUnits: float) =
+    let spacerSize = 100
+    let pPr = XElement(xname aNs "pPr")
+
     let spacingPts =
         match spacing with
         | Points points -> points
-        | LineUnits units -> units * fontSizing.FontSizes.TextPts
-
-    let spacingValue = spacingPtsValue spacingPts
-    let spacerSize = 100
-    let pPr = XElement(xname aNs "pPr")
+        | LineUnits units -> units * textPtsForLineUnits
 
     pPr.Add(
         XElement(
             xname aNs "spcAft",
             XElement(
                 xname aNs "spcPts",
-                XAttribute(XName.Get "val", spacingValue)
+                XAttribute(XName.Get "val", spacingPtsValue spacingPts)
             )
         )
     )
@@ -777,64 +781,59 @@ let private paragraphBlocksFromTxBody (txBody: XElement) =
 
     loop OrdinaryBlock [] [] paragraphs
 
-let private insertUserSpacingSpacers (fontSizing: SlideFontSizing) (slideInfoOpt: SlideInfo option) (txBody: XElement) =
-    match slideInfoOpt with
-    | None -> false
-    | Some slideInfo when slideInfo.ParagraphVSpace.IsEmpty -> false
-    | Some slideInfo ->
-        let blocks = paragraphBlocksFromTxBody txBody |> List.toArray
-
+/// Walks every text body in the slide, replacing any paragraph whose only text equals one of the
+/// given marker GUIDs with a synthetic spacer paragraph carrying the requested LineUnits gap.
+/// `textPts` is the slide's effective body font size used to convert LineUnits to absolute
+/// points for the spacer's `spcAft`. Returns true when at least one marker was replaced.
+let replaceUserSpacingMarkersInSlide (markers: (string * decimal) list) (textPts: float) (model: SlideTextModel) =
+    if List.isEmpty markers then
+        false
+    else
+        let markerMap = markers |> Map.ofList
         let mutable changed = false
 
-        let hasSyntheticSpacerBefore (paragraph: XElement) =
-            match paragraph.ElementsBeforeSelf() |> Seq.tryLast with
-            | Some previous -> isSyntheticSpacerParagraph previous
-            | None -> false
+        let allParagraphs =
+            model.SlideDoc.Descendants(xname pNs "txBody")
+            |> Seq.collect (fun txBody -> txBody.Elements(xname aNs "p"))
+            |> Seq.toList
 
-        let hasSyntheticSpacerAfter (paragraph: XElement) =
-            match paragraph.ElementsAfterSelf() |> Seq.tryHead with
-            | Some next -> isSyntheticSpacerParagraph next
-            | None -> false
+        for paragraph in allParagraphs do
+            let texts =
+                paragraph.Descendants(xname aNs "t")
+                |> Seq.map _.Value
+                |> Seq.toList
 
-        slideInfo.ParagraphVSpace
-        |> List.sortBy _.BoundaryIndex
-        |> List.iter (fun tweak ->
-            if tweak.Region = Sole then
-                let spacing = LineUnits(float tweak.LineUnits)
-
-                if tweak.BoundaryIndex = 0 && blocks.Length > 0 then
-                    let firstParagraph = blocks[0].Paragraphs |> List.head
-                    if not (hasSyntheticSpacerBefore firstParagraph) then
-                        firstParagraph.AddBeforeSelf(makeUserSpacerParagraph spacing fontSizing)
-                        changed <- true
-                elif tweak.BoundaryIndex > 0 && tweak.BoundaryIndex < blocks.Length then
-                    let anchorParagraph = blocks[tweak.BoundaryIndex - 1].Paragraphs |> List.last
-                    if not (hasSyntheticSpacerAfter anchorParagraph) then
-                        anchorParagraph.AddAfterSelf(makeUserSpacerParagraph spacing fontSizing)
-                        changed <- true)
+            match texts with
+            | [ singleText ] ->
+                match Map.tryFind singleText markerMap with
+                | Some lineUnits ->
+                    let spacer = makeUserSpacerParagraph (LineUnits(float lineUnits)) textPts
+                    paragraph.ReplaceWith spacer
+                    changed <- true
+                | None -> ()
+            | _ -> ()
 
         changed
 
-let applyFontSizesToPlaceholder (slideInfoOpt: SlideInfo option) (placeholderId: TextPlaceholderId) (fontSizing: SlideFontSizing) (model: SlideTextModel) =
+let applyFontSizesToPlaceholder (placeholderId: TextPlaceholderId) (fontSizing: SlideFontSizing) (model: SlideTextModel) =
     match tryFindTextPlaceholderShape placeholderId model with
     | Some shape ->
         match shape.Element(xname pNs "txBody") with
         | null ->
             false
         | txBody ->
-            let userSpacingChanged = insertUserSpacingSpacers fontSizing slideInfoOpt txBody
             let displayMathSpacerChanged = insertDisplayMathSpacerParagraphs fontSizing txBody
             let normalizedFormattingChanged = applyNormalizedParagraphFormatting fontSizing txBody
-            userSpacingChanged || displayMathSpacerChanged || normalizedFormattingChanged
+            displayMathSpacerChanged || normalizedFormattingChanged
     | None ->
         false
 
-let withPlaceholderFontSize (slideInfoOpt: SlideInfo option) (placeholderId: TextPlaceholderId) (fontSizing: SlideFontSizing) (model: SlideTextModel) =
-    applyFontSizesToPlaceholder slideInfoOpt placeholderId fontSizing model |> ignore
+let withPlaceholderFontSize (placeholderId: TextPlaceholderId) (fontSizing: SlideFontSizing) (model: SlideTextModel) =
+    applyFontSizesToPlaceholder placeholderId fontSizing model |> ignore
     model
 
-let withPlaceholdersFontSize (slideInfoOpt: SlideInfo option) (placeholderIds: TextPlaceholderId list) (fontSizing: SlideFontSizing) (model: SlideTextModel) =
-    placeholderIds |> List.iter (fun placeholderId -> withPlaceholderFontSize slideInfoOpt placeholderId fontSizing model |> ignore)
+let withPlaceholdersFontSize (placeholderIds: TextPlaceholderId list) (fontSizing: SlideFontSizing) (model: SlideTextModel) =
+    placeholderIds |> List.iter (fun placeholderId -> withPlaceholderFontSize placeholderId fontSizing model |> ignore)
     model
 
 let measureTextPlaceholder (fontSizing: SlideFontSizing) (placeholderId: TextPlaceholderId) (model: SlideTextModel) =

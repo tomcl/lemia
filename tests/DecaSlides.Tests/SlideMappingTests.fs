@@ -35,8 +35,8 @@ let slideMappingTests =
                                         SlideInfo = { SlideInfo.empty with SlidePosition = { SectionslidesBefore = 1; TitleText = Some "Intro" } }
                                         Layout = OneColumn (OtherContent []) } ] }
                         ResolvedSlideData = [
-                            1, { SlideMeta = Some slide1Meta; SlideInfo = { SlideInfo.empty with SlidePosition = { SectionslidesBefore = 0; TitleText = None } } }
-                            2, { SlideMeta = Some slide2Meta; SlideInfo = { SlideInfo.empty with SlidePosition = { SectionslidesBefore = 1; TitleText = Some "Intro" } } }
+                            1, { SlideMeta = Some slide1Meta; SlideInfo = { SlideInfo.empty with SlidePosition = { SectionslidesBefore = 0; TitleText = None } }; Layout = Section "Section" }
+                            2, { SlideMeta = Some slide2Meta; SlideInfo = { SlideInfo.empty with SlidePosition = { SectionslidesBefore = 1; TitleText = Some "Intro" } }; Layout = OneColumn (OtherContent []) }
                         ] }
 
                 let state = postProcessState unzipDir parseOutput

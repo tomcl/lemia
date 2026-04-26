@@ -4,7 +4,8 @@
       "Bash(grep -n \"fun\\\\s.*->\\\\s\" /c/GitHub/decaslides/src/*.fs)",
       "Bash(grep *)",
       "Bash(dotnet test *)",
-      "Bash(dotnet run *)"
+      "Bash(dotnet run *)",
+      "Bash(dotnet build *)"
     ]
   }
 }

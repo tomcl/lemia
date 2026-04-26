@@ -213,8 +213,11 @@ let private measureParagraphHeightAndLineCountPts (lineHeightMultiple: float) (a
         | xs -> List.max xs
 
     let measureSyntheticSpacerParagraph () =
+        // Synthetic spacers contribute their requested gap to height but do not count
+        // as content lines — autosize's same-line-count cliff search must see them as
+        // pure vertical padding, not real wrapped lines.
         let spacerHeightPts = paragraph.SpacerHeight |> Option.map (spacingToPts paragraph.EffectiveFontPts) |> Option.defaultValue 0.0
-        spacerHeightPts, 1
+        spacerHeightPts, 0
 
     let measureBlankParagraph () =
         let typeface = Typeface(FontFamily(typefaceNameForFontKind paragraph.EffectiveFontKind), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal)

@@ -255,7 +255,7 @@ Two things are needed:
 
 ## The Program Counter
 
-<!-- colwidth=40 textfontsize=20 -->
+<!-- colwidth=40  -->
 
 ```mermaid
 graph TB

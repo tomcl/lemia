@@ -23,8 +23,9 @@ let private failMarkdownParse userMessage systemMessage =
 let normaliseNewlines (s: string) =
     s.Replace("\r\n", "\n").Replace("\r", "\n")
 
-/// Detects if the line is a valid extended markdown vspace command (starting `@@`) and 
-/// parses the line units and default marker if so.
+/// Detects if the line is a valid extended markdown vspace command (starting `@@`) and
+/// parses the line units, producing a fresh GUID marker so post-processing can replace it
+/// with a measured spacer paragraph in the generated PPTX.
 let private tryParseVSpaceLine (line: string) =
     let trimmed = line.Trim()
     let m = vSpacePattern.Match trimmed
@@ -34,9 +35,8 @@ let private tryParseVSpaceLine (line: string) =
     else
         match Decimal.TryParse(m.Groups["amount"].Value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture) with
         | true, amount when amount >= 0m ->
-            let isDefault = m.Groups["isDefault"].Success
-            let lineUnits = if isDefault then 1m + amount else amount
-            Some(lineUnits, isDefault)
+            let markerText = Guid.NewGuid().ToString("N")
+            Some(amount, markerText)
         | _ ->
             let message = $"Invalid vertical spacing marker: {line}"
             failMarkdownParse message message
@@ -316,8 +316,8 @@ let parseMarkdown (src: string) : ParseOutput list =
                            Lines = CodeBlock (fenceSuffix, []) :: state.Lines |}
                     | _ ->
                         match tryParseVSpaceLine line with
-                        | Some(lineUnits, isDefault) ->
-                            {| state with Lines = VSpace(lineUnits, isDefault) :: state.Lines |}
+                        | Some(lineUnits, markerText) ->
+                            {| state with Lines = VSpace(lineUnits, markerText) :: state.Lines |}
                         | None ->
                             match trimmed with
                             | StartsWith "#" (MatchesNot '#' _) ->

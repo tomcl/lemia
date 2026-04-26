@@ -280,9 +280,17 @@ Second paragraph.
                 Expect.equal (result.Deck.Slides |> List.length) 2 "deck should contain the logical slides from markdown headers"
                 Expect.equal (introSlide.SlideMeta |> Option.bind _.Tree) (Some { Index = Some 2; WidthPct = Some 40 }) "slide metadata should keep tree settings"
                 Expect.equal (introSlide.SlideMeta |> Option.bind _.MermaidFontSize) None "slide mermaid font size should default to none when not specified"
-                Expect.equal introSlide.SlideInfo.ParagraphVSpace [
-                    { BoundaryIndex = 1; Region = Sole; LineUnits = 0.5m }
-                ] "paragraph spacing markers should become slide metadata"
+                let introContent =
+                    match introSlide.Layout with
+                    | OneColumn (TextHolder items) -> items
+                    | layout -> failtestf "expected one-column text layout but got %A" layout
+
+                match introContent |> List.tryFind (function | VSpace _ -> true | _ -> false) with
+                | Some (VSpace(lineUnits, markerText)) ->
+                    Expect.equal lineUnits 0.5m "paragraph spacing marker should preserve its authored size in placeholder content"
+                    Expect.isTrue (System.String.IsNullOrWhiteSpace markerText |> not) "paragraph spacing marker should carry an explicit marker text for Pandoc round-tripping"
+                | _ ->
+                    failtest "expected placeholder content to retain one explicit vspace marker"
                 Expect.equal (getYamlTreeDir mdPath) (Some "customTreeDir") "treeDir should be available from YAML")
 
         testCase "rendered markdown rewrites image references to absolute asset paths" <| fun _ ->
@@ -394,7 +402,7 @@ graph TD
 [<Tests>]
 let pandocMarkdownTests =
     testList "MarkdownCreation.parseOutputToPandocMarkdown" [
-        testCase "vspace blank lines use the effective slide text size" <| fun _ ->
+        testCase "vspace renders as a standalone marker paragraph for post-processing" <| fun _ ->
             let slide =
                 { SlideNumber = 1
                   SlideMeta = Some { SlideMeta.empty with TextFontSize = Some 9 }
@@ -407,7 +415,7 @@ let pandocMarkdownTests =
                     DeckMeta = { emptyPreprocessResult.Deck.DeckMeta with GlobalTextFontSize = 18 }
                     Slides = [ slide ] }
 
-            let rendered = parseOutputToPandocMarkdown None None deck None NoMermaidGeometry 1 (VSpace(1m, false))
+            let rendered = parseOutputToPandocMarkdown None None deck None NoMermaidGeometry 1 (VSpace(1m, "LEMIA_VSPACE_marker"))
 
-            Expect.equal rendered [ ""; "" ] "slide-level text size should control blank-line expansion for vspace"
+            Expect.equal rendered [ ""; "LEMIA_VSPACE_marker"; "" ] "vspace should become a standalone marker paragraph in Pandoc markdown so postprocessing can replace it exactly"
     ]
