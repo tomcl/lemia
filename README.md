@@ -332,9 +332,9 @@ export PUPPETEER_EXECUTABLE_PATH="/Applications/Chromium.app/Contents/MacOS/Chro
 
 **PowerPoint not found (Windows)** — install desktop Microsoft PowerPoint, or set `DECASLIDES_FORCE_PLATFORM=macos` to skip the PowerPoint-only `BuildFiguresFromPptx` step (you'll lose the `.pptx → PNG` figure export feature only).
 
-**Missing asset** — check the referenced path; confirm the source or generated asset exists in the expected lecture-local location.
+**Missing asset** — check the referenced path; confirm the source or generated asset exists in the expected lecture-local location. On Linux and case-sensitive macOS APFS, file extensions are case-sensitive: name lecture and tree-image assets with lowercase extensions (`.png`, `.jpg`, `.jpeg`, `.mmd`, `.pptx`, `.md`). On Windows and the default macOS APFS this happens transparently; on case-sensitive volumes a `Foo.PNG` asset will silently fail to be picked up by the build.
 
-**No portrait tree images found** — add portrait `.jpg` / `.jpeg` files to `treeDir/`, or omit `treedir` from YAML and don't use `tree` on any slide.
+**No portrait tree images found** — add portrait `.jpg` / `.jpeg` files to `treeDir/` (lowercase extensions on case-sensitive volumes — see the *Missing asset* note), or omit `treedir` from YAML and don't use `tree` on any slide.
 
 **PPTX locked during rebuild (Windows)** — close the generated presentation in PowerPoint and rebuild.
 

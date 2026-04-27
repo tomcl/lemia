@@ -90,6 +90,7 @@ Modification times of source markdown, assets, and template are compared against
 - **Module structure** — prefer file sections within one module over extra module boundaries. Non-local shared types go in `BuildTypes`. Keep asset concerns separate from presentation concerns.
 - **`@@` spacing markers** — allowed anywhere (not context-restricted). Sit on paragraph boundaries. Ignored around tables. `@@` inside a list breaks it into two blocks.
 - **Generated markdown** — use explicit absolute image paths, not Pandoc resource-path lookup.
+- **File-extension casing** — lecture and tree-image asset extensions must be lowercase (`.png`, `.jpg`, `.jpeg`, `.mmd`, `.pptx`, `.md`, `.svg`). Asset enumeration uses `Directory.GetFiles(..., "*.png")`-style globs which are case-sensitive on Linux and case-sensitive APFS; mixed-case extensions silently disappear there. Internal extension comparisons use `equalsIgnoreCase` so reads on existing decks still work; the constraint is on filenames authored into `lectures/` and `treeDir/`.
 - Use `Result` for expected control flow; exceptions for genuinely unexpected situations.
 
 ## Test Structure
