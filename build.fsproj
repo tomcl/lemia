@@ -68,9 +68,7 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Fake.Core.Target" Version="6.*" />
-    <PackageReference Include="Fake.Core.ReleaseNotes" Version="6.*" />
     <PackageReference Include="Fake.IO.FileSystem" Version="6.*" />
-    <PackageReference Include="Fake.DotNet.Cli" Version="6.*" />
     <PackageReference Include="DocumentFormat.OpenXml" Version="3.2.0" />
     <PackageReference Include="SixLabors.Fonts" Version="2.0.*" />
     <PackageReference Include="SixLabors.ImageSharp" Version="3.1.12" />

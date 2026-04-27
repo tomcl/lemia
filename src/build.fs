@@ -164,6 +164,7 @@ let knownTargets =
         "ZipDistribution"
         "Rebuild"
         "Default"
+        "CountLines"
     ]
 
 let projectSourceFiles =
@@ -545,7 +546,27 @@ let printBuildFailure showBacktrace (ex: exn) =
     else
         eprintfn "Build failed: %s" ex.Message
 
+let countFSharpLines (rootPath: string) : int64 =
+    if String.IsNullOrWhiteSpace rootPath then
+        invalidArg (nameof rootPath) "Root path must not be empty."
+
+    if not (Directory.Exists rootPath) then
+        invalidArg (nameof rootPath) $"Directory does not exist: {rootPath}"
+
+    Directory.EnumerateFiles(rootPath, "*.fs", SearchOption.AllDirectories)
+    |> Seq.sumBy (fun filePath ->
+        File.ReadLines(filePath)
+        |> Seq.length
+        |> int64)
+
 let configureTargets outputTempMd debugMeta logEnabled treeDirOverride =
+
+    Target.create "CountLines" (fun _ ->
+        let rootPath = paths.RepoRoot
+        let lineCount = countFSharpLines rootPath
+        printfn $"Total lines of F# code in '{rootPath}': {lineCount}"
+    )
+
     Target.create "Clean" (fun _ ->
         Shell.cleanDirs [ paths.OutDir; paths.TempDir ]
     )
