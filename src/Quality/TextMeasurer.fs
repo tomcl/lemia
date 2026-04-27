@@ -1,5 +1,8 @@
 module TextMeasurer
 
+open System
+open System.IO
+open System.Reflection
 open SixLabors.Fonts
 open TextPlaceholderLayout
 
@@ -31,28 +34,49 @@ let typefaceNameForFontKind = function
     | Body -> "Calibri"
     | Monospace -> "Consolas"
 
+/// Bundled OFL-licensed fallback fonts. Loaded once into a private collection so the
+/// build is deterministic regardless of which system fonts happen to be installed.
+/// `Carlito` is metric-compatible with Calibri; `JetBrains Mono` provides a clean
+/// monospace fallback for Consolas. The TTFs ship under `fonts/` next to the binary.
+let private bundledFontCollection = lazy (
+    let collection = FontCollection()
+    let baseDir = AppContext.BaseDirectory
+    let fontsDir = Path.Combine(baseDir, "fonts")
+
+    if Directory.Exists fontsDir then
+        for ttf in Directory.EnumerateFiles(fontsDir, "*.ttf") do
+            collection.Add ttf |> ignore
+
+    collection)
+
+let private tryGetBundledFont (name: string) =
+    match bundledFontCollection.Value.TryGet name with
+    | true, family -> Some family
+    | false, _ -> None
+
 let private tryGetSystemFont (name: string) =
     match SystemFonts.TryGet name with
     | true, family -> Some family
     | false, _ -> None
 
-let private resolveFamily (preferred: string) (fallbacks: string list) =
-    let candidates = preferred :: fallbacks
+/// Resolves the first available family in priority order. Each name is checked
+/// against the system font collection first (so Windows users still get true
+/// Calibri/Consolas metrics) and falls back to the bundled OFL fonts.
+let private resolveFamily (priority: string list) =
+    let tryEither name =
+        tryGetSystemFont name |> Option.orElseWith (fun () -> tryGetBundledFont name)
 
-    candidates
-    |> List.tryPick tryGetSystemFont
+    priority
+    |> List.tryPick tryEither
     |> Option.defaultWith (fun () ->
-        let attempted = System.String.Concat(candidates |> List.map (fun s -> s + " ") :> seq<string>)
-        failwithf "TextMeasurer: no usable system font found among [%s]" (attempted.TrimEnd ' '))
+        let attempted = String.concat ", " priority
+        failwithf "TextMeasurer: no usable font found among [%s]. Bundled fallbacks should live under %s/fonts/." attempted (AppContext.BaseDirectory.TrimEnd Path.DirectorySeparatorChar))
 
-// Resolved once on first use. A later phase will replace the system-font lookups
-// with bundled OFL fallbacks (Carlito for body, JetBrains Mono / Liberation Mono
-// for monospace) so the build is fully deterministic on Linux/macOS.
 let private bodyFamily =
-    lazy (resolveFamily "Calibri" [ "Carlito"; "Arial"; "Liberation Sans"; "DejaVu Sans" ])
+    lazy (resolveFamily [ "Calibri"; "Carlito"; "Arial"; "Liberation Sans"; "DejaVu Sans" ])
 
 let private monoFamily =
-    lazy (resolveFamily "Consolas" [ "Courier New"; "Liberation Mono"; "DejaVu Sans Mono" ])
+    lazy (resolveFamily [ "Consolas"; "JetBrains Mono"; "Courier New"; "Liberation Mono"; "DejaVu Sans Mono" ])
 
 let private familyFor = function
     | Body -> bodyFamily.Value

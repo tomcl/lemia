@@ -193,21 +193,38 @@ let private mermaidBuildDependencies (toolPaths: ToolPaths) =
 let ensureDir (p: string) =
     Directory.CreateDirectory p |> ignore
 
+let private pandocInstallHint () =
+    match currentPlatform with
+    | Windows -> "Please install Pandoc from https://pandoc.org/installing.html (Windows .msi installer)."
+    | MacOS -> "Please install Pandoc with: brew install pandoc"
+    | Linux -> "Please install Pandoc via your package manager (e.g. apt install pandoc) or from https://pandoc.org/installing.html"
+
+let private mermaidInstallHint () =
+    match currentPlatform with
+    | Windows ->
+        let npmCmd = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm", "npm.cmd")
+        if File.Exists npmCmd then "Mermaid CLI is not installed. Run: npm install -g @mermaid-js/mermaid-cli"
+        else "Node.js is not installed. Install Node.js from https://nodejs.org, then run: npm install -g @mermaid-js/mermaid-cli"
+    | MacOS ->
+        "Mermaid CLI is not installed. Run: brew install mermaid-cli  (or: npm install -g @mermaid-js/mermaid-cli)"
+    | Linux ->
+        "Mermaid CLI is not installed. Run: npm install -g @mermaid-js/mermaid-cli  (Node.js required first)"
+
 let checkBinariesExist (toolPaths: ToolPaths) =
     if not <| File.Exists toolPaths.MmdcCmd then
         printfn $"Mermaid-Cli mmdc not found at: {toolPaths.MmdcCmd}"
-        let npmCmd = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm", "npm.cmd")
-        if not (File.Exists npmCmd) then
-            failwith "Node.js is not installed. Install Node.js from https://nodejs.org, then run: npm install -g @mermaid-js/mermaid-cli"
-        else
-            failwith "Mermaid CLI is not installed. Run: npm install -g @mermaid-js/mermaid-cli"
+        failwith (mermaidInstallHint ())
 
     if not <| File.Exists toolPaths.PandocExe then
         printfn $"Pandoc not found at: {toolPaths.PandocExe}"
-        failwith "Please install Pandoc from https://pandoc.org/installing.html (use the Windows .msi installer)"
+        failwith (pandocInstallHint ())
 
+/// PowerPoint figure export is Windows-only (drives PowerPoint via COM). On other
+/// platforms this is a no-op and BuildFiguresFromPptx becomes informational.
 let checkPowerPointExists () =
-    if not <| PptFigureRendering.isPowerPointAvailable () then
+    if not (isWindowsPlatform ()) then
+        ()
+    elif not <| PptFigureRendering.isPowerPointAvailable () then
         printfn "Microsoft PowerPoint was not found."
         failwith "Please install Microsoft PowerPoint."
 
@@ -502,7 +519,8 @@ let private runStandaloneBuild (paths: StandalonePaths) outputTempMd debugMeta l
     if not (File.Exists paths.Template) then
         failwithf "Reference PPTX template not found at: %s" paths.Template
 
-    SlideAssetsPpt.pptxFigureBuild (standalonePptFigurePaths paths) logEnabled assetBuildDependencies
+    if isWindowsPlatform () then
+        SlideAssetsPpt.pptxFigureBuild (standalonePptFigurePaths paths) logEnabled assetBuildDependencies
     SlideAssetsImages.generateImageAssets (standaloneImagePaths paths) logEnabled assetBuildDependencies
     SlideAssetsMermaid.generateMermaidSVGs toolPaths (standaloneMermaidPaths paths) logEnabled (mermaidBuildDependencies toolPaths)
     TransformSlides.createPresentationFiles toolPaths (standalonePresentationPaths paths) Seq.empty outputTempMd debugMeta logEnabled treeDirOverride
@@ -541,7 +559,10 @@ let configureTargets outputTempMd debugMeta logEnabled treeDirOverride =
     )
 
     Target.create "BuildFiguresFromPptx" (fun _ ->
-        SlideAssetsPpt.pptxFigureBuild pptFigurePaths logEnabled assetBuildDependencies
+        if isWindowsPlatform () then
+            SlideAssetsPpt.pptxFigureBuild pptFigurePaths logEnabled assetBuildDependencies
+        else
+            log true "PowerPoint figure export skipped — Windows-only feature."
     )
 
     Target.create "BuildMermaidSVGs" (fun _ ->
@@ -554,7 +575,7 @@ let configureTargets outputTempMd debugMeta logEnabled treeDirOverride =
             TransformSlides.createPresentationFiles toolPaths presentationPaths projectSourceFiles outputTempMd debugMeta logEnabled treeDirOverride
 
         match rebuilt with
-        | [| presentation |] ->
+        | [| presentation |] when isWindowsPlatform () ->
             log logEnabled $"Opening rebuilt presentation in PowerPoint: {presentation}"
             PptFigureRendering.openPresentation presentation
         | _ ->

@@ -8,6 +8,85 @@ open System.Diagnostics
 open System.Security.Cryptography
 open ErrorHandling
 
+/// Platforms the build supports as first-class targets. Linux is treated like macOS
+/// for tool resolution since it shares the POSIX layout.
+type Platform =
+    | Windows
+    | MacOS
+    | Linux
+
+/// Resolves the platform we should behave as. Honours `DECASLIDES_FORCE_PLATFORM`
+/// (`windows` | `macos` | `linux`) so a Windows dev box can exercise the macOS code
+/// path; otherwise reflects the actual OS.
+let currentPlatform : Platform =
+    let overrideValue =
+        Environment.GetEnvironmentVariable "DECASLIDES_FORCE_PLATFORM"
+        |> Option.ofObj
+        |> Option.map (fun s -> s.Trim().ToLowerInvariant())
+        |> Option.filter (String.IsNullOrEmpty >> not)
+
+    match overrideValue with
+    | Some "windows" -> Windows
+    | Some "macos" | Some "osx" | Some "darwin" -> MacOS
+    | Some "linux" -> Linux
+    | Some other ->
+        let message = $"Unknown DECASLIDES_FORCE_PLATFORM value '{other}'. Expected one of: windows, macos, linux."
+        raisePresentationBuildError (UnknownError message)
+    | None ->
+        if OperatingSystem.IsWindows() then Windows
+        elif OperatingSystem.IsMacOS() then MacOS
+        else Linux
+
+let isWindowsPlatform () = currentPlatform = Windows
+let isMacOSPlatform () = currentPlatform = MacOS
+
+/// Walks the OS PATH variable looking for an executable. Pure-managed equivalent of
+/// `which` / `where`. Returns the first match or `None`. Honours platform-specific
+/// extension conventions: on Windows we try `.exe`, `.cmd`, `.bat` if missing.
+let tryFindOnPath (executable: string) : string option =
+    let pathVar = Environment.GetEnvironmentVariable "PATH"
+
+    if String.IsNullOrEmpty pathVar then
+        None
+    else
+        let separator = Path.PathSeparator
+        let directories = pathVar.Split([| separator |], StringSplitOptions.RemoveEmptyEntries)
+
+        let extensions =
+            match currentPlatform with
+            | Windows ->
+                if Path.HasExtension executable then [ "" ]
+                else [ ""; ".exe"; ".cmd"; ".bat" ]
+            | _ -> [ "" ]
+
+        directories
+        |> Array.tryPick (fun dir ->
+            let trimmed = dir.Trim()
+            if trimmed = "" then None
+            else
+                extensions
+                |> List.tryPick (fun ext ->
+                    let candidate = Path.Combine(trimmed, executable + ext)
+                    if File.Exists candidate then Some candidate else None))
+
+/// Resolves a tool path using the standard precedence:
+/// 1. `envOverride` env var, if set, used verbatim (escape hatch).
+/// 2. Each path in `candidates` checked for existence in order.
+/// 3. `pathExecutable` walked through OS PATH.
+/// Returns the resolved path or `None` so callers can decide whether to fail or warn.
+let tryResolveToolPath (envOverride: string) (candidates: string list) (pathExecutable: string) : string option =
+    let fromEnv =
+        Environment.GetEnvironmentVariable envOverride
+        |> Option.ofObj
+        |> Option.filter (String.IsNullOrWhiteSpace >> not)
+
+    match fromEnv with
+    | Some explicit -> Some explicit
+    | None ->
+        match candidates |> List.tryFind File.Exists with
+        | Some hit -> Some hit
+        | None -> tryFindOnPath pathExecutable
+
 /// Parses a float using invariant culture (dot as decimal separator), returning None on failure.
 let tryParseFloatInvariant (s: string) : float option =
     match Double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture) with

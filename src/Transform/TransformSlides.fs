@@ -13,21 +13,53 @@ open ErrorHandling
 let printAlways = log true
 
 
-/// Discovers the expected installation paths for Pandoc and Mermaid CLI.
-/// The returned record may contain paths that do not exist; callers are expected to validate them.
+/// Per-platform candidate paths for the Pandoc binary, in priority order.
+/// PATH is consulted as a final fallback by `tryResolveToolPath`.
+let private pandocCandidates () =
+    match currentPlatform with
+    | Windows ->
+        let localAppData = Environment.GetFolderPath Environment.SpecialFolder.LocalApplicationData
+        let programFiles = Environment.GetFolderPath Environment.SpecialFolder.ProgramFiles
+        [ Path.Combine(localAppData, "Pandoc", "pandoc.exe")
+          Path.Combine(programFiles, "Pandoc", "pandoc.exe") ]
+    | MacOS ->
+        [ "/opt/homebrew/bin/pandoc"
+          "/usr/local/bin/pandoc"
+          "/usr/bin/pandoc" ]
+    | Linux ->
+        [ "/usr/local/bin/pandoc"
+          "/usr/bin/pandoc" ]
+
+/// Per-platform candidate paths for the Mermaid CLI binary.
+let private mmdcCandidates () =
+    match currentPlatform with
+    | Windows ->
+        let appData = Environment.GetFolderPath Environment.SpecialFolder.ApplicationData
+        [ Path.Combine(appData, "npm", "mmdc.cmd")
+          Path.Combine(appData, "npm", "mmdc.ps1") ]
+    | MacOS ->
+        [ "/opt/homebrew/bin/mmdc"
+          "/usr/local/bin/mmdc" ]
+    | Linux ->
+        [ "/usr/local/bin/mmdc"
+          "/usr/bin/mmdc" ]
+
+/// Discovers the installation paths for Pandoc and Mermaid CLI on the current
+/// (or forced) platform. The returned record may contain paths that do not exist;
+/// `checkBinariesExist` validates them and produces platform-aware install hints.
+/// Honours `DECASLIDES_PANDOC` and `DECASLIDES_MMDC` env vars as escape hatches.
 let discoverToolPaths () =
-    let localAppData =
-        Environment.GetFolderPath Environment.SpecialFolder.LocalApplicationData
+    let resolved overrideName candidates pathExecutable =
+        tryResolveToolPath overrideName candidates pathExecutable
+        |> Option.defaultValue (
+            // No hit anywhere — fall back to the first candidate so error messages
+            // point at the canonical install location for this platform.
+            match candidates with
+            | first :: _ -> first
+            | [] -> pathExecutable)
 
-    let npmPath =
-        Environment.GetFolderPath Environment.SpecialFolder.ApplicationData
-        |> fun p -> Path.Combine(p, "npm")
-
-    let pandocPath =
-        Path.Combine(localAppData, "Pandoc")
-
-    { PandocExe = Path.Combine(pandocPath, "pandoc.exe")
-      MmdcCmd = Path.Combine(npmPath, "mmdc.cmd") }
+    { PandocExe = resolved "DECASLIDES_PANDOC" (pandocCandidates ()) "pandoc"
+      MmdcCmd = resolved "DECASLIDES_MMDC" (mmdcCandidates ()) "mmdc" }
 
 /// Rebuilds one markdown presentation when its inputs, assets, or tree-image directory have changed.
 let rebuildOnePresentation
@@ -72,9 +104,11 @@ let rebuildOnePresentation
               SharedAssetDir = Some sharedAssetDir
               AssetCacheDir = Path.Combine(paths.AssetCacheDir, "mermaid") }
 
+        // Pandoc's --resource-path separator is `;` on Windows and `:` elsewhere.
+        // Use Path.PathSeparator so the string parses correctly on both.
         let allAssetPaths =
             [ Path.GetDirectoryName md; lectureAssetDir; sharedAssetDir ]
-            |> String.concat ";"
+            |> String.concat (string Path.PathSeparator)
 
         let lectureAssetFiles = getFilesRecursive lectureAssetDir
         let sharedAssetFiles = getFilesRecursive sharedAssetDir

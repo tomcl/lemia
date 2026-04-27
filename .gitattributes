@@ -1,0 +1,20 @@
+* text=auto eol=lf
+
+# Shell scripts must use LF — they're invoked on macOS / Linux.
+*.sh text eol=lf
+
+# Windows-only artefacts keep CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Treat font files as binary.
+*.ttf binary
+*.otf binary
+
+# Treat compiled PPTX (zip) and image binaries explicitly.
+*.pptx binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
