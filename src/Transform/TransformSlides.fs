@@ -200,7 +200,6 @@ let rebuildOnePresentation
                 |> DeckQualityCorrect.replaceUserSpacingMarkersInAllSlides
                 |> PptxEditing.addSlideImagesInPlace slideImagePaths pictureFiles outPptx
                 |> HandleCodeBlocks.applyCodeBlocksInAllSlides
-                |> PptxLineEditing.applyAllParagraphSpacingInPlace outPptx
                 |> DeckQualityCorrect.applyFontSizesInAllSlides
                 |> DeckQualityCorrect.assertNoUnreplacedUserSpacingMarkers
                 |> (fun state ->

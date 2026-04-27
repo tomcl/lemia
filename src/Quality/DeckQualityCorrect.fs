@@ -11,7 +11,7 @@ open Utilities
 open DefaultParameters
 open TextPlaceholderMeasurement
 
-/// Determines precision of binary searches for firring font sizes.
+/// Determines precision of binary searches for fitting font sizes.
 let private autosizeTolerancePts = 0.05
 
 /// Distance below line wrapping "cliff" that a chosen autosize bound must respect.
@@ -337,9 +337,7 @@ let applyFontSizingInSlide (deckMeta: DeckMetaData) (slideMdMap: Map<int, Resolv
 
     changed
 
-/// Checks if there are any font sizing overrides specified at the deck level or in any slide metadata,
-/// in fact there is always a deck-level override - so this function is irrelevant. It therefore
-/// always returns true and should be removed.
+/// Checks whether deck-level or slide-level font sizing is configured.
 let private hasAnyFontSizing (deckMeta: DeckMetaData) (slideMdMap: Map<int, ResolvedOutputSlideData>) =
     deckMeta.GlobalTextFontSize > 0
     || deckMeta.GlobalTextSubListFontSize > 0

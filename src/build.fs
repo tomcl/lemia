@@ -574,12 +574,32 @@ let configureTargets outputTempMd debugMeta logEnabled treeDirOverride =
         let rebuilt =
             TransformSlides.createPresentationFiles toolPaths presentationPaths projectSourceFiles outputTempMd debugMeta logEnabled treeDirOverride
 
+        // When exactly one deck rebuilt, open it for the user. On Windows we drive
+        // PowerPoint via COM (preserves the existing single-instance reuse). On macOS
+        // and Linux we hand off to the OS default handler (PowerPoint for Mac, Keynote,
+        // LibreOffice — whichever is registered for `.pptx`). Failures to launch the
+        // opener don't fail the build — the deck still exists at the logged path.
+        let tryStartOpener (logEnabledForFailure: bool) (executable: string) (path: string) =
+            try
+                System.Diagnostics.Process.Start(executable, [| path |]) |> ignore
+            with ex ->
+                log logEnabledForFailure $"Could not open presentation automatically with '{executable}': {ex.Message}"
+
+        let openRebuiltPresentation (presentation: string) =
+            match currentPlatform with
+            | Windows ->
+                log logEnabled $"Opening rebuilt presentation in PowerPoint: {presentation}"
+                PptFigureRendering.openPresentation presentation
+            | MacOS ->
+                log logEnabled $"Opening rebuilt presentation: {presentation}"
+                tryStartOpener logEnabled "open" presentation
+            | Linux ->
+                log logEnabled $"Opening rebuilt presentation: {presentation}"
+                tryStartOpener logEnabled "xdg-open" presentation
+
         match rebuilt with
-        | [| presentation |] when isWindowsPlatform () ->
-            log logEnabled $"Opening rebuilt presentation in PowerPoint: {presentation}"
-            PptFigureRendering.openPresentation presentation
-        | _ ->
-            ()
+        | [| presentation |] -> openRebuiltPresentation presentation
+        | _ -> ()
     )
 
     Target.create "PublishCliApp" (fun _ ->

@@ -24,7 +24,6 @@
     <Compile Include="src\Pptx\PptxFooter.fs" />
     <Compile Include="src\Pptx\PptxMath.fs" />
     <Compile Include="src\Pptx\PptxAlign.fs" />
-    <Compile Include="src\Pptx\PptxLineEditing.fs" />
     <Compile Include="src\Preprocess\PreprocessMetadata.fs" />
     <Compile Include="src\Preprocess\PreprocessParsing.fs" />
     <Compile Include="src\Preprocess\PreprocessDeck.fs" />
