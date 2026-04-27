@@ -12,6 +12,41 @@ open ErrorHandling
 
 let printAlways = log true
 
+let private normalizeMarkdownSelection (lecturesDir: string) (selection: string) =
+    let baseSelection = selection.Trim()
+    let rawCandidates =
+        if Path.HasExtension baseSelection then
+            [ baseSelection ]
+        else
+            [ baseSelection + ".md"; baseSelection ]
+
+    let fullCandidates =
+        rawCandidates
+        |> List.map (fun candidate ->
+            if Path.IsPathRooted candidate then
+                Path.GetFullPath candidate
+            else
+                Path.GetFullPath (Path.Combine(lecturesDir, candidate)))
+
+    let selectedPath =
+        fullCandidates
+        |> List.tryFind File.Exists
+        |> Option.defaultWith (fun () ->
+            let searched = fullCandidates |> String.concat "; "
+            failwithf "Selected markdown file was not found. Tried: %s" searched)
+
+    let relativeToLectures = Path.GetRelativePath(lecturesDir, selectedPath)
+    let isOutsideLectures =
+        relativeToLectures = ".."
+        || relativeToLectures.StartsWith(".." + string Path.DirectorySeparatorChar, StringComparison.Ordinal)
+        || relativeToLectures.StartsWith(".." + string Path.AltDirectorySeparatorChar, StringComparison.Ordinal)
+        || Path.IsPathRooted relativeToLectures
+
+    if isOutsideLectures then
+        failwithf "Selected markdown file must be inside lectures directory: %s" lecturesDir
+
+    selectedPath
+
 
 /// Per-platform candidate paths for the Pandoc binary, in priority order.
 /// PATH is consulted as a final fallback by `tryResolveToolPath`.
@@ -239,11 +274,17 @@ let createPresentationFiles
     (outputTempMd: bool)
     (debugMeta: bool)
     (logEnabled: bool)
-    (treeDirOverride: string option) 
+    (treeDirOverride: string option)
+    (lectureSelection: string option)
     =
     validateAssetCollisions paths.LecturesDir
 
-    let mdFiles = Directory.GetFiles(paths.LecturesDir, "*.md", SearchOption.AllDirectories)
+    let mdFiles =
+        match lectureSelection with
+        | Some selection when not (String.IsNullOrWhiteSpace selection) ->
+            [| normalizeMarkdownSelection paths.LecturesDir selection |]
+        | _ ->
+            Directory.GetFiles(paths.LecturesDir, "*.md", SearchOption.AllDirectories)
 
     let rebuild =
         rebuildOnePresentation

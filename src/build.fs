@@ -150,6 +150,14 @@ let presentationPaths: PresentationPaths =
 
 let knownTargets =
     [
+        "ListTargets"
+        "Restore"
+        "CompileApp"
+        "CompileTests"
+        "Compile"
+        "Test"
+        "VerifyFast"
+        "Verify"
         "Clean"
         "CleanCache"
         "Setup"
@@ -386,6 +394,12 @@ let resolveTargetName (args: string[]) =
             elif equalsIgnoreCase arg "--treedir"
                  || equalsIgnoreCase arg "-td" then
                 if index + 1 < args.Length then findRequested (index + 2) else None
+            elif equalsIgnoreCase arg "--lecture"
+                 || equalsIgnoreCase arg "-md" then
+                if index + 1 < args.Length then findRequested (index + 2) else None
+            elif equalsIgnoreCase arg "--testfilter"
+                 || equalsIgnoreCase arg "-tf" then
+                if index + 1 < args.Length then findRequested (index + 2) else None
             elif arg.StartsWith("-") then
                 findRequested (index + 1)
             else
@@ -442,6 +456,9 @@ let displayHelp() =
     knownTargets |> List.iter (fun target -> printfn "  %s" target)
     printfn "Options:"
     printfn "  --target, -t <target>   Specify the target to run (default: Default)"
+    printfn "  --lecture, -md <path>   Build only one markdown file (relative to lectures/ or absolute path)"
+    printfn "  --noopen                Do not open PowerPoint when one presentation is rebuilt"
+    printfn "  --testfilter, -tf <expr>  Apply test filter expression for the Test target"
     printfn "  --backtrace, -b         Show full backtrace on errors"
     printfn "  --log, -l               Print full processing log output"
     printfn "  --treedir, -td <path>   Override the tree picture directory for all presentations"
@@ -463,6 +480,7 @@ let private displayStandaloneHelp() =
     printfn ""
     printfn "Standalone options:"
     printfn "  --workspace <path>     Use the supplied workspace root instead of the current directory"
+    printfn "  --lecture, -md <path>  Build only one markdown file (relative to lectures/ or absolute path)"
     printfn "  --log, -l              Print full processing log output"
     printfn "  --treedir, -td <path>  Override the tree picture directory for all presentations"
     printfn "  --savetmp, -st         Save temporary markdown files for debugging"
@@ -480,6 +498,10 @@ let private tryGetStandaloneCommand (args: string[]) =
                 if index + 1 < args.Length then loop (index + 2) else Some "help"
             elif equalsIgnoreCase arg "--treedir" || equalsIgnoreCase arg "-td" then
                 if index + 1 < args.Length then loop (index + 2) else Some "help"
+            elif equalsIgnoreCase arg "--lecture" || equalsIgnoreCase arg "-md" then
+                if index + 1 < args.Length then loop (index + 2) else Some "help"
+            elif equalsIgnoreCase arg "--testfilter" || equalsIgnoreCase arg "-tf" then
+                if index + 1 < args.Length then loop (index + 2) else Some "help"
             elif arg.StartsWith("-", StringComparison.Ordinal) then
                 loop (index + 1)
             elif equalsIgnoreCase arg "build" || equalsIgnoreCase arg "clean" || equalsIgnoreCase arg "help" then
@@ -496,7 +518,7 @@ let private tryGetPositionalArg (args: string[]) =
         else
             let arg = args.[index]
 
-            if equalsIgnoreCase arg "--workspace" || equalsIgnoreCase arg "--treedir" || equalsIgnoreCase arg "-td" || equalsIgnoreCase arg "--target" || equalsIgnoreCase arg "-t" then
+            if equalsIgnoreCase arg "--workspace" || equalsIgnoreCase arg "--treedir" || equalsIgnoreCase arg "-td" || equalsIgnoreCase arg "--target" || equalsIgnoreCase arg "-t" || equalsIgnoreCase arg "--testfilter" || equalsIgnoreCase arg "-tf" || equalsIgnoreCase arg "--lecture" || equalsIgnoreCase arg "-md" then
                 if index + 1 < args.Length then loop (index + 2) else None
             elif arg.StartsWith("-", StringComparison.Ordinal) then
                 loop (index + 1)
@@ -511,7 +533,7 @@ let private isFakeInvocation (args: string[]) =
         | Some arg -> knownTargets |> List.exists (fun target -> equalsIgnoreCase target arg)
         | None -> false)
 
-let private runStandaloneBuild (paths: StandalonePaths) outputTempMd debugMeta logEnabled treeDirOverride =
+let private runStandaloneBuild (paths: StandalonePaths) outputTempMd debugMeta logEnabled treeDirOverride lectureSelection =
     standaloneWorkspaceSubdirectories paths |> List.iter ensureDir
 
     checkBinariesExist toolPaths
@@ -524,7 +546,7 @@ let private runStandaloneBuild (paths: StandalonePaths) outputTempMd debugMeta l
         SlideAssetsPpt.pptxFigureBuild (standalonePptFigurePaths paths) logEnabled assetBuildDependencies
     SlideAssetsImages.generateImageAssets (standaloneImagePaths paths) logEnabled assetBuildDependencies
     SlideAssetsMermaid.generateMermaidSVGs toolPaths (standaloneMermaidPaths paths) logEnabled (mermaidBuildDependencies toolPaths)
-    TransformSlides.createPresentationFiles toolPaths (standalonePresentationPaths paths) Seq.empty outputTempMd debugMeta logEnabled treeDirOverride
+    TransformSlides.createPresentationFiles toolPaths (standalonePresentationPaths paths) Seq.empty outputTempMd debugMeta logEnabled treeDirOverride lectureSelection
     |> ignore
 
 let private runStandaloneClean (paths: StandalonePaths) =
@@ -559,7 +581,50 @@ let countFSharpLines (rootPath: string) : int64 =
         |> Seq.length
         |> int64)
 
-let configureTargets outputTempMd debugMeta logEnabled treeDirOverride =
+let configureTargets outputTempMd debugMeta logEnabled treeDirOverride testFilter noOpen lectureSelection =
+
+    let solutionFile = Path.Combine(paths.RepoRoot, "build.sln")
+    let testsProjectFile = Path.Combine(paths.RepoRoot, "tests", "DecaSlides.Tests", "DecaSlides.Tests.fsproj")
+
+    Target.create "ListTargets" (fun _ ->
+        knownTargets
+        |> List.iter (printfn "%s")
+    )
+
+    Target.create "Restore" (fun _ ->
+        let restoreTarget =
+            if File.Exists solutionFile then solutionFile
+            else paths.ProjectFile
+        runQuiet "dotnet" $"restore \"{restoreTarget}\""
+    )
+
+    Target.create "CompileApp" (fun _ ->
+        runQuiet "dotnet" $"build \"{paths.ProjectFile}\" --no-restore"
+    )
+
+    Target.create "CompileTests" (fun _ ->
+        if not (File.Exists testsProjectFile) then
+            failwithf "Tests project not found at: %s" testsProjectFile
+
+        runQuiet "dotnet" $"build \"{testsProjectFile}\" --no-restore"
+    )
+
+    Target.create "Compile" ignore
+
+    Target.create "Test" (fun _ ->
+        if not (File.Exists testsProjectFile) then
+            failwithf "Tests project not found at: %s" testsProjectFile
+
+        let filterArg =
+            match testFilter with
+            | Some filter when not (String.IsNullOrWhiteSpace filter) -> $" --filter \"{filter}\""
+            | _ -> ""
+
+        runQuiet "dotnet" $"test \"{testsProjectFile}\" --no-build --no-restore{filterArg}"
+    )
+
+    Target.create "VerifyFast" ignore
+    Target.create "Verify" ignore
 
     Target.create "CountLines" (fun _ ->
         let rootPath = paths.RepoRoot
@@ -593,7 +658,7 @@ let configureTargets outputTempMd debugMeta logEnabled treeDirOverride =
 
     Target.create "BuildPresentations" (fun _ ->
         let rebuilt =
-            TransformSlides.createPresentationFiles toolPaths presentationPaths projectSourceFiles outputTempMd debugMeta logEnabled treeDirOverride
+            TransformSlides.createPresentationFiles toolPaths presentationPaths projectSourceFiles outputTempMd debugMeta logEnabled treeDirOverride lectureSelection
 
         // When exactly one deck rebuilt, open it for the user. On Windows we drive
         // PowerPoint via COM (preserves the existing single-instance reuse). On macOS
@@ -618,9 +683,12 @@ let configureTargets outputTempMd debugMeta logEnabled treeDirOverride =
                 log logEnabled $"Opening rebuilt presentation: {presentation}"
                 tryStartOpener logEnabled "xdg-open" presentation
 
-        match rebuilt with
-        | [| presentation |] -> openRebuiltPresentation presentation
-        | _ -> ()
+        if noOpen then
+            log logEnabled "Skipping automatic presentation opening because --noopen was specified."
+        else
+            match rebuilt with
+            | [| presentation |] -> openRebuiltPresentation presentation
+            | _ -> ()
     )
 
     Target.create "PublishCliApp" (fun _ ->
@@ -676,6 +744,15 @@ let configureTargets outputTempMd debugMeta logEnabled treeDirOverride =
         "Default"
         |> ignore
 
+    "Restore" ==> "CompileApp" |> ignore
+    "Restore" ==> "CompileTests" |> ignore
+    "CompileApp" ==> "Compile" |> ignore
+    "CompileTests" ==> "Compile" |> ignore
+    "CompileTests" ==> "Test" |> ignore
+    "Compile" ==> "VerifyFast" |> ignore
+    "Test" ==> "VerifyFast" |> ignore
+    "VerifyFast" ==> "Verify" |> ignore
+
     "Clean" ==> "Rebuild" |> ignore
     "Default" ==> "Rebuild" |> ignore
 
@@ -689,6 +766,9 @@ let main args =
     let debugMeta = shouldDebugMeta args
     let logEnabled = shouldLog args
     let treeDirOverride = tryGetArgValue ["--treedir"; "-td"] args
+    let testFilter = tryGetArgValue ["--testfilter"; "-tf"] args
+    let lectureSelection = tryGetArgValue ["--lecture"; "-md"] args
+    let noOpen = inArgs ["--noopen"] args
     let help = shouldDisplayHelp args
 
     if help then
@@ -698,7 +778,7 @@ let main args =
         try
             match resolveTargetName args with
             | Ok targetName ->
-                configureTargets outputTemp debugMeta logEnabled treeDirOverride
+                configureTargets outputTemp debugMeta logEnabled treeDirOverride testFilter noOpen lectureSelection
                 Target.runOrDefaultWithArguments targetName
                 0
             | Error message ->
@@ -715,6 +795,7 @@ let standaloneMain args =
     let debugMeta = shouldDebugMeta args
     let logEnabled = shouldLog args
     let treeDirOverride = tryGetArgValue ["--treedir"; "-td"] args
+    let lectureSelection = tryGetArgValue ["--lecture"; "-md"] args
     let workspaceRoot = tryGetArgValue ["--workspace"] args |> Option.defaultValue (Directory.GetCurrentDirectory())
 
     try
@@ -722,7 +803,7 @@ let standaloneMain args =
 
         match tryGetStandaloneCommand args with
         | Some "build" ->
-            runStandaloneBuild standalonePaths outputTemp debugMeta logEnabled treeDirOverride
+            runStandaloneBuild standalonePaths outputTemp debugMeta logEnabled treeDirOverride lectureSelection
             0
         | Some "clean" ->
             runStandaloneClean standalonePaths

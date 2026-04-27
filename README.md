@@ -126,9 +126,20 @@ Sample decks included:
 - `dotnet run --project build.fsproj -- --target <Target>`
 - `dotnet run --project build.fsproj -- --help`
 
-Available targets: `Setup`, `BuildFiguresFromPptx`, `BuildMermaidSVGs`, `BuildPresentations`, `Default`, `Rebuild`, `Clean`, `CleanCache`
+Available targets: `ListTargets`, `Restore`, `CompileApp`, `CompileTests`, `Compile`, `Test`, `VerifyFast`, `Verify`, `Setup`, `BuildFiguresFromPptx`, `BuildMermaidSVGs`, `BuildPresentations`, `Default`, `Rebuild`, `Clean`, `CleanCache`, `PublishCliApp`, `PrepareWorkspaceSkeleton`, `WriteLaunchers`, `AssembleDistribution`, `ZipDistribution`, `Publish`, `CountLines`
 
-Useful flags: `--log`, `--savetmp`, `--debugmeta`, `--backtrace`
+Useful flags: `--log`, `--savetmp`, `--debugmeta`, `--backtrace`, `--noopen`, `--lecture <path>`
+
+### Agent quick commands
+
+- `dotnet run --project build.fsproj -- --target ListTargets` — machine-friendly list of supported targets
+- `dotnet run --project build.fsproj -- --target Compile` — compile app and tests quickly
+- `dotnet run --project build.fsproj -- --target Test` — run tests from `tests/DecaSlides.Tests/DecaSlides.Tests.fsproj`
+- `dotnet run --project build.fsproj -- --target Test --testfilter "FullyQualifiedName~DeckQuality"` — run a filtered subset of tests
+- `dotnet run --project build.fsproj -- --target VerifyFast` — compile plus tests
+- `dotnet run --project build.fsproj -- --target Verify` — alias target that depends on `VerifyFast`
+- `dotnet run --project build.fsproj -- --target BuildPresentations --noopen` — build presentations without auto-opening PowerPoint
+- `dotnet run --project build.fsproj -- --target BuildPresentations --lecture "samples/my-first-lecture.md" --noopen` — build exactly one markdown lecture file
 
 ## How authoring works
 
