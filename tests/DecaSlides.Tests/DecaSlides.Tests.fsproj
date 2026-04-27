@@ -1,7 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net8.0-windows</TargetFramework>
-    <UseWPF>true</UseWPF>
+    <TargetFramework>net10.0</TargetFramework>
     <OutputType>Exe</OutputType>
     <GenerateProgramFile>false</GenerateProgramFile>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
@@ -33,6 +32,7 @@
     <Compile Include="..\..\src\quality\HandleCodeBlocks.fs" Link="Quality\HandleCodeBlocks.fs" />
     <Compile Include="..\..\src\Quality\MathMeasurements.fs" Link="Quality\MathMeasurements.fs" />
     <Compile Include="..\..\src\Quality\TextPlaceholderLayout.fs" Link="Quality\TextPlaceholderLayout.fs" />
+    <Compile Include="..\..\src\Quality\TextMeasurer.fs" Link="Quality\TextMeasurer.fs" />
     <Compile Include="..\..\src\Quality\TextPlaceholderMeasurement.fs" Link="Quality\TextPlaceholderMeasurement.fs" />
     <Compile Include="..\..\src\Pptx\PptxFonts.fs" Link="Pptx\PptxFonts.fs" />
     <Compile Include="..\..\src\Quality\DeckQualityDetect.fs" Link="Quality\DeckQualityDetect.fs" />
@@ -51,10 +51,17 @@
     <None Include="..\..\syntax\**\*" Link="syntax\%(RecursiveDir)%(Filename)%(Extension)">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <None Include="..\..\fonts\*.ttf" Link="fonts\%(Filename)%(Extension)">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="..\..\fonts\*-OFL.txt" Link="fonts\%(Filename)%(Extension)">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="DocumentFormat.OpenXml" Version="3.2.0" />
     <PackageReference Include="Expecto" Version="9.*" />
+    <PackageReference Include="SixLabors.Fonts" Version="2.0.*" />
     <PackageReference Include="SixLabors.ImageSharp" Version="3.1.12" />
     <PackageReference Include="TextMateSharp" Version="2.0.3" />
   </ItemGroup>

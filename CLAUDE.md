@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What This Project Does
 
-**decaslides** is a Windows-only F# tool that converts Pandoc-style markdown files into polished PowerPoint presentations. The pipeline: parse markdown + YAML metadata → generate assets (Mermaid diagrams, PowerPoint figure exports, named images) → run Pandoc to get a base `.pptx` → heavily post-process that PPTX with layout, fonts, tables, footers, tree panels, and quality corrections → open in PowerPoint.
+**decaslides** is a cross-platform F# tool (Windows + macOS) that converts Pandoc-style markdown files into polished PowerPoint presentations. The pipeline: parse markdown + YAML metadata → generate assets (Mermaid diagrams, PowerPoint figure exports, named images) → run Pandoc to get a base `.pptx` → heavily post-process that PPTX with layout, fonts, tables, footers, tree panels, and quality corrections → open in PowerPoint. PowerPoint figure export (`.pptx → PNG`) is Windows-only because it drives PowerPoint via COM; everything else runs on either OS.
 
 ## Commands
 
@@ -30,7 +30,18 @@ dotnet test tests/DecaSlides.Tests
 dotnet run --project tests/DecaSlides.Tests/DecaSlides.Tests.fsproj
 ```
 
-External prerequisites checked by the `Setup` target: .NET 8 SDK, Microsoft PowerPoint (COM interop), Pandoc (`%LOCALAPPDATA%\Pandoc\pandoc.exe`), Mermaid CLI (`mmdc` at `%APPDATA%\npm\mmdc.cmd`).
+External prerequisites checked by the `Setup` target:
+
+- **.NET 10 SDK** (both platforms).
+- **Pandoc** — Windows: `%LOCALAPPDATA%\Pandoc\pandoc.exe` (or `%ProgramFiles%\Pandoc\pandoc.exe`); macOS: `/opt/homebrew/bin/pandoc` (or `/usr/local/bin/pandoc`); else first hit on `$PATH`. Override with `DECASLIDES_PANDOC=/path/to/pandoc`.
+- **Mermaid CLI** (`mmdc`) — Windows: `%APPDATA%\npm\mmdc.cmd`; macOS: `/opt/homebrew/bin/mmdc` (or `/usr/local/bin/mmdc`); else `$PATH`. Override with `DECASLIDES_MMDC=/path/to/mmdc`.
+- **Microsoft PowerPoint** (Windows only, used by `BuildFiguresFromPptx` for `.pptx → PNG` figure export). On macOS this target logs a one-line skip message and the rest of the pipeline runs unchanged.
+- **Fonts** — Calibri/Consolas if installed; otherwise the bundled OFL fallbacks under `fonts/` (Carlito for body, JetBrains Mono for monospace) are loaded automatically. No manual install needed on macOS. The `fonts/` directory ships in the repo and is copied next to the binary at build time.
+
+### Cross-platform / development env vars
+
+- `DECASLIDES_FORCE_PLATFORM=windows|macos|linux` — pretend to be on a different OS for tool-discovery and Windows-only-feature gating. Lets a Windows dev box exercise the macOS code path; pair with `DECASLIDES_PANDOC` / `DECASLIDES_MMDC` to keep tools resolvable.
+- `DECASLIDES_PANDOC` / `DECASLIDES_MMDC` — explicit paths to override the platform-specific search.
 
 ## Architecture
 

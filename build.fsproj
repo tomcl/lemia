@@ -2,8 +2,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>lemia</AssemblyName>
-    <TargetFramework>net8.0-windows</TargetFramework>
-    <UseWPF>true</UseWPF>
+    <TargetFramework>net10.0</TargetFramework>
     <LangVersion>preview</LangVersion>
     <RollForward>LatestMajor</RollForward>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
@@ -42,6 +41,7 @@
     <Compile Include="src\quality\HandleCodeBlocks.fs" />
     <Compile Include="src\quality\MathMeasurements.fs" />
     <Compile Include="src\Quality\TextPlaceholderLayout.fs" />
+    <Compile Include="src\Quality\TextMeasurer.fs" />
     <Compile Include="src\Quality\TextPlaceholderMeasurement.fs" />
     <Compile Include="src\Pptx\PptxEditing.fs" />
     <Compile Include="src\Pptx\PptxFonts.fs" />
@@ -60,6 +60,12 @@
     <None Include="syntax\**\*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <None Include="fonts\*.ttf">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="fonts\*-OFL.txt">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Fake.Core.Target" Version="6.*" />
@@ -67,6 +73,7 @@
     <PackageReference Include="Fake.IO.FileSystem" Version="6.*" />
     <PackageReference Include="Fake.DotNet.Cli" Version="6.*" />
     <PackageReference Include="DocumentFormat.OpenXml" Version="3.2.0" />
+    <PackageReference Include="SixLabors.Fonts" Version="2.0.*" />
     <PackageReference Include="SixLabors.ImageSharp" Version="3.1.12" />
     <PackageReference Include="TextMateSharp" Version="2.0.3" />
   </ItemGroup>

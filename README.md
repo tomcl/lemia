@@ -2,7 +2,7 @@
 
 Builds lecture markdown into polished PowerPoint presentations.
 
-lemia is a Windows tool for university teaching: write slides in Markdown, get a PowerPoint deck. It handles layout, fonts, tables, diagrams, and left-hand decoration panels automatically.
+lemia is a tool for university teaching: write slides in Markdown, get a PowerPoint deck. It handles layout, fonts, tables, diagrams, and left-hand decoration panels automatically. The build pipeline runs on Windows and macOS; one optional step (exporting figures from `.pptx` source files) requires Microsoft PowerPoint and is Windows-only.
 
 ## What you get
 
@@ -39,13 +39,9 @@ Lemia is a good fit if you:
 
 lemia is **not** a general-purpose presentation tool. It is designed for university lecture decks with a specific layout style. You control layout through metadata in the markdown, not by dragging objects in PowerPoint.
 
-lemia is Windows-only. It requires desktop Microsoft PowerPoint.
+## Get started (end users — Windows release)
 
-## Get started (end users)
-
-Download the published release and follow the included `README.txt`. No .NET SDK or developer tooling required.
-
-The release includes sample lecture sources under `workspace/lectures/samples/`. Start with `workspace/lectures/samples/my-first-lecture.md`.
+A pre-built Windows release ships as a zip. Download it, unzip, and follow the included `README.txt` — no .NET SDK required. The release includes sample lecture sources under `workspace/lectures/samples/`; start with `workspace/lectures/samples/my-first-lecture.md`.
 
 Requirements for the release:
 
@@ -54,17 +50,20 @@ Requirements for the release:
 - Pandoc
 - Mermaid CLI (`mmdc`)
 
+## Get started (end users — macOS)
+
+There is no pre-built macOS release yet. Until there is, macOS users follow the developer flow below: clone the repo and run with `dotnet`. It is short — the prerequisites are all available via Homebrew. You do **not** need a Microsoft developer account, just `.NET`, `pandoc`, and `mmdc`.
+
 ## Get started (developers)
 
 ### Requirements
 
-- Windows
-- Microsoft PowerPoint
+- .NET 10 SDK (Windows or macOS)
 - Pandoc
-- Mermaid CLI (`mmdc`)
-- .NET 8 SDK
+- Mermaid CLI (`mmdc`) — pulls a headless Chromium under the hood; see the macOS note below if the bundled download fails
+- **Windows only**: Microsoft PowerPoint (used by `BuildFiguresFromPptx` to export `.pptx → PNG` figures; the rest of the pipeline runs without it)
 
-### First run
+### First run — Windows
 
 1. Clone this repo to a Windows PC.
 2. Run the prerequisite check:
@@ -77,6 +76,39 @@ Requirements for the release:
    dotnet run
    ```
 4. Find generated presentations under `out/`.
+
+### First run — macOS
+
+1. Install prerequisites (Homebrew):
+   ```
+   brew install --cask dotnet-sdk
+   brew install pandoc mermaid-cli
+   ```
+2. Clone this repo, then check prerequisites:
+   ```
+   ./setup.sh
+   ```
+3. Build the sample decks:
+   ```
+   dotnet run
+   ```
+4. Find generated presentations under `out/`. Open them in macOS Keynote or Microsoft PowerPoint for Mac.
+
+`BuildFiguresFromPptx` is skipped automatically on macOS (it requires PowerPoint COM); the rest of the pipeline runs unchanged.
+
+If `mmdc` fails with a Puppeteer / Chromium download error (common on Apple Silicon behind firewalls), install Chromium yourself and point Puppeteer at it:
+```
+brew install --cask chromium
+export PUPPETEER_EXECUTABLE_PATH="/Applications/Chromium.app/Contents/MacOS/Chromium"
+```
+
+### Tool-discovery overrides
+
+The build searches platform-specific locations for Pandoc and Mermaid CLI, then falls back to `$PATH`. Override the search with:
+
+- `DECASLIDES_PANDOC=/path/to/pandoc`
+- `DECASLIDES_MMDC=/path/to/mmdc`
+- `DECASLIDES_FORCE_PLATFORM=windows|macos|linux` — exercise a different platform's code paths (e.g. test the macOS path on Windows; pair with the override env vars above so tools still resolve)
 
 To create your own lecture, copy `lectures/samples/my-first-lecture.md` to `lectures/your-lecture-name.md` and edit it. Add lecture-local assets (`.mmd`, `.pptx`, `.png`) alongside the markdown file. The PowerPoint template at `template/reference.pptx` can be replaced with your own if you want a different slide design.
 
@@ -250,60 +282,65 @@ Rules: marker must be on its own line; ignored around tables and inside fenced b
 
 ## Repository structure
 
-### Source inputs
+### Source inputs (tracked in git)
 
 - `lectures/` — lecture markdown and lecture-local assets (`.mmd`, `.pptx`, `.png`)
-- `treeDir/` — portrait images for tree panels
-- `template/reference.pptx` — PowerPoint template
+- `treeDir/` — portrait images for tree panels (sample images shipped under `treeSamples/`)
+- `template/reference.pptx` — PowerPoint reference template
+- `fonts/` — bundled OFL fallback fonts (Carlito, JetBrains Mono); used when Calibri / Consolas aren't installed
+- `syntax/` — TextMate grammars for fenced-block syntax highlighting
 
-### Build outputs
+### Build outputs / caches (gitignored)
 
-- `assets/` — generated assets
-- `assetCache/` — Mermaid PNG cache, tree-panel image cache, rebuild stamps
+- `assets/` — generated per-lecture assets (Mermaid PNGs, exported PowerPoint figures)
+- `assetCache/` — rebuild stamps and shared caches
 - `out/` — generated `.pptx` files
+- `bin/`, `obj/` — .NET build artefacts; `bin/Debug/net10.0/fonts/` receives the bundled fonts at build time
 
 ### F# source layout
 
-- `src/BuildTypes.fs` — shared pipeline types
-- `src/Utilities.fs` — common helpers
-- `src/Preprocess.fs` — markdown preprocessing and metadata parsing
-- `src/TransformSlides.fs` — presentation build orchestration
-- `src/PptxEditing.fs` — PPTX post-processing passes
-- `src/PptxFonts.fs` — font sizing
-- `src/PptxFooter.fs` — footer and decoration
-- `src/PptxAlign.fs` — image alignment
-- `src/PptxMath.fs` — LaTeX math
-- `src/PptxLineEditing.fs` — line-level spacing
-- `src/DeckQualityDetect.fs` — overrun and quality detection
-- `src/DeckQualityCorrect.fs` — auto-correction of quality warnings
-- `src/SlideImageRendering.fs` — tree image rendering and caching
-- `src/TransformSlidesAssetsMermaid.fs` — Mermaid asset generation
-- `src/TransformSlidesAssetsPpt.fs` — PowerPoint figure export
-- `src/TransformSlidesAssetsImages.fs` — named PNG asset generation
+- `src/Core/` — `Optics.fs`, `ErrorHandling.fs`, `BuildTypes.fs`, `DefaultParameters.fs`, `Utilities.fs` (shared types and helpers; `Utilities.currentPlatform` drives platform dispatch)
+- `src/Preprocess/` — markdown parsing, metadata, Mermaid SVG caching, pandoc-input emission
+- `src/Assets/` — per-asset-type pipelines (Mermaid, PowerPoint figures, named images, tree images)
+- `src/Pptx/` — PPTX post-processing passes (editing, fonts, footer, alignment, math, line editing)
+- `src/Quality/` — measurement and autosize (`TextMeasurer.fs` is the SixLabors-backed measurement; `DeckQualityDetect/Correct.fs` drive autosize)
+- `src/Transform/` — top-level build orchestration
+- `src/build.fs`, `src/Program.fs` — Fake build script and CLI entry
 
 ## Notes and limitations
 
-- Windows-only; requires desktop Microsoft PowerPoint
+- Builds on Windows and macOS; Linux is supported on a best-effort basis (same code paths as macOS)
+- The `BuildFiguresFromPptx` step requires Microsoft PowerPoint via COM and runs only on Windows; the rest of the pipeline runs unchanged on macOS
 - Layout is controlled by the PowerPoint template plus post-processing; not by dragging objects
 - Table column widths are set explicitly per column via metadata
 - Tree images must be portrait `.jpg` / `.jpeg`
-- Some math constructs need visual checking in PowerPoint
+- Some math constructs need visual checking in PowerPoint or Keynote
 - Slide content overrun is detected; major overrun is a hard error
-- Close PowerPoint before rebuilding a deck that is currently open
+- Close the deck in PowerPoint before rebuilding it (Windows holds an exclusive lock; on macOS Office uses an advisory companion file and the rebuild may fail with a Pandoc write error instead)
 
 ## Troubleshooting
 
-**PowerPoint not found** — Install desktop Microsoft PowerPoint.
+**Pandoc not found** — Windows: install via the .msi from <https://pandoc.org/installing.html>. macOS: `brew install pandoc`. Override the search path with `DECASLIDES_PANDOC=/path/to/pandoc`.
 
-**Pandoc not found** — Install Pandoc and ensure the expected executable path exists.
+**Mermaid CLI not found** — Windows: install Node.js, then `npm install -g @mermaid-js/mermaid-cli`. macOS: `brew install mermaid-cli`. Override with `DECASLIDES_MMDC=/path/to/mmdc`.
 
-**Mermaid CLI not found** — Install Mermaid CLI globally via npm.
+**Mermaid fails with a Puppeteer / Chromium error on macOS** — install Chromium yourself and point Puppeteer at it:
+```
+brew install --cask chromium
+export PUPPETEER_EXECUTABLE_PATH="/Applications/Chromium.app/Contents/MacOS/Chromium"
+```
 
-**Missing asset** — Check the referenced path; confirm the source or generated asset exists in the expected lecture-local location.
+**PowerPoint not found (Windows)** — install desktop Microsoft PowerPoint, or set `DECASLIDES_FORCE_PLATFORM=macos` to skip the PowerPoint-only `BuildFiguresFromPptx` step (you'll lose the `.pptx → PNG` figure export feature only).
 
-**No portrait tree images found** — Add portrait `.jpg` / `.jpeg` files to `treeDir/`, or omit `treedir` from YAML and don't use `tree` on any slide.
+**Missing asset** — check the referenced path; confirm the source or generated asset exists in the expected lecture-local location.
 
-**PPTX locked during rebuild** — Close the generated presentation in PowerPoint and rebuild.
+**No portrait tree images found** — add portrait `.jpg` / `.jpeg` files to `treeDir/`, or omit `treedir` from YAML and don't use `tree` on any slide.
+
+**PPTX locked during rebuild (Windows)** — close the generated presentation in PowerPoint and rebuild.
+
+**PPTX rebuild fails on macOS while the deck is open** — close the deck in PowerPoint for Mac or Keynote and rebuild. macOS doesn't surface the lock as cleanly as Windows; you'll typically see a Pandoc "permission denied" or write failure rather than the friendly "close PowerPoint" error.
+
+**Fonts look wrong on macOS** — by default the build resolves Calibri/Consolas if installed and falls back to the bundled Carlito / JetBrains Mono OFL fonts under `fonts/`. If Calibri or Consolas exists on the macOS system but the metrics surprise you, the bundled fallbacks are deterministic — uninstall the system copies, or rename the family at the `TextMeasurer.fs:resolveFamily` priority list.
 
 ## Tests
 

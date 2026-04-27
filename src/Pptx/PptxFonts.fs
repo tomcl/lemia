@@ -615,16 +615,16 @@ let private resolveParagraphFontPts (fontSizing: SlideFontSizing) (kind: LayoutP
     | _ when levelIndex >= 2 -> fontSizing.FontSizes.SubListPts
     | _ -> fontSizing.FontSizes.TextPts
 
+/// Writes our computed `spcBef` value explicitly. We always emit an absolute value (spcPts
+/// for Points, spcPct for LineUnits, including zero) instead of removing the element when
+/// the value is zero — the slide master's bodyStyle carries an inherited `<a:spcBef
+/// val="20000"/>` (20 % of line height) on every level, and a missing element on the
+/// paragraph lets that inheritance through. Measurement assumes our value is authoritative,
+/// so render must match by overriding inheritance even at zero.
 let private applyNormalizedSpacingBefore (paragraph: XElement) (spacing: LayoutSpacing) =
     match spacing with
-    | Points points when points <= 0.0 ->
-        removeParagraphSpacingProp "spcBef" paragraph
-    | Points points ->
-        setParagraphSpacingPts "spcBef" points paragraph
-    | LineUnits units when units <= 0.0 ->
-        removeParagraphSpacingProp "spcBef" paragraph
-    | LineUnits units ->
-        setParagraphSpacingPct "spcBef" units paragraph
+    | Points points -> setParagraphSpacingPts "spcBef" (max 0.0 points) paragraph
+    | LineUnits units -> setParagraphSpacingPct "spcBef" (max 0.0 units) paragraph
 
 let private applyNormalizedParagraphFormatting (fontSizing: SlideFontSizing) (txBody: XElement) =
     let layout = createTextBodyLayout (resolveParagraphFontPts fontSizing) fontSizing.ParagraphSpacingLines 100000.0 [] txBody

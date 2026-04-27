@@ -23,14 +23,14 @@ Write-Host "  decaslides setup check" -ForegroundColor Cyan
 Write-Host "  ----------------------" -ForegroundColor Cyan
 Write-Host ""
 
-# .NET 8+ SDK
+# .NET 10 SDK (8/9 also accepted because of LangVersion roll-forward).
 $dotnetOk = $false
 try {
     $sdks = & dotnet --list-sdks 2>$null
     $dotnetOk = ($sdks | Where-Object { $_ -match "^[89]\." -or $_ -match "^1[0-9]\." }).Count -gt 0
 } catch {}
-Write-Check ".NET 8+ SDK" $dotnetOk `
-    "Download: https://dotnet.microsoft.com/download/dotnet/8.0"
+Write-Check ".NET 10 SDK" $dotnetOk `
+    "Download: https://dotnet.microsoft.com/download/dotnet/10.0"
 
 # Pandoc (must be at the path the build expects)
 $pandocPath = "$env:LOCALAPPDATA\Pandoc\pandoc.exe"
