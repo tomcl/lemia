@@ -109,6 +109,13 @@ let tableIndex_ = mkLens (fun x -> x.TableIndex) (fun tableIndex x -> { x with T
 let colIndex_ = mkLens (fun x -> x.ColIndex) (fun colIndex x -> { x with ColIndex = colIndex })
 let colAdjust_ = mkLens (fun x -> x.ColAdjust) (fun colAdjust x -> { x with ColAdjust = colAdjust })
 
+type TableWidth =
+    { TableIndex: int
+      WidthAdjust: int }
+
+let tableWidthIndex_ = mkLens (fun x -> x.TableIndex) (fun tableIndex x -> { x with TableIndex = tableIndex })
+let widthAdjust_ = mkLens (fun x -> x.WidthAdjust) (fun widthAdjust x -> { x with WidthAdjust = widthAdjust })
+
 
 type ContentRegion =
     | Sole
@@ -138,6 +145,7 @@ type SlideMeta = {
     MermaidFontSize: int option
     MermaidMinFontSize: int option
     MermaidMaxFontSize: int option
+    TableWidthAdjust: TableWidth list
     TableColAdjust: TableCol list
     }
 
@@ -155,6 +163,7 @@ let slideMetaParagraphSpace_ = mkLens (fun x -> x.ParagraphSpace) (fun paragraph
 let slideMetaMermaidFontSize_ = mkLens (fun x -> x.MermaidFontSize) (fun mermaidFontSize x -> { x with MermaidFontSize = mermaidFontSize })
 let slideMetaMermaidMinFontSize_ = mkLens (fun x -> x.MermaidMinFontSize) (fun mermaidMinFontSize x -> { x with MermaidMinFontSize = mermaidMinFontSize })
 let slideMetaMermaidMaxFontSize_ = mkLens (fun x -> x.MermaidMaxFontSize) (fun mermaidMaxFontSize x -> { x with MermaidMaxFontSize = mermaidMaxFontSize })
+let slideMetaTableWidthAdjust_ = mkLens (fun x -> x.TableWidthAdjust) (fun tableWidthAdjust x -> { x with TableWidthAdjust = tableWidthAdjust })
 let slideMetaTableColAdjust_ = mkLens (fun x -> x.TableColAdjust) (fun tableColAdjust x -> { x with TableColAdjust = tableColAdjust })
 
 module SlideMeta =
@@ -173,6 +182,7 @@ module SlideMeta =
           MermaidFontSize = None
           MermaidMinFontSize = None
           MermaidMaxFontSize = None
+          TableWidthAdjust = []
           TableColAdjust = [] }
 
     let isEmpty (md: SlideMeta) = md = empty
@@ -229,6 +239,14 @@ module SlideMeta =
                 match md.MermaidMaxFontSize with
                 | Some size -> yield sprintf "mermaid max font size: %d" size
                 | None -> ()
+
+                match md.TableWidthAdjust with
+                | [] -> ()
+                | widths ->
+                    yield "table widths:"
+
+                    for tableWidth in widths do
+                        yield sprintf "  - table %d: %d%%" tableWidth.TableIndex tableWidth.WidthAdjust
 
                 match md.TableColAdjust with
                 | [] -> ()

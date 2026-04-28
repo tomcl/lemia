@@ -453,9 +453,70 @@ let private setTableColumnWidths (tableShape: XElement) (tableCols: TableCol lis
 
     setGridColumnWidths gridCols widths
 
-let private adjustTableColumnsInSlide (tableCols: TableCol list) (slidePath: string) =
-    match tableCols with
-    | [] ->
+let private setTableWidthScale (tableShape: XElement) (widthAdjust: int) =
+    let xfrm =
+        tableShape.Element(xname pNs "xfrm")
+        |> Option.ofObj
+        |> Option.defaultWith (fun () -> raisePresentationBuildError (UnknownError "Expected p:xfrm inside table graphicFrame."))
+
+    let off =
+        xfrm.Element(xname aNs "off")
+        |> Option.ofObj
+        |> Option.defaultWith (fun () -> raisePresentationBuildError (UnknownError "Expected a:off inside table graphicFrame transform."))
+
+    let ext =
+        xfrm.Element(xname aNs "ext")
+        |> Option.ofObj
+        |> Option.defaultWith (fun () -> raisePresentationBuildError (UnknownError "Expected a:ext inside table graphicFrame transform."))
+
+    let currentX =
+        tryGetInt64Attr "x" off
+        |> Option.defaultWith (fun () -> raisePresentationBuildError (UnknownError "Expected x on table graphicFrame transform."))
+
+    let currentCx =
+        tryGetInt64Attr "cx" ext
+        |> Option.defaultWith (fun () -> raisePresentationBuildError (UnknownError "Expected positive cx on table graphicFrame transform."))
+
+    let scaledCx =
+        int64 (Math.Round(decimal currentCx * decimal widthAdjust / 100m, MidpointRounding.AwayFromZero))
+        |> max 1L
+
+    let scaledX =
+        currentX + ((currentCx - scaledCx) / 2L)
+
+    let columnsChanged =
+        scaleTableColumnsForWidthChange tableShape currentCx scaledCx
+
+    let xAttrName = XName.Get "x"
+    let cxAttrName = XName.Get "cx"
+
+    let positionChanged =
+        match off.Attribute xAttrName with
+        | null ->
+            off.SetAttributeValue(xAttrName, scaledX)
+            true
+        | attr when attr.Value = string scaledX ->
+            false
+        | _ ->
+            off.SetAttributeValue(xAttrName, scaledX)
+            true
+
+    let widthChanged =
+        match ext.Attribute cxAttrName with
+        | null ->
+            ext.SetAttributeValue(cxAttrName, scaledCx)
+            true
+        | attr when attr.Value = string scaledCx ->
+            false
+        | _ ->
+            ext.SetAttributeValue(cxAttrName, scaledCx)
+            true
+
+    positionChanged || widthChanged || columnsChanged
+
+let private adjustTablesInSlide (tableWidths: TableWidth list) (tableCols: TableCol list) (slidePath: string) =
+    match tableWidths, tableCols with
+    | [], [] ->
         false
     | _ ->
         let slideDoc = XDocument.Load slidePath
@@ -464,7 +525,16 @@ let private adjustTableColumnsInSlide (tableCols: TableCol list) (slidePath: str
             |> Seq.filter isTableGraphicFrame
             |> Seq.toArray
 
-        let changed =
+        let changedByWidth =
+            tableWidths
+            |> List.fold (fun changedSoFar tableWidth ->
+                if tableWidth.TableIndex <= 0 || tableWidth.TableIndex > tables.Length then
+                    let message = $"Table {tableWidth.TableIndex} was requested, but slide '{slidePath}' has only {tables.Length} table(s)."
+                    raiseStandardErrorSameMessage PptxFileError message
+
+                setTableWidthScale tables.[tableWidth.TableIndex - 1] tableWidth.WidthAdjust || changedSoFar) false
+
+        let changedByCols =
             tableCols
             |> List.groupBy _.TableIndex
             |> List.fold (fun changedSoFar (tableIndex, tableCols) ->
@@ -473,6 +543,8 @@ let private adjustTableColumnsInSlide (tableCols: TableCol list) (slidePath: str
                     raiseStandardErrorSameMessage PptxFileError message
 
                 setTableColumnWidths tables.[tableIndex - 1] tableCols || changedSoFar) false
+
+        let changed = changedByWidth || changedByCols
 
         if changed then
             slideDoc.Save slidePath
@@ -618,9 +690,9 @@ let adjustMainPlaceholders (pptxPath: string) (slideNumber: int) (leftPlaceholde
         adjustMainPlaceholdersInSlide leftPlaceholderWidthPct rootDir slidePath
     ) unzipDirOpt
 
-let adjustTableColumnsInPlace (pptxPath: string) (slideNumber: int) (tableCols: TableCol list) (unzipDirOpt: string option) : string option =
+let adjustTableColumnsInPlace (pptxPath: string) (slideNumber: int) (tableWidths: TableWidth list) (tableCols: TableCol list) (unzipDirOpt: string option) : string option =
     updateSlideInPlace pptxPath slideNumber (fun _ slidePath _ ->
-        adjustTableColumnsInSlide tableCols slidePath |> ignore
+        adjustTablesInSlide tableWidths tableCols slidePath |> ignore
     ) unzipDirOpt
 
 let advanceSlideImageState (state: BuildState) (slideMetadata: Map<int, ResolvedOutputSlideData>) =
@@ -637,7 +709,7 @@ let advanceSlideImageState (state: BuildState) (slideMetadata: Map<int, Resolved
         | Some _ ->
             { state with TreeIndex = treeIndex + 1 }) state
 
-/// Applies slide-image, table-column, and column-width metadata across the current unzipped PPTX deck.
+/// Applies slide-image, table-width, table-column, and column-width metadata across the current unzipped PPTX deck.
 /// This pass works on resolved output-slide compatibility metadata because it edits
 /// generated PPTX slides after logical-to-output slide mapping.
 let addSlideImagesInPlace 
@@ -682,10 +754,10 @@ let addSlideImagesInPlace
                     unzipDir, treeIndex + 1
 
             let unzipDir =
-                if slideMeta.TableColAdjust.IsEmpty then
+                if slideMeta.TableWidthAdjust.IsEmpty && slideMeta.TableColAdjust.IsEmpty then
                     unzipDir
                 else
-                    adjustTableColumnsInPlace pptxPath slideNumber slideMeta.TableColAdjust (Some unzipDir)
+                    adjustTableColumnsInPlace pptxPath slideNumber slideMeta.TableWidthAdjust slideMeta.TableColAdjust (Some unzipDir)
                     |> Option.defaultValue unzipDir
 
             let unzipDir =

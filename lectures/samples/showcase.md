@@ -120,7 +120,7 @@ $$
 
 ## Table metadata
 
-%% table1col1=18 table1col2=52 table1col3=30
+%% table1col1=18 table1col2=52 table1col3=30 
 
 The table below uses explicit per-column width metadata.
 

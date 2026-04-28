@@ -66,6 +66,45 @@ let private tryParseTableColKey (word: string) =
             let message = $"Invalid table/column selector '{word}'. Table and column indexes must be positive integers."
             failMetadata message message
 
+let private tryParseTableWidthKey (word: string) =
+    let m = System.Text.RegularExpressions.Regex.Match(word, "^table(?<table>\d+)width$")
+
+    if not m.Success then
+        None
+    else
+        let tableText = m.Groups["table"].Value
+
+        match Int32.TryParse tableText with
+        | true, tableIndex when tableIndex > 0 ->
+            Some tableIndex
+        | _ ->
+            let message = $"Invalid table selector '{word}'. Table index must be a positive integer."
+            failMetadata message message
+
+let (|MatchTableWidth|_|) (words: string list) : (TableWidth * string list) option =
+    let pairs = List.pairwise words
+
+    pairs
+    |> List.tryFindIndex (fun (k, _) -> tryParseTableWidthKey k |> Option.isSome)
+    |> Option.map (fun idx ->
+        let key, valueText = pairs.[idx]
+        let tableIndex =
+            tryParseTableWidthKey key
+            |> Option.defaultWith (fun () ->
+                let message = $"Invalid table width metadata key '{key}'"
+                failMetadata message message)
+
+        match Int32.TryParse valueText with
+        | true, widthAdjust when widthAdjust >= 0 && widthAdjust <= 1000 ->
+            { TableIndex = tableIndex
+              WidthAdjust = widthAdjust }, words[0..idx - 1] @ words[idx + 2..]
+        | true, _ ->
+            let message = $"Value for metadata key '{key}' must be between 0 and 1000 in: {words}"
+            failMetadata message message
+        | _ ->
+            let message = $"Invalid value for metadata key '{key}': {valueText}"
+            failMetadata message message)
+
 let (|MatchTableCol|_|) (words: string list) : (TableCol * string list) option =
     let pairs = List.pairwise words
 
@@ -200,6 +239,12 @@ let parseMetaLine (line: string) : SlideMeta =
     let rec parse (acc: SlideMeta) (words: string list) =
         match words with
         | [] -> acc
+        | MatchTableWidth (tableWidth, rest) ->
+            if acc.TableWidthAdjust |> List.exists (fun tw -> tw.TableIndex = tableWidth.TableIndex) then
+                let message = $"Metadata key 'table{tableWidth.TableIndex}width' found multiple times in: {words}"
+                failMetadata message message
+
+            parse { acc with TableWidthAdjust = acc.TableWidthAdjust @ [ tableWidth ] } rest
         | MatchTableCol (tableCol, rest) ->
             if acc.TableColAdjust |> List.exists (fun tc -> tc.TableIndex = tableCol.TableIndex && tc.ColIndex = tableCol.ColIndex) then
                 let message = $"Metadata key 'table{tableCol.TableIndex}col{tableCol.ColIndex}' found multiple times in: {words}"

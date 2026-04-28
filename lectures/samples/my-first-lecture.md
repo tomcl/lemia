@@ -97,7 +97,7 @@ flowchart TD
 
 ## Table slide
 
-%% table1col1=20 table1col2=55 table1col3=25
+%% table1col1=20 table1col2=55 table1col3=25 table1width=80
 <!--! Column widths above are percentages and must add up to 100. -->
 <!--! Adjust them so each column is wide enough for its content. -->
 

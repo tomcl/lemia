@@ -211,6 +211,7 @@ Common keys:
 
 - `tree` — enable left-hand image panel on this slide
 - `treewidth=<n>` — tree panel width as a percentage
+- `table<i>width=<n>` — scale table `i` width by `n/100`
 - `table<i>col<j>=<n>` — column width percentage for table `i`, column `j`
 - `colwidth=<pct>` — left column width percentage on two-column slides
 
@@ -221,6 +222,7 @@ Advanced Keys:
 - `textfontsize=<n>` — text font size for this slide
 - `tablefontsize=<n>` — table font size for this slide
 - `codefontsize=<n>  — code font size for this slide
+- `table<i>width=<n>` — scale table `i` width by `n/100`; adjusted columns scale with it
 - `lineheight=<g>` — line height size for this slide in lines
 - `paragraphspace=<f>` — extra spacing between paragraphs for this slide in lines
 - `fontadjust=<n>` — adjust eligible text placeholders by `n` percent after sizing
@@ -236,6 +238,7 @@ Examples:
 %% tree treeindex=2 treewidth=35 startindex=2
 %% textfontsize=24
 %% colwidth=45
+%% table1width=80
 %% table1col1=20 table1col2=50 table1col3=30
 ```
 

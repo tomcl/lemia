@@ -15,7 +15,7 @@ open TestHelpers
 let parseMetaLineTests =
     testList "Preprocess.parseMetaLine" [
         testCase "parses tree, sizing, and table-column metadata" <| fun _ ->
-            let md = parseMetaLine "tree treeindex=2 treewidth=35 colwidth=45 table1col2=30 textfontsize=24 codefontsize=15 fontadjust=5 fontadjustlhs=-8 fontadjustrhs=4 tablefontsize=18 lineheight=0.9 paragraphspace=0.35 mermaidfontsize=20 mermaidminfontsize=14 mermaidmaxfontsize=28 startindex=4"
+            let md = parseMetaLine "tree treeindex=2 treewidth=35 colwidth=45 table1width=80 table1col2=30 textfontsize=24 codefontsize=15 fontadjust=5 fontadjustlhs=-8 fontadjustrhs=4 tablefontsize=18 lineheight=0.9 paragraphspace=0.35 mermaidfontsize=20 mermaidminfontsize=14 mermaidmaxfontsize=28 startindex=4"
 
             Expect.equal md.Tree (Some { Index = Some 2; WidthPct = Some 35 }) "tree metadata should be parsed"
             Expect.equal md.ColAdjustWidthPct (Some 45) "column width should be parsed"
@@ -31,6 +31,7 @@ let parseMetaLineTests =
             Expect.equal md.MermaidMinFontSize (Some 14) "mermaid min font size should be parsed"
             Expect.equal md.MermaidMaxFontSize (Some 28) "mermaid max font size should be parsed"
             Expect.equal md.StartIndex (Some 4) "start index should be parsed"
+            Expect.equal md.TableWidthAdjust [ { TableIndex = 1; WidthAdjust = 80 } ] "table width metadata should be parsed"
             Expect.equal md.TableColAdjust [ { TableIndex = 1; ColIndex = 2; ColAdjust = 30 } ] "table column metadata should be parsed"
 
         testCase "rejects repeated metadata keys" <| fun _ ->
