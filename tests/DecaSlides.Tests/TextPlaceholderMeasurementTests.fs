@@ -88,6 +88,85 @@ let textPlaceholderMeasurementTests =
             Expect.equal layout.Paragraphs[0].SpacingBefore (Points 0.0) "the first paragraph should not introduce leading spacing"
             Expect.equal layout.Paragraphs[1].SpacingBefore (Points 0.0) "interior code paragraphs should not introduce paragraph spacing"
 
+        testCase "layout keeps blank code paragraphs so measurement and normalization see them" <| fun _ ->
+            let txBody =
+                createTxBody
+                    """
+<a:p>
+  <a:pPr>
+    <a:buNone />
+    <a:defRPr sz="1800"><a:latin typeface="Consolas" /></a:defRPr>
+  </a:pPr>
+  <a:r>
+    <a:rPr sz="1800"><a:latin typeface="Consolas" /></a:rPr>
+    <a:t>let x = 1</a:t>
+  </a:r>
+  <a:endParaRPr sz="1800" />
+</a:p>
+<a:p>
+  <a:pPr>
+    <a:buNone />
+    <a:defRPr><a:latin typeface="Consolas" /></a:defRPr>
+  </a:pPr>
+  <a:endParaRPr />
+</a:p>
+<a:p>
+  <a:pPr>
+    <a:buNone />
+    <a:defRPr sz="1800"><a:latin typeface="Consolas" /></a:defRPr>
+  </a:pPr>
+  <a:r>
+    <a:rPr sz="1800"><a:latin typeface="Consolas" /></a:rPr>
+    <a:t>let y = 2</a:t>
+  </a:r>
+  <a:endParaRPr sz="1800" />
+</a:p>
+"""
+
+            let layout = createTextBodyLayout resolveParagraphFontPts 0.35 200.0 [] txBody
+            let height, lineCount = measureTextBodyHeightAndLineCountPts resolveParagraphFontPts 1.0 0.35 200.0 [] txBody
+
+            Expect.equal layout.Paragraphs.Length 3 "blank code paragraphs should stay in the layout model"
+            Expect.equal layout.Paragraphs[1].Kind Code "blank monospace no-bullet paragraphs should be treated as code paragraphs"
+            Expect.equal layout.Paragraphs[1].SpacingBefore (Points 0.0) "blank interior code paragraphs should not regain paragraph spacing"
+            Expect.isGreaterThan height 0.0 "blank code paragraphs should contribute measurable height"
+            Expect.equal lineCount 3 "blank code paragraphs should count as one code line during measurement"
+
+        testCase "layout applies default paragraph spacing at code block edges" <| fun _ ->
+            let txBody =
+                createTxBody
+                    """
+<a:p>
+  <a:r>
+    <a:rPr sz="1800"><a:latin typeface="Calibri" /></a:rPr>
+    <a:t>intro text</a:t>
+  </a:r>
+</a:p>
+<a:p>
+  <a:pPr>
+    <a:buNone />
+    <a:defRPr sz="1800"><a:latin typeface="Consolas" /></a:defRPr>
+  </a:pPr>
+  <a:r>
+    <a:rPr sz="1800"><a:latin typeface="Consolas" /></a:rPr>
+    <a:t>let x = 1</a:t>
+  </a:r>
+</a:p>
+<a:p>
+  <a:r>
+    <a:rPr sz="1800"><a:latin typeface="Calibri" /></a:rPr>
+    <a:t>after code</a:t>
+  </a:r>
+</a:p>
+"""
+
+            let layout = createTextBodyLayout resolveParagraphFontPts 0.35 200.0 [] txBody
+
+            Expect.equal layout.Paragraphs.Length 3 "expected ordinary, code, ordinary paragraphs"
+            Expect.equal layout.Paragraphs[1].Kind Code "the middle paragraph should be treated as code"
+            Expect.equal layout.Paragraphs[1].SpacingBefore (LineUnits 0.35) "the first code paragraph in a block should get default paragraph spacing above it"
+            Expect.equal layout.Paragraphs[2].SpacingBefore (LineUnits 0.35) "ordinary text after a code block should get default paragraph spacing above it"
+
         testCase "layout preserves explicit spacer paragraph height and clears following spacing" <| fun _ ->
             let txBody =
                 createTxBody

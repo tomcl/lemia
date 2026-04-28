@@ -148,11 +148,10 @@ let isSyntheticSpacerParagraph (paragraph: XElement) =
 
     not hasVisibleContent && hasBuNone && hasOnlySpacerProps && (tryGetEndParaFontPts paragraph |> Option.isSome)
 
-let shouldMeasureParagraph (paragraph: XElement) =
+let private hasVisibleParagraphContent (paragraph: XElement) =
     paragraph.Descendants(xname aNs "t")
     |> Seq.exists (fun text -> not (String.IsNullOrWhiteSpace text.Value))
     || paragraph.Descendants() |> Seq.exists (fun el -> el.Name.LocalName = "oMath" || el.Name.LocalName = "m")
-    || isSyntheticSpacerParagraph paragraph
 
 let isBulletParagraph (paragraph: XElement) =
     let pPr = paragraph.Element(xname aNs "pPr")
@@ -222,6 +221,20 @@ let private paragraphTypeface (paragraph: XElement) =
 let private paragraphFontKind (paragraph: XElement) =
     paragraphTypeface paragraph
     |> fun typeface -> if isMonospaceTypefaceName typeface then Monospace else Body
+
+let private isBlankCodeParagraph (paragraph: XElement) =
+    let pPr = paragraph.Element(xname aNs "pPr")
+    let hasNoBullet = not (isNull pPr) && not (isNull (pPr.Element(xname aNs "buNone")))
+
+    not (hasVisibleParagraphContent paragraph)
+    && hasNoBullet
+    && not (isSyntheticSpacerParagraph paragraph)
+    && paragraphFontKind paragraph = Monospace
+
+let shouldMeasureParagraph (paragraph: XElement) =
+    hasVisibleParagraphContent paragraph
+    || isSyntheticSpacerParagraph paragraph
+    || isBlankCodeParagraph paragraph
 
 let private runFontKind (fallbackFontKind: LayoutFontKind) (runLike: XElement) =
     let directRPr = runLike.Element(xname aNs "rPr")
@@ -473,7 +486,7 @@ let private normalizedSpacingBefore (defaultParagraphSpacingLines: float) (previ
     | Some previousParagraph, Code ->
         currentParagraph.RawSpacingBefore
         |> Option.orElse previousParagraph.RawSpacingAfter
-        |> Option.defaultValue (Points 0.0)
+        |> Option.defaultValue (LineUnits defaultParagraphSpacingLines)
     | Some previousParagraph, _ when previousParagraph.IsBullet || currentParagraph.IsBullet ->
         currentParagraph.RawSpacingBefore
         |> Option.orElse previousParagraph.RawSpacingAfter

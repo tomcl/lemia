@@ -353,6 +353,21 @@ let fontSizesAtTextPts (baseFontSizes: FontSizeSet) (textPts: float) =
         scaleFontSizeSet (textPts / baseFontSizes.TextPts) baseFontSizes
         |> fun scaled -> { scaled with TextPts = textPts }
 
+let fontSizingWithFontSizes (baseFontSizing: SlideFontSizing) (fontSizes: FontSizeSet) =
+    let spacingScale =
+        if baseFontSizing.FontSizes.TextPts <= 0.0 then
+            1.0
+        else
+            fontSizes.TextPts / baseFontSizing.FontSizes.TextPts
+
+    { baseFontSizing with
+        FontSizes = fontSizes
+        ParagraphSpacingLines = baseFontSizing.ParagraphSpacingLines * spacingScale }
+
+let fontSizingAtTextPts (baseFontSizing: SlideFontSizing) (textPts: float) =
+    fontSizesAtTextPts baseFontSizing.FontSizes textPts
+    |> fontSizingWithFontSizes baseFontSizing
+
 let private roundFontPtsForWriteback (points: float) =
     Math.Round(points, 1, MidpointRounding.AwayFromZero)
 
@@ -868,7 +883,7 @@ let measureTextPlaceholder (fontSizing: SlideFontSizing) (placeholderId: TextPla
         raisePresentationBuildError (UnknownError $"Expected text placeholder {textPlaceholderIdValue placeholderId} to exist in slide measurement.")
 
 let measureTextPlaceholderAtFontSize (fontSizing: SlideFontSizing) (placeholderId: TextPlaceholderId) (fontSizes: FontSizeSet) (model: SlideTextModel) =
-    measureTextPlaceholder { fontSizing with FontSizes = fontSizes } placeholderId model
+    measureTextPlaceholder (fontSizingWithFontSizes fontSizing fontSizes) placeholderId model
 
 
 
