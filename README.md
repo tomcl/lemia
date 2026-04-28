@@ -34,10 +34,11 @@ Lemia is a good fit if you:
 
 - write lecture slides regularly and want a plain-text source format
 - want consistent layout and fonts across a whole deck without manual PowerPoint work
+- want to write math in latex, and have excellent code syntax highlighting for many languages
 - use Mermaid diagrams, LaTeX math, or need to embed exported PowerPoint figures
 - want left-hand decoration panels (portrait images alongside slide content)
 
-lemia is **not** a general-purpose presentation tool. It is designed for university lecture decks with a specific layout style. You control layout through metadata in the markdown, not by dragging objects in PowerPoint.
+Lemia is **not** a general-purpose presentation tool. It is designed for university lecture decks with a specific layout style. You control layout through metadata in the markdown, not by dragging objects in PowerPoint. You can make changes to the generated powerpoint: but they will not persist regeneration from new markdown.
 
 ## Get started (end users — Windows release)
 
@@ -278,9 +279,17 @@ Supported attributes: `fontSize=<n>`, `scale=<f>` (≥ 1.0, adds whitespace), `p
 
 ## Math
 
-Standard Pandoc math works for inline and display math, fractions, roots, scripts, matrices, and aligned equations. Check output visually in PowerPoint.
+Standard latex math works for inline and display math, fractions, roots, scripts, matrices, and aligned equations. Check output visually in PowerPoint.
 
 See `lectures/samples/mathsamples.md` for practical examples and known limitations.
+
+## Syntax Colouring
+
+Fenced code blocks will be syntax highlighted using the specified language: see `lectures\samples\syntaxdemo.md` for examples.
+
+The syntax higlighting is done using `TextMate` - as in Visual Studio Code. You can add new languages by adding a syntax file to the app `syntax` directory and editing the manifest file there to include it and define a text tag after an opening fence to enable highlighting.
+
+The FSharp syntax highlinghting uses a custom parser to provide slightly nicer results.
 
 ## Vertical spacing markers
 
