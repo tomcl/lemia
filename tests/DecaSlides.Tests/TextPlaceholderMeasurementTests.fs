@@ -49,6 +49,7 @@ let textPlaceholderMeasurementTests =
                 createTxBody
                     """
 <a:p>
+  <a:pPr lvl="0" indent="0"><a:buNone /></a:pPr>
   <a:r>
     <a:rPr sz="1800"><a:latin typeface="Courier New" /></a:rPr>
     <a:t xml:space="preserve">    let x = 1</a:t>
@@ -61,13 +62,55 @@ let textPlaceholderMeasurementTests =
 
             Expect.equal paragraph.EffectiveFontKind Monospace "monospace code paragraphs should normalize to monospace font kind"
 
+        testCase "layout treats inline-monospace runs in prose as ordinary text" <| fun _ ->
+            let txBody =
+                createTxBody
+                    """
+<a:p>
+  <a:pPr lvl="0" />
+  <a:r>
+    <a:rPr><a:latin typeface="Courier" /></a:rPr>
+    <a:t>opcode</a:t>
+  </a:r>
+  <a:r>
+    <a:rPr />
+    <a:t> selects the operation</a:t>
+  </a:r>
+</a:p>
+"""
+
+            let layout = createTextBodyLayout resolveParagraphFontPts 0.35 200.0 [] txBody
+            let paragraph = layout.Paragraphs |> List.head
+
+            Expect.equal paragraph.Kind Ordinary "paragraphs that mix inline `code` runs with prose runs should not be classified as code blocks"
+            Expect.equal paragraph.EffectiveFontKind Body "mixed inline-code-and-prose paragraphs should resolve to body font kind so they get text size, not code size"
+
+        testCase "layout treats a single inline-monospace run without buNone as ordinary text" <| fun _ ->
+            let txBody =
+                createTxBody
+                    """
+<a:p>
+  <a:pPr lvl="0" />
+  <a:r>
+    <a:rPr><a:latin typeface="Courier" /></a:rPr>
+    <a:t>code</a:t>
+  </a:r>
+</a:p>
+"""
+
+            let layout = createTextBodyLayout resolveParagraphFontPts 0.35 200.0 [] txBody
+            let paragraph = layout.Paragraphs |> List.head
+
+            Expect.equal paragraph.Kind Ordinary "a Pandoc inline-code paragraph (no buNone) should stay ordinary even when its only run is monospace"
+
         testCase "layout removes inter-line spacing inside code blocks while preserving block-edge spacing" <| fun _ ->
             let txBody =
                 createTxBody
                     """
 <a:p>
-  <a:pPr>
+  <a:pPr lvl="0" indent="0">
     <a:spcBef><a:spcPts val="1800" /></a:spcBef>
+    <a:buNone />
   </a:pPr>
   <a:r>
     <a:rPr sz="1800"><a:latin typeface="Consolas" /></a:rPr>
@@ -75,6 +118,7 @@ let textPlaceholderMeasurementTests =
   </a:r>
 </a:p>
 <a:p>
+  <a:pPr lvl="0" indent="0"><a:buNone /></a:pPr>
   <a:r>
     <a:rPr sz="1800"><a:latin typeface="Consolas" /></a:rPr>
     <a:t>let y = 2</a:t>
@@ -233,6 +277,7 @@ let textPlaceholderMeasurementTests =
                 createTxBody
                     """
 <a:p>
+  <a:pPr lvl="0" indent="0"><a:buNone /></a:pPr>
   <a:r>
     <a:rPr sz="1800"><a:latin typeface="Consolas" /></a:rPr>
     <a:t xml:space="preserve">        return value;</a:t>

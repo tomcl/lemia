@@ -764,11 +764,51 @@ let private isSpecialBlockParagraph (paragraph: XElement) =
             || attrDiffersFromZero "indent"
             || attrDiffersFromZero "lvl"
 
-    let hasMonospaceTypeface =
-        let faces = paragraphTypefaceKey paragraph
-        not (String.IsNullOrWhiteSpace faces)
-        && (faces.Contains("Courier", StringComparison.OrdinalIgnoreCase)
-            || faces.Contains("Consolas", StringComparison.OrdinalIgnoreCase))
+    let isMonospaceFace (face: string) =
+        not (String.IsNullOrWhiteSpace face)
+        && (face.Contains("Courier", StringComparison.OrdinalIgnoreCase)
+            || face.Contains("Consolas", StringComparison.OrdinalIgnoreCase))
+
+    let defaultTypefaceMonospace =
+        if isNull pPr then
+            false
+        else
+            match pPr.Element(xname aNs "defRPr") with
+            | null -> false
+            | defRPr ->
+                let latin = defRPr.Element(xname aNs "latin")
+                if isNull latin then
+                    false
+                else
+                    tryGetAttrValueLocal "typeface" latin
+                    |> Option.exists isMonospaceFace
+
+    let allRunsMonospace =
+        let runs =
+            paragraph.Elements()
+            |> Seq.filter (fun el -> el.Name = xname aNs "r" || el.Name = xname aNs "fld")
+            |> Seq.toList
+
+        not (List.isEmpty runs)
+        && runs
+           |> List.forall (fun run ->
+               match run.Element(xname aNs "rPr") with
+               | null -> false
+               | rPr ->
+                   let latin = rPr.Element(xname aNs "latin")
+                   if isNull latin then
+                       false
+                   else
+                       tryGetAttrValueLocal "typeface" latin
+                       |> Option.exists isMonospaceFace)
+
+    let hasNoBullet = not (isNull pPr) && not (isNull (pPr.Element(xname aNs "buNone")))
+
+    // Match the discriminator in TextPlaceholderLayout.paragraphFontKind: a paragraph counts
+    // as a monospace block only when defRPr carries the typeface (our substituted handled-
+    // language code) or when Pandoc emitted it as a no-bullet fenced block whose every run
+    // is monospace. Inline `code` runs in mixed prose paragraphs do not qualify.
+    let hasMonospaceTypeface = defaultTypefaceMonospace || (hasNoBullet && allRunsMonospace)
 
     hasNonDefaultIndentation || hasMonospaceTypeface
 

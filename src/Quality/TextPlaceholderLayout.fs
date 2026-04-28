@@ -175,12 +175,22 @@ let isBulletParagraph (paragraph: XElement) =
         let hasNoBullet = not (isNull (pPr.Element(xname aNs "buNone")))
         (hasBulletChild || hasLevel) && not hasNoBullet
 
+// Preserve at most a single leading and trailing space so adjacent runs in the same line
+// keep a wrap point between them. Stripping the boundary whitespace would concatenate
+// `"with "` and `" and "` into `"withand"` for the wrapping engine, forcing extra wraps that
+// PowerPoint's render never makes (it renders the runs with their authored spaces intact).
 let private normalizeText (text: string) =
-    if String.IsNullOrWhiteSpace text then
+    if text = "" then
         ""
+    elif String.IsNullOrWhiteSpace text then
+        " "
     else
-        text.Split([| ' '; '\t'; '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries)
-        |> String.concat " "
+        let leading = if Char.IsWhiteSpace text[0] then " " else ""
+        let trailing = if Char.IsWhiteSpace text[text.Length - 1] then " " else ""
+        let interior =
+            text.Split([| ' '; '\t'; '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries)
+            |> String.concat " "
+        leading + interior + trailing
 
 let private isMonospaceTypefaceName (typefaceName: string) =
     not (String.IsNullOrWhiteSpace typefaceName)
@@ -192,35 +202,61 @@ let private measuredRunText (fontKind: LayoutFontKind) (text: string) =
     | Monospace -> text.Replace("\r", "").Replace("\n", "").Replace("\t", "    ")
     | Body -> normalizeText text
 
-let private paragraphTypeface (paragraph: XElement) =
-    let runTypefaceOpt =
-        paragraph.Descendants(xname aNs "rPr")
-        |> Seq.choose (fun rPr ->
-            let latin = rPr.Element(xname aNs "latin")
-            if isNull latin then None else tryGetAttrValue "typeface" latin)
-        |> Seq.tryHead
+let private paragraphDefaultTypeface (paragraph: XElement) =
+    let pPr = paragraph.Element(xname aNs "pPr")
 
-    let defaultTypefaceOpt =
-        let pPr = paragraph.Element(xname aNs "pPr")
+    if isNull pPr then
+        None
+    else
+        let defRPr = pPr.Element(xname aNs "defRPr")
 
-        if isNull pPr then
+        if isNull defRPr then
             None
         else
-            let defRPr = pPr.Element(xname aNs "defRPr")
+            let latin = defRPr.Element(xname aNs "latin")
+            if isNull latin then None else tryGetAttrValue "typeface" latin
 
-            if isNull defRPr then
-                None
-            else
-                let latin = defRPr.Element(xname aNs "latin")
-                if isNull latin then None else tryGetAttrValue "typeface" latin
+let private paragraphHasBuNone (paragraph: XElement) =
+    match paragraph.Element(xname aNs "pPr") with
+    | null -> false
+    | pPr -> not (isNull (pPr.Element(xname aNs "buNone")))
 
-    runTypefaceOpt
-    |> Option.orElse defaultTypefaceOpt
-    |> Option.defaultValue "Calibri"
+let private allVisibleRunsMonospace (paragraph: XElement) =
+    let runs =
+        paragraph.Elements()
+        |> Seq.filter (fun el -> el.Name = xname aNs "r" || el.Name = xname aNs "fld")
+        |> Seq.toList
 
+    if List.isEmpty runs then
+        false
+    else
+        runs
+        |> List.forall (fun run ->
+            match run.Element(xname aNs "rPr") with
+            | null -> false
+            | rPr ->
+                let latin = rPr.Element(xname aNs "latin")
+                if isNull latin then
+                    false
+                else
+                    tryGetAttrValue "typeface" latin
+                    |> Option.exists isMonospaceTypefaceName)
+
+// A paragraph is monospace either because we substituted it from a fenced block (defRPr
+// carries the monospace typeface) or because Pandoc emitted it as an unhandled fenced block
+// (every run typeset in monospace under a no-bullet pPr). Inline `code` runs in ordinary
+// prose paragraphs share neither marker and stay Body.
 let private paragraphFontKind (paragraph: XElement) =
-    paragraphTypeface paragraph
-    |> fun typeface -> if isMonospaceTypefaceName typeface then Monospace else Body
+    let defaultMonospace =
+        paragraphDefaultTypeface paragraph
+        |> Option.exists isMonospaceTypefaceName
+
+    if defaultMonospace then
+        Monospace
+    elif paragraphHasBuNone paragraph && allVisibleRunsMonospace paragraph then
+        Monospace
+    else
+        Body
 
 let private isBlankCodeParagraph (paragraph: XElement) =
     let pPr = paragraph.Element(xname aNs "pPr")
