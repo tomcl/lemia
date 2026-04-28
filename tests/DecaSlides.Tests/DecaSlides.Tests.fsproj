@@ -60,7 +60,9 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="DocumentFormat.OpenXml" Version="3.2.0" />
-    <PackageReference Include="Expecto" Version="9.*" />
+    <PackageReference Include="Expecto" Version="10.*" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.*" />
+    <PackageReference Include="YoloDev.Expecto.TestSdk" Version="0.15.6" />
     <PackageReference Include="SixLabors.Fonts" Version="2.0.*" />
     <PackageReference Include="SixLabors.ImageSharp" Version="3.1.12" />
     <PackageReference Include="TextMateSharp" Version="2.0.3" />

@@ -66,6 +66,15 @@ let private packageFolderName = appName
 let private launcherFileName = "Run-lemia.bat"
 let private appExeName = appName + ".exe"
 
+let private resolveStandaloneTemplatePath (appRoot: string) (workspaceRoot: string) =
+    let bundledTemplate = Path.Combine(appRoot, "template", "reference.pptx")
+    let workspaceTemplate = Path.Combine(workspaceRoot, "template", "reference.pptx")
+
+    if File.Exists bundledTemplate then
+        bundledTemplate
+    else
+        workspaceTemplate
+
 let private resolveStandalonePaths (workspaceRoot: string) =
     let appRoot = AppContext.BaseDirectory |> Path.GetFullPath
     let workspaceRoot = Path.GetFullPath workspaceRoot
@@ -78,7 +87,7 @@ let private resolveStandalonePaths (workspaceRoot: string) =
       OutDir = Path.Combine(workspaceRoot, "out")
       TempDir = Path.Combine(workspaceRoot, "temp")
       PictureDir = Path.Combine(workspaceRoot, "treeDir")
-      Template = Path.Combine(appRoot, "template", "reference.pptx") }
+      Template = resolveStandaloneTemplatePath appRoot workspaceRoot }
 
 let paths =
     let repoRoot = Path.Combine(__SOURCE_DIRECTORY__, "..")
