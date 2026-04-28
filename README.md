@@ -170,7 +170,7 @@ Left column content.
 ![](my-image.png)
 ```
 
-A `##` or `#` heading starts a slide; a bare `---` also separates columns on a two-column slide.
+A `##` heading starts a slide. `#` headings make section slides with no other content; a bare `---` also separates columns on a two-column slide.
 
 For a full annotated example, open `lectures/samples/my-first-lecture.md`.
 
@@ -194,7 +194,7 @@ Key settings:
 - `title`, `subtitle`, `author` — title slide content
 - `footer` — footer text on every slide
 - `treedir` — folder of portrait images for left-hand decoration panels
-- `textfontsize`, `textsublistfontsize`, `tablefontsize` — global font sizes
+- `textfontsize`, `textsublistfontsize`, `tablefontsize` , `codefontsize` — global font sizes
 - `lineheight`, `paragraphspace` — global spacing
 - `autosize: true|false` — enable or disable placeholder autosizing
 
@@ -220,6 +220,9 @@ Advanced Keys:
 - `startindex=<n>` — reset running tree image index from this slide
 - `textfontsize=<n>` — text font size for this slide
 - `tablefontsize=<n>` — table font size for this slide
+- `codefontsize=<n>  — code font size for this slide
+- `lineheight=<g>` — line height size for this slide in lines
+- `paragraphspace=<f>` — extra spacing between paragraphs for this slide in lines
 - `fontadjust=<n>` — adjust eligible text placeholders by `n` percent after sizing
 - `fontadjustlhs=<n>` / `fontadjustrhs=<n>` — target left or right placeholder
 - `treeindex=<n>` — which tree image to use
