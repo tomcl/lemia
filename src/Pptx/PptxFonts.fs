@@ -30,6 +30,7 @@ type TextPlaceholderRef =
 
 type FontSizeSet =
     { TextPts: float
+      CodePts: float
       SubListPts: float
       TablePts: float }
 
@@ -313,6 +314,12 @@ let effectiveFontSizes (deckMeta: DeckMetaData) (slideDataOpt: ResolvedOutputSli
         |> Option.orElseWith (fun () -> deckFontSizeOpt deckMeta.GlobalTextFontSize)
         |> Option.defaultValue (float defaultFontSize)
 
+    let codePts =
+        slideMetaOpt
+        |> Option.bind (_.CodeFontSize >> Option.map float)
+        |> Option.orElseWith (fun () -> deckFontSizeOpt deckMeta.GlobalCodeFontSize)
+        |> Option.defaultValue (float defaultCodeFontSize)
+
     let subListPts =
         match slideMetaOpt |> Option.bind _.TextFontSize with
         | Some points -> implicitSubListPts (float points)
@@ -326,6 +333,7 @@ let effectiveFontSizes (deckMeta: DeckMetaData) (slideDataOpt: ResolvedOutputSli
 
     { FontSizes =
         { TextPts = textPts
+          CodePts = codePts
           SubListPts = subListPts
           TablePts = tablePts }
       LineHeightMultiple = slideMetaOpt |> Option.bind _.LineHeight |> Option.defaultValue deckMeta.GlobalTextLineHeight
@@ -334,6 +342,7 @@ let effectiveFontSizes (deckMeta: DeckMetaData) (slideDataOpt: ResolvedOutputSli
 
 let private scaleFontSizeSet (scale: float) (fontSizes: FontSizeSet) =
     { TextPts = fontSizes.TextPts * scale
+      CodePts = fontSizes.CodePts * scale
       SubListPts = fontSizes.SubListPts * scale
       TablePts = fontSizes.TablePts * scale }
 
@@ -611,7 +620,8 @@ let applyTableFontSizes (model: SlideTextModel) (fontSizes: FontSizeSet) =
 
 let private resolveParagraphFontPts (fontSizing: SlideFontSizing) (kind: LayoutParagraphKind) (levelIndex: int) =
     match kind with
-    | Code -> fontSizing.FontSizes.TextPts
+    | Code
+    | BlockQuote -> fontSizing.FontSizes.CodePts
     | _ when levelIndex >= 2 -> fontSizing.FontSizes.SubListPts
     | _ -> fontSizing.FontSizes.TextPts
 

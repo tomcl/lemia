@@ -34,6 +34,7 @@ type LayoutLine =
 type LayoutParagraphKind =
     | Ordinary
     | Code
+    | BlockQuote
     | DisplayMath
     | SyntheticSpacer
 
@@ -363,6 +364,18 @@ let private paragraphLeftMarginPts (txBody: XElement) (inheritedSources: XDocume
     |> Option.defaultValue 0L
     |> emuToPt
 
+let private paragraphHasNonCodeBlockQuoteIndentation (paragraph: XElement) =
+    match paragraph.Element(xname aNs "pPr") with
+    | null -> false
+    | pPr ->
+        let attrDiffersFromZero name =
+            match tryGetAttrValue name pPr with
+            | Some value when value <> "0" -> true
+            | _ -> false
+
+        (attrDiffersFromZero "marL" || attrDiffersFromZero "indent")
+        && paragraphFontKind paragraph <> Monospace
+
 let private tryResolveSpacingContainer (propName: string) (txBody: XElement) (inheritedSources: XDocument list) (paragraph: XElement) =
     let levelIndex = paragraphLevelIndex paragraph
 
@@ -427,6 +440,8 @@ let private paragraphKind (paragraph: XElement) =
         DisplayMath
     elif paragraphFontKind paragraph = Monospace then
         Code
+    elif paragraphHasNonCodeBlockQuoteIndentation paragraph then
+        BlockQuote
     else
         Ordinary
 

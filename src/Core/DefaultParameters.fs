@@ -13,6 +13,9 @@ open BuildTypes
 /// Default body font size in points.
 let defaultFontSize = 20
 
+/// Default code and non-code block quote font size in points.
+let defaultCodeFontSize = 15
+
 /// Default ratio used when deriving smaller related font sizes.
 let fontSizeDownscale = 0.9
 
@@ -117,6 +120,7 @@ let deckDefaults : DeckMetaData =
       Subtitle = None
       FooterText = ""
       GlobalTextFontSize = defaultFontSize
+      GlobalCodeFontSize = defaultCodeFontSize
       GlobalTextSubListFontSize = fontSizeDecrement defaultFontSize
       GlobalTableFontSize = 16
       GlobalTextLineHeight = textPlaceholderDefaultLineSpacingMultiple

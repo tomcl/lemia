@@ -15,11 +15,12 @@ open TestHelpers
 let parseMetaLineTests =
     testList "Preprocess.parseMetaLine" [
         testCase "parses tree, sizing, and table-column metadata" <| fun _ ->
-            let md = parseMetaLine "tree treeindex=2 treewidth=35 colwidth=45 table1col2=30 textfontsize=24 fontadjust=5 fontadjustlhs=-8 fontadjustrhs=4 tablefontsize=18 lineheight=0.9 paragraphspace=0.35 mermaidfontsize=20 mermaidminfontsize=14 mermaidmaxfontsize=28 startindex=4"
+            let md = parseMetaLine "tree treeindex=2 treewidth=35 colwidth=45 table1col2=30 textfontsize=24 codefontsize=15 fontadjust=5 fontadjustlhs=-8 fontadjustrhs=4 tablefontsize=18 lineheight=0.9 paragraphspace=0.35 mermaidfontsize=20 mermaidminfontsize=14 mermaidmaxfontsize=28 startindex=4"
 
             Expect.equal md.Tree (Some { Index = Some 2; WidthPct = Some 35 }) "tree metadata should be parsed"
             Expect.equal md.ColAdjustWidthPct (Some 45) "column width should be parsed"
             Expect.equal md.TextFontSize (Some 24) "text font size should be parsed"
+            Expect.equal md.CodeFontSize (Some 15) "code font size should be parsed"
             Expect.equal md.FontAdjustPct (Some 5) "font adjust should be parsed"
             Expect.equal md.FontAdjustLHSPct (Some -8) "lhs font adjust should be parsed"
             Expect.equal md.FontAdjustRHSPct (Some 4) "rhs font adjust should be parsed"
@@ -48,6 +49,7 @@ let deckMetadataTests =
                     Some
                         { SlideMeta.empty with
                             TextFontSize = Some 24
+                            CodeFontSize = Some 15
                             TableFontSize = Some 16
                             LineHeight = Some 1.1
                             ParagraphSpace = Some 0.5
@@ -64,6 +66,7 @@ let deckMetadataTests =
                         { emptyPreprocessResult.Deck.DeckMeta with
                             FooterText = "Deck footer"
                             GlobalTextFontSize = 18
+                            GlobalCodeFontSize = 14
                             GlobalTableFontSize = 14
                             GlobalTextLineHeight = 0.9
                             GlobalTextParagraphSpacing = 0.35
@@ -75,6 +78,7 @@ let deckMetadataTests =
             let md = getMetadataForSlide deck 2
 
             Expect.equal md.GlobalTextFontSize 24 "slide text font size should override the deck default"
+            Expect.equal md.GlobalCodeFontSize 15 "slide code font size should override the deck default"
             Expect.equal md.GlobalTableFontSize 16 "slide table font size should override the deck default"
             Expect.equal md.GlobalTextLineHeight 1.1 "slide line height should override the deck default"
             Expect.equal md.GlobalTextParagraphSpacing 0.5 "slide paragraph spacing should override the deck default"
@@ -235,6 +239,7 @@ footer: Week 1
 autocorrectwarnings: yes
 autosize: false
 textfontsize: 26
+codefontsize: 17
 tablefontsize: 18
 lineheight: 1.1
 paragraphspace: 0.5
@@ -265,6 +270,7 @@ Second paragraph.
                 Expect.equal result.Deck.DeckMeta.AutoCorrectWarnings true "autocorrectwarnings should be parsed"
                 Expect.equal result.Deck.DeckMeta.AutosizeEnabled false "autosize should be parsed"
                 Expect.equal result.Deck.DeckMeta.GlobalTextFontSize 26 "textfontsize should be parsed"
+                Expect.equal result.Deck.DeckMeta.GlobalCodeFontSize 17 "codefontsize should be parsed"
                 Expect.equal result.Deck.DeckMeta.GlobalTableFontSize 18 "tablefontsize should be parsed"
                 Expect.equal result.Deck.DeckMeta.GlobalTextLineHeight 1.1 "lineheight should be parsed"
                 Expect.equal result.Deck.DeckMeta.GlobalTextParagraphSpacing 0.5 "paragraphspace should be parsed"

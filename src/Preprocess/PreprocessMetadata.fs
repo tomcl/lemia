@@ -23,6 +23,7 @@ Supported metadata:
 - `fontadjust=<n>` adjusts eligible text placeholder font sizes by `<n>` percent after autosizing.
 - `fontadjustlhs=<n>` adjusts the left eligible text placeholder, or the sole eligible placeholder, by `<n>` percent after autosizing.
 - `fontadjustrhs=<n>` adjusts the right eligible text placeholder, or the sole eligible placeholder, by `<n>` percent after autosizing.
+- `codefontsize=<n>` sets the code and block-quote font size for the slide.
 - `mermaidfontsize=<n>` sets the Mermaid font size.
 - `mermaidminfontsize=<n>` sets the Mermaid minimum font size.
 - `mermaidmaxfontsize=<n>` sets the Mermaid maximum font size.
@@ -36,6 +37,7 @@ Examples:
 - `<!-- lineheight=0.9 paragraphspace=0.35 -->`
 - `<!-- fontadjust=5 -->`
 - `<!-- fontadjustlhs=-8 fontadjustrhs=4 -->`
+- `<!-- codefontsize=15 -->`
 - `<!-- mermaidfontsize=20 mermaidminfontsize=14 mermaidmaxfontsize=24 -->`
 - `<!-- colwidth=45 -->`
 - `<!-- table1col1=20 table1col2=50 table1col3=30 -->`
@@ -193,7 +195,7 @@ let parseMetaLine (line: string) : SlideMeta =
             .ToLower()
             .Split([|' '; '\t'|], StringSplitOptions.RemoveEmptyEntries)
             |> Array.toList
-            |> failIfAnyRepeats ["tree";"treeindex"; "treewidth"; "colwidth"; "startindex"; "lineheight"; "paragraphspace"; "fontadjust"; "fontadjustlhs"; "fontadjustrhs"; "mermaidfontsize"; "mermaidminfontsize"; "mermaidmaxfontsize"]
+            |> failIfAnyRepeats ["tree";"treeindex"; "treewidth"; "colwidth"; "startindex"; "lineheight"; "paragraphspace"; "fontadjust"; "fontadjustlhs"; "fontadjustrhs"; "textfontsize"; "codefontsize"; "tablefontsize"; "mermaidfontsize"; "mermaidminfontsize"; "mermaidmaxfontsize"]
 
     let rec parse (acc: SlideMeta) (words: string list) =
         match words with
@@ -212,6 +214,8 @@ let parseMetaLine (line: string) : SlideMeta =
             parse { acc with TableFontSize = Some v } rest
         | ProcessKey false 100 "textfontsize" (Some v, rest) ->
             parse { acc with TextFontSize = Some v } rest
+        | ProcessKey false 100 "codefontsize" (Some v, rest) ->
+            parse { acc with CodeFontSize = Some v } rest
         | ProcessIntRangeKey -50 50 false "fontadjust" (Some v, rest) ->
             parse { acc with FontAdjustPct = Some v } rest
         | ProcessIntRangeKey -50 50 false "fontadjustlhs" (Some v, rest) ->
@@ -320,6 +324,7 @@ let deckMetaOverridesFromYaml (yaml: Map<string, string>) : DeckMetaOverrides =
         SubtitleOverride = tryFindYamlString yaml "subtitle"
         FooterTextOverride = tryFindYamlString yaml "footer"
         GlobalTextFontSizeOverride = tryFindYamlInt yaml "textfontsize"
+        GlobalCodeFontSizeOverride = tryFindYamlInt yaml "codefontsize"
         GlobalTextSubListFontSizeOverride = tryFindYamlInt yaml "textsublistfontsize"
         GlobalTableFontSizeOverride = tryFindYamlInt yaml "tablefontsize"
         GlobalTextLineHeightOverride = tryFindYamlFloat (Some 0.8) (Some 2.0) yaml "lineheight"

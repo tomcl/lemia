@@ -129,6 +129,7 @@ type SlideMeta = {
     StartIndex: int option
     TableFontSize: int option
     TextFontSize: int option
+    CodeFontSize: int option
     FontAdjustPct: int option
     FontAdjustLHSPct: int option
     FontAdjustRHSPct: int option
@@ -145,6 +146,7 @@ let slideMetaColAdjustWidthPct_ = mkLens (fun x -> x.ColAdjustWidthPct) (fun col
 let slideMetaStartIndex_ = mkLens (fun x -> x.StartIndex) (fun startIndex x -> { x with StartIndex = startIndex })
 let slideMetaTableFontSize_ = mkLens (fun x -> x.TableFontSize) (fun tableFontSize x -> { x with TableFontSize = tableFontSize })
 let slideMetaTextFontSize_ = mkLens (fun x -> x.TextFontSize) (fun textFontSize x -> { x with TextFontSize = textFontSize })
+let slideMetaCodeFontSize_ = mkLens (fun x -> x.CodeFontSize) (fun codeFontSize x -> { x with CodeFontSize = codeFontSize })
 let slideMetaFontAdjustPct_ = mkLens (fun x -> x.FontAdjustPct) (fun fontAdjustPct x -> { x with FontAdjustPct = fontAdjustPct })
 let slideMetaFontAdjustLHSPct_ = mkLens (fun x -> x.FontAdjustLHSPct) (fun fontAdjustLHSPct x -> { x with FontAdjustLHSPct = fontAdjustLHSPct })
 let slideMetaFontAdjustRHSPct_ = mkLens (fun x -> x.FontAdjustRHSPct) (fun fontAdjustRHSPct x -> { x with FontAdjustRHSPct = fontAdjustRHSPct })
@@ -162,6 +164,7 @@ module SlideMeta =
           StartIndex = None
           TableFontSize = None
           TextFontSize = None
+          CodeFontSize = None
           FontAdjustPct = None
           FontAdjustLHSPct = None
           FontAdjustRHSPct = None
@@ -353,6 +356,8 @@ type DeckMetaOverrides =
       FooterTextOverride: string option
       /// Authored YAML override for global main text font size.
       GlobalTextFontSizeOverride: int option
+      /// Authored YAML override for global code and block-quote font size.
+      GlobalCodeFontSizeOverride: int option
       /// Authored YAML override for global sublist text font size.
       GlobalTextSubListFontSizeOverride: int option
       /// Authored YAML override for global table font size.
@@ -377,6 +382,7 @@ let titleOverride_ = mkLens (fun x -> x.TitleOverride) (fun titleOverride x -> {
 let subtitleOverride_ = mkLens (fun x -> x.SubtitleOverride) (fun subtitleOverride x -> { x with SubtitleOverride = subtitleOverride })
 let footerTextOverride_ = mkLens (fun x -> x.FooterTextOverride) (fun footerTextOverride x -> { x with FooterTextOverride = footerTextOverride })
 let globalTextFontSizeOverride_ = mkLens (fun x -> x.GlobalTextFontSizeOverride) (fun globalTextFontSizeOverride x -> { x with GlobalTextFontSizeOverride = globalTextFontSizeOverride })
+let globalCodeFontSizeOverride_ = mkLens (fun x -> x.GlobalCodeFontSizeOverride) (fun globalCodeFontSizeOverride x -> { x with GlobalCodeFontSizeOverride = globalCodeFontSizeOverride })
 let globalTextSubListFontSizeOverride_ = mkLens (fun x -> x.GlobalTextSubListFontSizeOverride) (fun globalTextSubListFontSizeOverride x -> { x with GlobalTextSubListFontSizeOverride = globalTextSubListFontSizeOverride })
 let globalTableFontSizeOverride_ = mkLens (fun x -> x.GlobalTableFontSizeOverride) (fun globalTableFontSizeOverride x -> { x with GlobalTableFontSizeOverride = globalTableFontSizeOverride })
 let globalTextLineHeightOverride_ = mkLens (fun x -> x.GlobalTextLineHeightOverride) (fun globalTextLineHeightOverride x -> { x with GlobalTextLineHeightOverride = globalTextLineHeightOverride })
@@ -394,6 +400,7 @@ module DeckMetaOverrides =
           SubtitleOverride = None
           FooterTextOverride = None
           GlobalTextFontSizeOverride = None
+          GlobalCodeFontSizeOverride = None
           GlobalTextSubListFontSizeOverride = None
           GlobalTableFontSizeOverride = None
           GlobalTextLineHeightOverride = None
@@ -416,6 +423,7 @@ type DeckMetaData =
       /// Effective resolved deck footer text. No footer is represented as the empty string.
       FooterText: string
       GlobalTextFontSize: int
+      GlobalCodeFontSize: int
       GlobalTextSubListFontSize: int
       GlobalTableFontSize: int
       GlobalTextLineHeight: float
@@ -435,6 +443,7 @@ let title_ = mkLens (fun x -> x.Title) (fun title x -> { x with Title = title })
 let subtitle_ = mkLens (fun x -> x.Subtitle) (fun subtitle x -> { x with Subtitle = subtitle })
 let footerText_ = mkLens (fun x -> x.FooterText) (fun footerText x -> { x with FooterText = footerText })
 let globalTextFontSize_ = mkLens (fun x -> x.GlobalTextFontSize) (fun globalTextFontSize x -> { x with GlobalTextFontSize = globalTextFontSize })
+let globalCodeFontSize_ = mkLens (fun x -> x.GlobalCodeFontSize) (fun globalCodeFontSize x -> { x with GlobalCodeFontSize = globalCodeFontSize })
 let globalTextSubListFontSize_ = mkLens (fun x -> x.GlobalTextSubListFontSize) (fun globalTextSubListFontSize x -> { x with GlobalTextSubListFontSize = globalTextSubListFontSize })
 let globalTableFontSize_ = mkLens (fun x -> x.GlobalTableFontSize) (fun globalTableFontSize x -> { x with GlobalTableFontSize = globalTableFontSize })
 let globalTextLineHeight_ = mkLens (fun x -> x.GlobalTextLineHeight) (fun globalTextLineHeight x -> { x with GlobalTextLineHeight = globalTextLineHeight })
@@ -456,6 +465,7 @@ module DeckMetaData =
             Subtitle = overrides.SubtitleOverride |> Option.orElse defaults.Subtitle
             FooterText = overrides.FooterTextOverride |> Option.defaultValue defaults.FooterText
             GlobalTextFontSize = overrides.GlobalTextFontSizeOverride |> Option.defaultValue defaults.GlobalTextFontSize
+            GlobalCodeFontSize = overrides.GlobalCodeFontSizeOverride |> Option.defaultValue defaults.GlobalCodeFontSize
             GlobalTextSubListFontSize = overrides.GlobalTextSubListFontSizeOverride |> Option.defaultValue defaults.GlobalTextSubListFontSize
             GlobalTableFontSize = overrides.GlobalTableFontSizeOverride |> Option.defaultValue defaults.GlobalTableFontSize
             GlobalTextLineHeight = overrides.GlobalTextLineHeightOverride |> Option.defaultValue defaults.GlobalTextLineHeight
@@ -473,6 +483,7 @@ module DeckMetaData =
         | Some slideMeta ->
             { deckMeta with
                 GlobalTextFontSize = slideMeta.TextFontSize |> Option.defaultValue deckMeta.GlobalTextFontSize
+                GlobalCodeFontSize = slideMeta.CodeFontSize |> Option.defaultValue deckMeta.GlobalCodeFontSize
                 GlobalTableFontSize = slideMeta.TableFontSize |> Option.defaultValue deckMeta.GlobalTableFontSize
                 GlobalTextLineHeight = slideMeta.LineHeight |> Option.defaultValue deckMeta.GlobalTextLineHeight
                 GlobalTextParagraphSpacing = slideMeta.ParagraphSpace |> Option.defaultValue deckMeta.GlobalTextParagraphSpacing
@@ -495,6 +506,7 @@ module DeckMetaData =
 
         let intEntries =
             [ "textfontsize", meta.Overrides.GlobalTextFontSizeOverride
+              "codefontsize", meta.Overrides.GlobalCodeFontSizeOverride
               "textsublistfontsize", meta.Overrides.GlobalTextSubListFontSizeOverride
               "tablefontsize", meta.Overrides.GlobalTableFontSizeOverride
               "mermaidfontsize", meta.Overrides.GlobalMermaidFontSizeOverride

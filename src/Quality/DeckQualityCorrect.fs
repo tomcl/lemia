@@ -340,12 +340,13 @@ let applyFontSizingInSlide (deckMeta: DeckMetaData) (slideMdMap: Map<int, Resolv
 /// Checks whether deck-level or slide-level font sizing is configured.
 let private hasAnyFontSizing (deckMeta: DeckMetaData) (slideMdMap: Map<int, ResolvedOutputSlideData>) =
     deckMeta.GlobalTextFontSize > 0
+    || deckMeta.GlobalCodeFontSize > 0
     || deckMeta.GlobalTextSubListFontSize > 0
     || deckMeta.GlobalTableFontSize > 0
     || (slideMdMap
         |> Map.exists (fun _ slideData ->
             slideData.SlideMeta
-            |> Option.exists (fun md -> md.TextFontSize.IsSome || md.TableFontSize.IsSome)))
+            |> Option.exists (fun md -> md.TextFontSize.IsSome || md.CodeFontSize.IsSome || md.TableFontSize.IsSome)))
 
 /// Applies deck-level and per-slide font-size overrides to PPTX slide content.
 /// This includes both applying explicit font sizes specified by the user and autosizing text to fit within
