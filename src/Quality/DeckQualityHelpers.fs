@@ -66,51 +66,6 @@ let failIfAnyErrors (problems: DeckProblem list) =
         failwith (formatProblems problems)
 
 
-/// Normalizes slide title text to the comparison form used for logical/output slide matching.
-let private normalizeTitleText (text: string) =
-    text
-        .Replace("\u2018", "'")
-        .Replace("\u2019", "'")
-        .Replace("\u201C", "\"")
-        .Replace("\u201D", "\"")
-        .Replace("\u2013", "-")
-        .Replace("\u2014", "-")
-        .Replace("\u2026", "...")
-        .Replace("\u00A0", " ")
-        .Split([| ' '; '\t'; '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries)
-    |> String.concat " "
-
-/// Extracts the normalized title placeholder text from one unzipped slide XML file.
-let private tryGetOutputSlideTitleText (slidePath: string) =
-    let slideDoc = System.Xml.Linq.XDocument.Load slidePath
-    let titleTypes = set [ "title"; "ctrTitle"; "subTitle" ]
-
-    PptxHelpers.slideShapeElements (set [ "sp" ]) slideDoc
-    |> Seq.tryPick (fun shape ->
-        match PptxHelpers.tryGetPlaceholderInfo shape with
-        | Some ph when ph.Type |> Option.exists titleTypes.Contains ->
-            let text =
-                shape.Descendants(PptxHelpers.xname PptxHelpers.aNs "t")
-                |> Seq.map _.Value
-                |> String.concat " "
-                |> normalizeTitleText
-
-            if String.IsNullOrWhiteSpace text then None else Some text
-        | _ ->
-            None)
-
-/// Reads output slide numbers and normalized titles from an unzipped PPTX directory.
-let getOutputSlides (unzipDir: string) =
-    slideFilesByNumber unzipDir
-    |> Array.choose (fun (slideNumber, path) ->
-        if slideNumber > 0 then
-            Some
-                { OutputSlideNumber = slideNumber
-                  OSITitleText = tryGetOutputSlideTitleText path }
-        else
-            None)
-    |> Array.toList
-
 /// Splits off the leading untitled logical slides, which represent section/title slides.
 let rec private takeLeadingUntitledLogicalSlides acc (remaining: (int * SlidePosition) list) =
     match remaining with

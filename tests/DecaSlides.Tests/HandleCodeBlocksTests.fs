@@ -4,7 +4,7 @@ open System.IO
 open System.Xml.Linq
 open AppTypes
 open Expecto
-open HandleCodeBlocks
+open PptxCodeBlocks
 open MarkdownCreation
 open PptxHelpers
 open TestHelpers
@@ -103,7 +103,7 @@ let private applyCodeBlockToSingleSlide (fenceSuffix: string) (codeLines: string
 
 [<Tests>]
 let handleCodeBlocksTests =
-    testList "HandleCodeBlocks.applyCodeBlocksInAllSlides" [
+    testList "PptxCodeBlocks.applyCodeBlocksInAllSlides" [
         testCase "replaces F# placeholders in generated slides with highlighted code runs" <| fun _ ->
             let slideDoc = applyCodeBlockToSingleSlide "fsharp" [ "let x = 1"; "printfn \"%d\" x" ]
             let paragraphTexts =

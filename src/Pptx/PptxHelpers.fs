@@ -6,6 +6,7 @@ open System.IO.Compression
 open System.Xml.Linq
 open DocumentFormat.OpenXml.Packaging
 open DocumentFormat.OpenXml.Validation
+open AppTypes
 open ErrorHandling
 open Utilities
 
@@ -663,3 +664,48 @@ let validatePptxFile (pptxPath: string) =
         let details = errors |> List.map formatError |> String.concat Environment.NewLine
         let userMessage = $"Generated PPTX failed Open XML validation: {pptxPath}{Environment.NewLine}{details}"
         raiseStandardError PptxFileError (Some userMessage) $"Generated PPTX failed Open XML validation: {pptxPath}{Environment.NewLine}{details}"
+
+/// Normalizes slide title text to the comparison form used for logical/output slide matching.
+let normalizeTitleText (text: string) =
+    text
+        .Replace("‘", "'")
+        .Replace("’", "'")
+        .Replace("“", "\"")
+        .Replace("”", "\"")
+        .Replace("–", "-")
+        .Replace("—", "-")
+        .Replace("…", "...")
+        .Replace(" ", " ")
+        .Split([| ' '; '\t'; '\r'; '\n' |], StringSplitOptions.RemoveEmptyEntries)
+    |> String.concat " "
+
+/// Extracts the normalized title placeholder text from one unzipped slide XML file.
+let private tryGetOutputSlideTitleText (slidePath: string) =
+    let slideDoc = XDocument.Load slidePath
+    let titleTypes = set [ "title"; "ctrTitle"; "subTitle" ]
+
+    slideShapeElements (set [ "sp" ]) slideDoc
+    |> Seq.tryPick (fun shape ->
+        match tryGetPlaceholderInfo shape with
+        | Some ph when ph.Type |> Option.exists titleTypes.Contains ->
+            let text =
+                shape.Descendants(xname aNs "t")
+                |> Seq.map _.Value
+                |> String.concat " "
+                |> normalizeTitleText
+
+            if String.IsNullOrWhiteSpace text then None else Some text
+        | _ ->
+            None)
+
+/// Reads output slide numbers and normalized titles from an unzipped PPTX directory.
+let getOutputSlides (unzipDir: string) =
+    slideFilesByNumber unzipDir
+    |> Array.choose (fun (slideNumber, path) ->
+        if slideNumber > 0 then
+            Some
+                { OutputSlideNumber = slideNumber
+                  OSITitleText = tryGetOutputSlideTitleText path }
+        else
+            None)
+    |> Array.toList

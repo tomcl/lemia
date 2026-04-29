@@ -7,6 +7,7 @@ open AppTypes
 open ErrorHandling
 open DeckQualityHelpers
 open Preprocess
+open PptxHelpers
 open TransformSlideHelpers
 open SlideAssetsShared
 open Utilities

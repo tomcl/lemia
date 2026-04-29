@@ -1,4 +1,4 @@
-module HandleCodeBlocks
+module PptxCodeBlocks
 
 open System
 open System.IO

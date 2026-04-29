@@ -53,18 +53,18 @@ lectures/*.md  →  Preprocess.fs  →  asset generation  →  Pandoc  →  PPTX
 
 1. **Preprocess.fs** — Parses YAML front matter, per-slide HTML comment metadata, `@@` vertical spacing markers, Mermaid fences, and image references. The largest file (~40 KB).
 2. **TransformSlides.fs** — Top-level orchestration: dependency tracking (only rebuilds changed presentations), coordinates asset generation, calls Pandoc, runs post-processing pipeline.
-3. **Asset generation** — Three separate modules: `TransformSlidesAssetsMermaid.fs` (Mermaid → PNG via `mmdc`, cached), `TransformSlidesAssetsPpt.fs` (PowerPoint COM figure export), `TransformSlidesAssetsImages.fs` (named PNG copying).
+3. **Asset generation** — Three separate modules under `src/Assets/`: `SlideAssetsMermaid.fs` (Mermaid → SVG via `mmdc`, cached through `SvgCache.fs` / `AutosizeMermaid.fs`), `SlideAssetsPpt.fs` (PowerPoint COM figure export), `SlideAssetsImages.fs` (named PNG copying).
 4. **PPTX post-processing** — Multiple focused modules run sequentially after Pandoc:
    - `PptxEditing.fs` — metadata-driven layout, placeholder sizing, tree panel
    - `PptxFonts.fs` — font size application per region/level
    - `PptxFooter.fs` — footer and decoration insertion
    - `PptxAlign.fs` — image alignment (runs *after* table-overlap correction)
    - `PptxMath.fs` — LaTeX math
-   - `PptxLineEditing.fs` — line-level spacing
+   - `PptxCodeBlocks.fs` — replaces code-block placeholders with highlighted runs
 5. **Quality pipeline** — `DeckQualityDetect.fs` detects issues (overrun, missing assets, placeholder problems); `DeckQualityCorrect.fs` auto-corrects slide contents - e.g. by autosizing.
 ### Key Shared Types
 
-Cross-module types live in `src/Core/AppTypes.fs`: `SlideMeta`, `TreeSpec`, `TableCol`, `ContentRegion`, path records (`PresentationPaths`, `MermaidPaths`, `PptFigurePaths`), `ToolPaths`, plus the type-companion modules `module DeckMetaData`, `module SlideMeta`, etc. with their constructors and methods. Always `open AppTypes` — never fully qualify its types. Free helpers that span types (`getMetadataForSlide`, `deckSlidePositionsMap`, `deckResolvedOutputSlideDataMap`, `getWidthPct`, `layoutHasUserSpacingMarker`) live in `AppHelpers.fs` — `open AppHelpers` only where you use them. Lens declarations live in `AppOptics.fs` and are currently unused at call sites; record `with` syntax is preferred.
+Cross-module types live in `src/Core/AppTypes.fs`: `SlideMeta`, `TreeSpec`, `TableCol`, `ContentRegion`, path records (`PresentationPaths`, `MermaidPaths`, `PptFigurePaths`), `ToolPaths`, plus the type-companion modules `module DeckMetaData`, `module SlideMeta`, etc. with their constructors and methods. Always `open AppTypes` — never fully qualify its types. Free helpers that span types (`getMetadataForSlide`, `deckSlidePositionsMap`, `deckResolvedOutputSlideDataMap`, `getWidthPct`) live in `AppHelpers.fs` — `open AppHelpers` only where you use them. Lens declarations live in `AppOptics.fs` and are currently unused at call sites; record `with` syntax is preferred.
 
 `Utilities.fs` provides logging (`log`), process execution (`run`), file I/O helpers, `needsRebuild`, and `writeStampFile`. Use `Utilities` helpers unqualified; use fully-qualified names for all other cross-module references unless readability clearly favors a local `open`.
 
@@ -112,6 +112,10 @@ Tests use **Expecto**. Test files link selected source files directly (no separa
 | `PathLogicTests.fs` | Path normalization, asset directory derivation |
 | `SlideMappingTests.fs` | Logical-to-output slide number mapping |
 | `DeckQualityDetectTests.fs` | Quality detection logic |
+| `HandleCodeBlocksTests.fs` | `PptxCodeBlocks.applyCodeBlocksInAllSlides` (filename predates the module rename) |
+| `TextPlaceholderMeasurementTests.fs` | Text-placeholder height/line-count measurement |
+| `SyntaxClassifierTests.fs` | F# lexer round-trip and `Classifier.classify` / `elaborateContext` |
+| `Program.fs` | Expecto test runner entry point |
 | `TestHelpers.fs` | `withTempDir`, fixture builders, `createSlideXml` |
 
 ## Slide Metadata Syntax

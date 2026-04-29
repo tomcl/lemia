@@ -234,7 +234,7 @@ let rebuildOnePresentation
                 |> DeckQualityDetect.checkAndResolveOutputSlideMetadata (Some relMd)
                 |> DeckQualityCorrect.replaceUserSpacingMarkersInAllSlides
                 |> PptxEditing.addSlideImagesInPlace slideImagePaths pictureFiles outPptx
-                |> HandleCodeBlocks.applyCodeBlocksInAllSlides
+                |> PptxCodeBlocks.applyCodeBlocksInAllSlides
                 |> DeckQualityCorrect.applyFontSizesInAllSlides
                 |> DeckQualityCorrect.assertNoUnreplacedUserSpacingMarkers
                 |> (fun state ->

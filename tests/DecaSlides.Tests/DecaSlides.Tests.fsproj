@@ -16,23 +16,23 @@
     <Compile Include="..\..\src\Core\Utilities.fs" Link="Core\Utilities.fs" />
     <Compile Include="..\..\src\Assets\SlideSvg.fs" Link="Assets\SlideSvg.fs" />
     <Compile Include="..\..\src\Assets\SlideImageRendering.fs" Link="Assets\SlideImageRendering.fs" />
+    <Compile Include="..\..\src\Assets\SvgCache.fs" Link="Assets\SvgCache.fs" />
+    <Compile Include="..\..\src\Assets\AutosizeMermaid.fs" Link="Assets\AutosizeMermaid.fs" />
     <Compile Include="..\..\src\Pptx\PptxHelpers.fs" Link="Pptx\PptxHelpers.fs" />
     <Compile Include="..\..\src\Pptx\XmlHelpers.fs" Link="Pptx\XmlHelpers.fs" />
     <Compile Include="..\..\src\Preprocess\PreprocessMetadata.fs" Link="Preprocess\PreprocessMetadata.fs" />
     <Compile Include="..\..\src\Preprocess\PreprocessParsing.fs" Link="Preprocess\PreprocessParsing.fs" />
     <Compile Include="..\..\src\Preprocess\PreprocessDeck.fs" Link="Preprocess\PreprocessDeck.fs" />
-    <Compile Include="..\..\src\Preprocess\SvgCache.fs" Link="Preprocess\SvgCache.fs" />
-    <Compile Include="..\..\src\Quality\FSharpLexer.fs" Link="Quality\FSharpLexer.fs" />
-    <Compile Include="..\..\src\Quality\FSharpColorStyle.fs" Link="Quality\FSharpColorStyle.fs" />
-    <Compile Include="..\..\src\Quality\FSharpClassifier.fs" Link="Quality\FSharpClassifier.fs" />
-    <Compile Include="..\..\src\Quality\OtherLanguageClassify.fs" Link="Quality\OtherLanguageClassify.fs" />
-    <Compile Include="..\..\src\Quality\AutosizeMermaid.fs" Link="Quality\AutosizeMermaid.fs" />
+    <Compile Include="..\..\src\Syntax\FSharpLexer.fs" Link="Syntax\FSharpLexer.fs" />
+    <Compile Include="..\..\src\Syntax\FSharpColorStyle.fs" Link="Syntax\FSharpColorStyle.fs" />
+    <Compile Include="..\..\src\Syntax\FSharpClassifier.fs" Link="Syntax\FSharpClassifier.fs" />
+    <Compile Include="..\..\src\Syntax\OtherLanguageClassify.fs" Link="Syntax\OtherLanguageClassify.fs" />
     <Compile Include="..\..\src\Preprocess\MarkdownCreation.fs" Link="Preprocess\MarkdownCreation.fs" />
     <Compile Include="..\..\src\Preprocess\Preprocess.fs" Link="Preprocess\Preprocess.fs" />
     <Compile Include="..\..\src\Assets\SlideAssetsShared.fs" Link="Assets\SlideAssetsShared.fs" />
     <Compile Include="..\..\src\Transform\TransformSlideHelpers.fs" Link="Transform\TransformSlideHelpers.fs" />
     <Compile Include="..\..\src\Quality\DeckQualityHelpers.fs" Link="Quality\DeckQualityHelpers.fs" />
-    <Compile Include="..\..\src\Quality\HandleCodeBlocks.fs" Link="Quality\HandleCodeBlocks.fs" />
+    <Compile Include="..\..\src\Pptx\PptxCodeBlocks.fs" Link="Pptx\PptxCodeBlocks.fs" />
     <Compile Include="..\..\src\Quality\MathMeasurements.fs" Link="Quality\MathMeasurements.fs" />
     <Compile Include="..\..\src\Quality\TextPlaceholderLayout.fs" Link="Quality\TextPlaceholderLayout.fs" />
     <Compile Include="..\..\src\Quality\TextMeasurer.fs" Link="Quality\TextMeasurer.fs" />
