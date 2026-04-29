@@ -2,6 +2,7 @@ module DeckQualityDetect
 open Optics
 open Optics.Operators
 open AppHelpers
+open AppOptics
 open AppTypes
 open ErrorHandling
 open DeckQualityHelpers
@@ -66,8 +67,7 @@ let tryResolveOutputSlideMetadata (state: PresentationPostProcessState) =
     tryResolveSlideNumberMap allOutputSlides slidePositions
     |> Result.bind (tryResolveSlideMetadataEntries allOutputSlides slideMetadata)
     |> Result.map (fun resolvedSlideMetadata ->
-        { state with
-            SourceData = { state.SourceData with ResolvedSlideData = resolvedSlideMetadata } })
+        state |> Optic.set (sourceData_ >-> resolvedSlideData_) resolvedSlideMetadata)
     
 
 

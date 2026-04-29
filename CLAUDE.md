@@ -61,8 +61,7 @@ lectures/*.md  →  Preprocess.fs  →  asset generation  →  Pandoc  →  PPTX
    - `PptxAlign.fs` — image alignment (runs *after* table-overlap correction)
    - `PptxMath.fs` — LaTeX math
    - `PptxLineEditing.fs` — line-level spacing
-5. **Quality pipeline** — `DeckQualityDetect.fs` detects issues (overrun, missing assets, placeholder problems); `DeckQualityCorrect.fs` auto-corrects warnings when `autocorrectwarnings: yes` is set in YAML. Two severity levels: warning and error. Major overrun (extra slide created, or text exceeding placeholder height ≥100%) is always a hard error even on the last slide.
-
+5. **Quality pipeline** — `DeckQualityDetect.fs` detects issues (overrun, missing assets, placeholder problems); `DeckQualityCorrect.fs` auto-corrects slide contents - e.g. by autosizing.
 ### Key Shared Types
 
 Cross-module types live in `src/Core/AppTypes.fs`: `SlideMeta`, `TreeSpec`, `TableCol`, `ContentRegion`, path records (`PresentationPaths`, `MermaidPaths`, `PptFigurePaths`), `ToolPaths`, plus the type-companion modules `module DeckMetaData`, `module SlideMeta`, etc. with their constructors and methods. Always `open AppTypes` — never fully qualify its types. Free helpers that span types (`getMetadataForSlide`, `deckSlidePositionsMap`, `deckResolvedOutputSlideDataMap`, `getWidthPct`, `layoutHasUserSpacingMarker`) live in `AppHelpers.fs` — `open AppHelpers` only where you use them. Lens declarations live in `AppOptics.fs` and are currently unused at call sites; record `with` syntax is preferred.
@@ -83,7 +82,7 @@ Modification times of source markdown, assets, and template are compared against
 - **Path arguments** — when multiple paths are needed, pass a single paths record and access fields inside the function. Never use multiple separate path parameters.
 - **Derived subdirectories** named after a file stem use a trailing underscore (e.g., `slide.pptx_/`) to avoid collisions with sibling source files.
 - **Tree/placeholder resizing** — tables are treated like text for horizontal resize (proportionally scale column widths by horizontal center membership, no vertical scaling, no top-alignment).
-- **Table column widths** — prefer per-column manual metadata control; do not rely on PowerPoint smart adjustment.
+- **Table column widths** — prefer per-column manual metadata control; PowerPoint smart adjustment is not used.
 - **Paragraph spacing** — use a separate spacer paragraph at boundaries around code/quote blocks.
 - **Font sizing** — user-specified sizes are integers; implicit sublist sizes are derived by rounding floats; level-1 bulleted text uses the same size as non-bulleted text.
 - **Image height cap** — when there is no non-image placeholder peer (including two-image slides), cap height at the fixed constant `9.43cm`.
@@ -91,7 +90,11 @@ Modification times of source markdown, assets, and template are compared against
 - **`@@` spacing markers** — allowed anywhere (not context-restricted). Sit on paragraph boundaries. Ignored around tables. `@@` inside a list breaks it into two blocks.
 - **Generated markdown** — use explicit absolute image paths, not Pandoc resource-path lookup.
 - **File-extension casing** — lecture and tree-image asset extensions must be lowercase (`.png`, `.jpg`, `.jpeg`, `.mmd`, `.pptx`, `.md`, `.svg`). Asset enumeration uses `Directory.GetFiles(..., "*.png")`-style globs which are case-sensitive on Linux and case-sensitive APFS; mixed-case extensions silently disappear there. Internal extension comparisons use `equalsIgnoreCase` so reads on existing decks still work; the constraint is on filenames authored into `lectures/` and `treeDir/`.
-- Use `Result` for expected control flow; exceptions for genuinely unexpected situations.
+- Use `Result` for expected control flow; exceptions for genuinely unexpected situations. Where monadic return complicates code too much is it acceptable to have an exception -> Result boundary and use exceptions for e.g. user errors.
+- Use Optics where this makes the code more readable, but note F# nested record read and update expressions may be better. 
+- Optics operators should never be used except `>->` and `>?>` for composing lenses and prisms. 
+- Optics `map`, `set`, `get` functions should be partially qualified: `Optic.map, Optic.set` etc for readability. 
+- `Optics` module should be opened where Optics are used and (if optics are composed) `Operators` submodule.
 
 ## Test Structure
 
@@ -116,17 +119,20 @@ treedir: treeDir
 textfontsize: 22
 textsublistfontsize: 18
 tablefontsize: 16
+codefontsize: 15
 autocorrectwarnings: yes
+paragraphspace: 0.5
+lineheight: 0.9
 ---
 ```
 
-**Per-slide HTML comment** (on the slide separator line):
-```html
-<!-- tree treeindex=2 treewidth=35 colwidth=45 table1col2=30 textfontsize=24 startindex=4 -->
+**Per-slide Metadata line**
+One optional line per slide.
+```
+%% tree treeindex=2 treewidth=35 colwidth=45 table1col2=30 textfontsize=24 startindex=4
 ```
 
 **Vertical spacing markers** (standalone lines):
 ```
 @@0.5      # Insert 0.5 units spacing at boundary
-@@1.5*     # Insert 1.5 units and set as new baseline
 ```
