@@ -6,8 +6,7 @@ module AppHelpers
 // don't naturally belong to any one of them.
 
 open AppTypes
-
-let private defaultTreeWidthPct = 33
+open DefaultParameters
 
 /// Width percentage for a tree, defaulting to 33% when the slide doesn't specify one.
 let getWidthPct (ts: TreeSpec) =

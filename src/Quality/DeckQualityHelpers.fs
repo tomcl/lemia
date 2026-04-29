@@ -1,9 +1,9 @@
 module DeckQualityHelpers
 
 open System
-open AppTypes
 open System.IO
 open AppTypes
+open PptxHelpers
 open SlideAssetsShared
 open Utilities
 
@@ -101,29 +101,15 @@ let private tryGetOutputSlideTitleText (slidePath: string) =
 
 /// Reads output slide numbers and normalized titles from an unzipped PPTX directory.
 let getOutputSlides (unzipDir: string) =
-    let slidesDir = Path.Combine(unzipDir, "ppt", "slides")
-
-    if Directory.Exists slidesDir then
-        Directory.GetFiles(slidesDir, "slide*.xml", SearchOption.TopDirectoryOnly)
-        |> Array.choose (fun path ->
-            let name = Path.GetFileNameWithoutExtension path
-
-            if startsWithIgnoreCase "slide" name then
-                let suffix = name.Substring("slide".Length)
-
-                match Int32.TryParse suffix with
-                | true, slideNumber when slideNumber > 0 ->
-                    Some
-                        { OutputSlideNumber = slideNumber
-                          OSITitleText = tryGetOutputSlideTitleText path }
-                | _ ->
-                    None
-            else
-                None)
-        |> Array.sortBy _.OutputSlideNumber
-        |> Array.toList
-    else
-        []
+    slideFilesByNumber unzipDir
+    |> Array.choose (fun (slideNumber, path) ->
+        if slideNumber > 0 then
+            Some
+                { OutputSlideNumber = slideNumber
+                  OSITitleText = tryGetOutputSlideTitleText path }
+        else
+            None)
+    |> Array.toList
 
 /// Splits off the leading untitled logical slides, which represent section/title slides.
 let rec private takeLeadingUntitledLogicalSlides acc (remaining: (int * SlidePosition) list) =

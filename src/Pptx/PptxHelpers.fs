@@ -313,6 +313,24 @@ let getSlidePath (rootDir: string) (slideNumber: int) =
         raisePresentationBuildError (UnknownError "slideNumber must be >= 1")
     Path.Combine(rootDir, "ppt", "slides", $"slide{slideNumber}.xml")
 
+/// Lists `slide{N}.xml` files under an unzipped PPTX directory, sorted by slide number ascending.
+/// Returns `[||]` if the slides directory is absent.
+let slideFilesByNumber (rootDir: string) : (int * string)[] =
+    let slidesDir = Path.Combine(rootDir, "ppt", "slides")
+    if not (Directory.Exists slidesDir) then
+        [||]
+    else
+        Directory.GetFiles(slidesDir, "slide*.xml", SearchOption.TopDirectoryOnly)
+        |> Array.choose (fun path ->
+            let name = Path.GetFileNameWithoutExtension path
+            if startsWithIgnoreCase "slide" name then
+                match Int32.TryParse(name.Substring("slide".Length)) with
+                | true, n -> Some(n, path)
+                | _ -> None
+            else
+                None)
+        |> Array.sortBy fst
+
 let private getSlideRelsPath (rootDir: string) (slideNumber: int) =
     Path.Combine(rootDir, "ppt", "slides", "_rels", $"slide{slideNumber}.xml.rels")
 

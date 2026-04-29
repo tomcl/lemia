@@ -11,8 +11,8 @@
     <Compile Include="..\..\src\Core\ErrorHandling.fs" Link="Core\ErrorHandling.fs" />
     <Compile Include="..\..\src\Core\AppTypes.fs" Link="Core\AppTypes.fs" />
     <Compile Include="..\..\src\Core\AppOptics.fs" Link="Core\AppOptics.fs" />
-    <Compile Include="..\..\src\Core\AppHelpers.fs" Link="Core\AppHelpers.fs" />
     <Compile Include="..\..\src\Core\DefaultParameters.fs" Link="Core\DefaultParameters.fs" />
+    <Compile Include="..\..\src\Core\AppHelpers.fs" Link="Core\AppHelpers.fs" />
     <Compile Include="..\..\src\Core\Utilities.fs" Link="Core\Utilities.fs" />
     <Compile Include="..\..\src\Assets\SlideSvg.fs" Link="Assets\SlideSvg.fs" />
     <Compile Include="..\..\src\Assets\SlideImageRendering.fs" Link="Assets\SlideImageRendering.fs" />

@@ -63,7 +63,7 @@ let private binarySearchLastSameInt tolerance lower upper valueAt expected =
 
 /// Finds the largest font size (in points) that fits within the same line count as the baseline while also respecting a wrap safety margin,
 /// ensuring that the chosen font size does not cause text to wrap when it is close to the line count boundary or "cliff".
-let private findWrapSafeTextPts (minTextPts: float) (tolerancePts: float) (baseFontSizes: FontSizeSet) (placeholder: TextPlaceholderRef) (model: SlideTextModel) (sameLineBoundsOpt: BinarySearchBounds option) =
+let private findWrapSafeTextPts (minTextPts: float) (sameLineBoundsOpt: BinarySearchBounds option) =
     match sameLineBoundsOpt with
     | None ->
         None
@@ -202,7 +202,7 @@ let private autosizeSinglePlaceholder (fontSizing: SlideFontSizing) (placeholder
                     measureTextPlaceholderAtFontSize fontSizing placeholder.Id (fontSizesAtTextPts fontSizing.FontSizes textPts) model
                     |> _.TotalLineCount) baselineLineCount)
 
-        let wrapSafeTextPtsOpt = findWrapSafeTextPts minTextPts autosizeTolerancePts fontSizing.FontSizes placeholder model sameLineBounds
+        let wrapSafeTextPtsOpt = findWrapSafeTextPts minTextPts sameLineBounds
         let chosenTextPts = wrapSafeTextPtsOpt |> Option.map (min fittingTextPts) |> Option.defaultValue fittingTextPts
         let chosenFontSize = fontSizesAtTextPts fontSizing.FontSizes chosenTextPts
         let finalMeasurement = measureTextPlaceholderAtFontSize fontSizing placeholder.Id chosenFontSize model
@@ -361,27 +361,14 @@ let applyFontSizesInAllSlides (state: PresentationPostProcessState) =
     if not (hasAnyFontSizing deckMeta slideMdMap) then
         state
     else
-        let slidesDir = Path.Combine(state.UnzipDir, "ppt", "slides")
+        slideFilesByNumber state.UnzipDir
+        |> Array.iter (fun (slideNumber, slidePath) ->
+            let slidePaths =
+                { RootDir = state.UnzipDir
+                  SlidePath = slidePath }
 
-        if Directory.Exists slidesDir then
-            Directory.GetFiles(slidesDir, "slide*.xml", SearchOption.TopDirectoryOnly)
-            |> Array.choose (fun path ->
-                let name = Path.GetFileNameWithoutExtension path
-
-                if startsWithIgnoreCase "slide" name then
-                    match Int32.TryParse(name.Substring("slide".Length)) with
-                    | true, number -> Some(number, path)
-                    | _ -> None
-                else
-                    None)
-            |> Array.sortBy fst
-            |> Array.iter (fun (slideNumber, slidePath) ->
-                let slidePaths =
-                    { RootDir = state.UnzipDir
-                      SlidePath = slidePath }
-
-                applyFontSizingInSlide deckMeta slideMdMap slideNumber slidePaths state.Log
-                |> ignore)
+            applyFontSizingInSlide deckMeta slideMdMap slideNumber slidePaths state.Log
+            |> ignore)
 
         state
 
@@ -407,33 +394,20 @@ let replaceUserSpacingMarkersInAllSlides (state: PresentationPostProcessState) =
         state.SourceData.ResolvedSlideData
         |> Map.ofList
 
-    let slidesDir = Path.Combine(state.UnzipDir, "ppt", "slides")
+    slideFilesByNumber state.UnzipDir
+    |> Array.iter (fun (slideNumber, slidePath) ->
+        match slideMdMap |> Map.tryFind slideNumber with
+        | None -> ()
+        | Some slideData ->
+            let markers = userSpacingMarkersFromLayout slideData.Layout
 
-    if Directory.Exists slidesDir then
-        Directory.GetFiles(slidesDir, "slide*.xml", SearchOption.TopDirectoryOnly)
-        |> Array.choose (fun path ->
-            let name = Path.GetFileNameWithoutExtension path
+            if not (List.isEmpty markers) then
+                let slidePaths = { RootDir = state.UnzipDir; SlidePath = slidePath }
+                let model = readSlideTextModel slidePaths
+                let textPts = (effectiveFontSizes deckMeta (Some slideData)).FontSizes.TextPts
 
-            if startsWithIgnoreCase "slide" name then
-                match Int32.TryParse(name.Substring("slide".Length)) with
-                | true, number -> Some(number, path)
-                | _ -> None
-            else
-                None)
-        |> Array.sortBy fst
-        |> Array.iter (fun (slideNumber, slidePath) ->
-            match slideMdMap |> Map.tryFind slideNumber with
-            | None -> ()
-            | Some slideData ->
-                let markers = userSpacingMarkersFromLayout slideData.Layout
-
-                if not (List.isEmpty markers) then
-                    let slidePaths = { RootDir = state.UnzipDir; SlidePath = slidePath }
-                    let model = readSlideTextModel slidePaths
-                    let textPts = (effectiveFontSizes deckMeta (Some slideData)).FontSizes.TextPts
-
-                    if replaceUserSpacingMarkersInSlide markers textPts model then
-                        saveSlideTextModel slidePaths model)
+                if replaceUserSpacingMarkersInSlide markers textPts model then
+                    saveSlideTextModel slidePaths model)
 
     state
 
@@ -442,26 +416,23 @@ let private guidMarkerRegex = System.Text.RegularExpressions.Regex("^[0-9a-f]{32
 /// Sanity check after marker replacement: any `<a:t>` whose value matches the 32-hex GUID
 /// shape would mean a `@@` marker survived into the final XML, which corrupts the slide.
 let assertNoUnreplacedUserSpacingMarkers (state: PresentationPostProcessState) =
-    let slidesDir = Path.Combine(state.UnzipDir, "ppt", "slides")
+    slideFilesByNumber state.UnzipDir
+    |> Array.iter (fun (_, slidePath) ->
+        let doc = System.Xml.Linq.XDocument.Load slidePath
 
-    if Directory.Exists slidesDir then
-        Directory.GetFiles(slidesDir, "slide*.xml", SearchOption.TopDirectoryOnly)
-        |> Array.iter (fun slidePath ->
-            let doc = System.Xml.Linq.XDocument.Load slidePath
+        let leaks =
+            doc.Descendants(xname aNs "t")
+            |> Seq.map _.Value
+            |> Seq.filter guidMarkerRegex.IsMatch
+            |> Seq.toList
 
-            let leaks =
-                doc.Descendants(xname aNs "t")
-                |> Seq.map _.Value
-                |> Seq.filter guidMarkerRegex.IsMatch
-                |> Seq.toList
-
-            match leaks with
-            | [] -> ()
-            | _ ->
-                let slideName = Path.GetFileNameWithoutExtension slidePath
-                let leakSummary = leaks |> List.distinct |> String.concat ", "
-                let message = $"Unreplaced user vertical-spacing markers in {slideName}: {leakSummary}"
-                raisePresentationBuildError (UnknownError message))
+        match leaks with
+        | [] -> ()
+        | _ ->
+            let slideName = Path.GetFileNameWithoutExtension slidePath
+            let leakSummary = leaks |> List.distinct |> String.concat ", "
+            let message = $"Unreplaced user vertical-spacing markers in {slideName}: {leakSummary}"
+            raisePresentationBuildError (UnknownError message))
 
     state
 

@@ -82,25 +82,9 @@ let applyDeckFooterInAllSlides (state: PresentationPostProcessState) =
 
     match footerText with
     | footerText when not (String.IsNullOrWhiteSpace footerText) ->
-        let slidesDir = Path.Combine(state.UnzipDir, "ppt", "slides")
-
-        if Directory.Exists slidesDir then
-            let slideFiles =
-                Directory.GetFiles(slidesDir, "slide*.xml", SearchOption.TopDirectoryOnly)
-                |> Array.choose (fun path ->
-                    let name = Path.GetFileNameWithoutExtension path
-
-                    if startsWithIgnoreCase "slide" name then
-                        match Int32.TryParse(name.Substring("slide".Length)) with
-                        | true, n -> Some(n, path)
-                        | _ -> None
-                    else
-                        None)
-                |> Array.sortBy fst
-
-            for slideNum, slidePath in slideFiles do
-                if applyDeckFooterInSlide slidePath footerText then
-                    log state.Log $"Applied deck footer on slide {slideNum}"
+        for slideNum, slidePath in slideFilesByNumber state.UnzipDir do
+            if applyDeckFooterInSlide slidePath footerText then
+                log state.Log $"Applied deck footer on slide {slideNum}"
 
         state
     | _ ->

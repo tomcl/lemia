@@ -654,28 +654,12 @@ let fixOverlappingTablePlaceholdersInPlace (pptxPath: string) (slideNumber: int)
 
 /// Fix overlapping table/text placeholders on all slides in a PPTX.
 let fixAllOverlappingTablePlaceholders (state: PresentationPostProcessState) =
-    let slidesDir = Path.Combine(state.UnzipDir, "ppt", "slides")
     let mutable adjustedSlides = Set.empty
 
-    if Directory.Exists slidesDir then
-        let slideFiles =
-            Directory.GetFiles(slidesDir, "slide*.xml", SearchOption.TopDirectoryOnly)
-            |> Array.choose (fun path ->
-                let name = Path.GetFileNameWithoutExtension path
-                if startsWithIgnoreCase "slide" name then
-                    match Int32.TryParse(name.Substring("slide".Length)) with
-                    | true, n -> Some n
-                    | _ -> None
-                else
-                    None)
-            |> Array.sort
-
-        for slideNum in slideFiles do
-            let slidePath = getSlidePath state.UnzipDir slideNum
-            if File.Exists slidePath then
-                if fixOverlappingTablePlaceholders state.UnzipDir slidePath then
-                    adjustedSlides <- adjustedSlides.Add slideNum
-                    log state.Log $"Fixed overlapping table placeholders on slide {slideNum}"
+    for slideNum, slidePath in slideFilesByNumber state.UnzipDir do
+        if fixOverlappingTablePlaceholders state.UnzipDir slidePath then
+            adjustedSlides <- adjustedSlides.Add slideNum
+            log state.Log $"Fixed overlapping table placeholders on slide {slideNum}"
 
     { state with AdjustedSlides = adjustedSlides }
 
