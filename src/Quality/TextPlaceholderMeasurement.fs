@@ -8,6 +8,7 @@ open MathMeasurements
 open PptxHelpers
 open TextMeasurer
 open TextPlaceholderLayout
+open XmlHelpers
 
 let private a14Ns = XNamespace.Get "http://schemas.microsoft.com/office/drawing/2010/main"
 
@@ -26,10 +27,6 @@ let private debugMathMeasurement message =
 let private debugParagraphMeasurement message =
     if textPlaceholderParagraphMeasurementDebug then
         printfn "%s" message
-
-let private tryGetAttrValue (name: string) (el: XElement) =
-    let attr = el.Attribute(XName.Get name)
-    if isNull attr then None else Some attr.Value
 
 let private debugParagraphMeasurementFor (contextLabel: string option) (paragraph: XElement) message =
     if textPlaceholderParagraphMeasurementDebug then
@@ -60,11 +57,6 @@ let private debugParagraphMeasurementFor (contextLabel: string option) (paragrap
         if hasMonospaceTypeface then
             let prefix = contextLabel |> Option.defaultValue "slide-unknown"
             printfn "[%s] %s" prefix message
-
-let private tryParseInt64 (value: string) =
-    match Int64.TryParse value with
-    | true, number -> Some number
-    | _ -> None
 
 let private mathContainerContents (mathContainer: XElement) =
     match mathContainer.Name with
@@ -126,11 +118,6 @@ let private paragraphFontDebugValue (paragraph: LayoutParagraph) =
 
 let private paragraphTypefaceDebugValue (paragraph: LayoutParagraph) =
     TextMeasurer.typefaceNameForFontKind paragraph.EffectiveFontKind
-
-let private paragraphHasBuNone (paragraph: XElement) =
-    match paragraph.Element(xname aNs "pPr") with
-    | null -> false
-    | pPr -> not (isNull (pPr.Element(xname aNs "buNone")))
 
 let private logParagraphMeasurementStart (contextLabel: string option) (index: int) (paragraph: LayoutParagraph) =
     let preview = paragraphTextPreview paragraph.Source

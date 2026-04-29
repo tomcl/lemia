@@ -2,7 +2,7 @@ module SlideAssetsShared
 
 open System
 open System.IO
-open BuildTypes
+open AppTypes
 open Utilities
 
 /// Returns the path to `path` relative to the `lectures` root.

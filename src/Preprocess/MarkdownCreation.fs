@@ -2,7 +2,8 @@ module MarkdownCreation
 
 open System.IO
 open AutosizeMermaid
-open BuildTypes
+open AppHelpers
+open AppTypes
 open ErrorHandling
 open OtherLanguageClassify
 open PreprocessParsing

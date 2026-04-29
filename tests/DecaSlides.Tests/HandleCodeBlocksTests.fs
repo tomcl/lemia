@@ -2,7 +2,7 @@ module DecaSlides.Tests.HandleCodeBlocksTests
 
 open System.IO
 open System.Xml.Linq
-open BuildTypes
+open AppTypes
 open Expecto
 open HandleCodeBlocks
 open MarkdownCreation

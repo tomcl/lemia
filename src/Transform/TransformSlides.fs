@@ -2,7 +2,7 @@ module TransformSlides
 
 open System
 open System.IO
-open BuildTypes
+open AppTypes
 open DeckQualityDetect
 open DeckQualityHelpers
 open SlideAssetsShared

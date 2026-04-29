@@ -3,7 +3,7 @@ module PreprocessMetadata
 open System
 open System.IO
 open System.Text
-open BuildTypes
+open AppTypes
 open ErrorHandling
 open Utilities
 

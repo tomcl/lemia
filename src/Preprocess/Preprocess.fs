@@ -2,7 +2,7 @@ module Preprocess
 
 open System.IO
 open System.Text
-open BuildTypes
+open AppTypes
 open Utilities
 open PreprocessMetadata
 open PreprocessParsing

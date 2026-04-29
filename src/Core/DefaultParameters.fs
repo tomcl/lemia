@@ -1,6 +1,6 @@
 module DefaultParameters
 
-open BuildTypes
+open AppTypes
 
 //--------------------------------------------------------------------------//
 // Typography defaults

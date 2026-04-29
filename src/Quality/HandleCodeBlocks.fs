@@ -3,7 +3,8 @@ module HandleCodeBlocks
 open System
 open System.IO
 open System.Xml.Linq
-open BuildTypes
+open AppHelpers
+open AppTypes
 open DeckQualityHelpers
 open ErrorHandling
 open FSharpClassifier
@@ -12,6 +13,7 @@ open MarkdownCreation
 open OtherLanguageClassify
 open PptxHelpers
 open Utilities
+open XmlHelpers
 
 let private textShapeNames =
     set [ "sp" ]
@@ -124,30 +126,11 @@ let private makeTextElement (text: string) =
     textElement.SetAttributeValue(XName.Get("space", xmlNs.NamespaceName), "preserve")
     textElement
 
-let private ensureParagraphProps (paragraph: XElement) =
-    match paragraph.Element(xname aNs "pPr") with
-    | null ->
-        let pPr = XElement(xname aNs "pPr")
-        paragraph.AddFirst pPr
-        pPr
-    | pPr -> pPr
-
 let private ensureParagraphNoBullet (paragraph: XElement) =
-    let pPr = ensureParagraphProps paragraph
+    let pPr = getOrCreateParagraphProps paragraph
 
     if isNull (pPr.Element(xname aNs "buNone")) then
         pPr.Add(XElement(xname aNs "buNone"))
-
-let private ensureDefaultRunProps (paragraph: XElement) =
-    let pPr = ensureParagraphProps paragraph
-
-    match pPr.Element(xname aNs "defRPr") with
-    | null ->
-        let defRPr = XElement(xname aNs "defRPr")
-        pPr.Add defRPr
-        defRPr
-    | defRPr ->
-        defRPr
 
 let private setTypefaceElements (typeface: string) (runProps: XElement) =
     let setTypefaceElement localName =
@@ -167,7 +150,7 @@ let private setTypefaceElements (typeface: string) (runProps: XElement) =
     setTypefaceElement "cs"
 
 let private ensureCodeParagraphDefaults (paragraph: XElement) =
-    let defRPr = ensureDefaultRunProps paragraph
+    let defRPr = getOrCreateDefaultRunProps paragraph
     setTypefaceElements "Consolas" defRPr
 
 let private cloneParagraphSpacing (propName: string) (templateParagraphPropsOpt: XElement option) =
@@ -185,7 +168,7 @@ let private insertParagraphPropBeforeContent (pPr: XElement) (prop: XElement) =
     | None -> pPr.Add prop
 
 let private setCodeParagraphSpacing (templateParagraphPropsOpt: XElement option) (isFirstLine: bool) (isLastLine: bool) (paragraph: XElement) =
-    let pPr = ensureParagraphProps paragraph
+    let pPr = getOrCreateParagraphProps paragraph
     pPr.Elements(xname aNs "spcBef") |> Seq.toList |> List.iter (fun el -> el.Remove())
     pPr.Elements(xname aNs "spcAft") |> Seq.toList |> List.iter (fun el -> el.Remove())
 

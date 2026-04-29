@@ -4,6 +4,7 @@ open System
 open System.Xml.Linq
 open DefaultParameters
 open PptxHelpers
+open XmlHelpers
 
 let private a14Ns = XNamespace.Get "http://schemas.microsoft.com/office/drawing/2010/main"
 
@@ -58,15 +59,6 @@ type TextBodyLayout =
       ContextLabel: string option }
 
 type ResolveParagraphFontPts = LayoutParagraphKind -> int -> float
-
-let private tryGetAttrValue (name: string) (el: XElement) =
-    let attr = el.Attribute(XName.Get name)
-    if isNull attr then None else Some attr.Value
-
-let private tryParseInt64 (value: string) =
-    match Int64.TryParse value with
-    | true, number -> Some number
-    | _ -> None
 
 let private paragraphMathContainers (paragraph: XElement) =
     seq {
@@ -201,25 +193,6 @@ let private measuredRunText (fontKind: LayoutFontKind) (text: string) =
     match fontKind with
     | Monospace -> text.Replace("\r", "").Replace("\n", "").Replace("\t", "    ")
     | Body -> normalizeText text
-
-let private paragraphDefaultTypeface (paragraph: XElement) =
-    let pPr = paragraph.Element(xname aNs "pPr")
-
-    if isNull pPr then
-        None
-    else
-        let defRPr = pPr.Element(xname aNs "defRPr")
-
-        if isNull defRPr then
-            None
-        else
-            let latin = defRPr.Element(xname aNs "latin")
-            if isNull latin then None else tryGetAttrValue "typeface" latin
-
-let private paragraphHasBuNone (paragraph: XElement) =
-    match paragraph.Element(xname aNs "pPr") with
-    | null -> false
-    | pPr -> not (isNull (pPr.Element(xname aNs "buNone")))
 
 let private allVisibleRunsMonospace (paragraph: XElement) =
     let runs =

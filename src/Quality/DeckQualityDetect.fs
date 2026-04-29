@@ -1,7 +1,8 @@
 module DeckQualityDetect
 open Optics
 open Optics.Operators
-open BuildTypes
+open AppHelpers
+open AppTypes
 open ErrorHandling
 open DeckQualityHelpers
 open Preprocess

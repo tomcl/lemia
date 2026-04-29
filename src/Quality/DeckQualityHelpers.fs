@@ -1,9 +1,9 @@
 module DeckQualityHelpers
 
 open System
-open BuildTypes
+open AppTypes
 open System.IO
-open BuildTypes
+open AppTypes
 open SlideAssetsShared
 open Utilities
 

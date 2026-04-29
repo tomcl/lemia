@@ -4,7 +4,7 @@ open System
 open System.Globalization
 open System.IO
 open System.Text.RegularExpressions
-open BuildTypes
+open AppTypes
 open ErrorHandling
 open Utilities
 

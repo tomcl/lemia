@@ -2,7 +2,7 @@ module SlideAssetsImages
 
 open System
 open System.IO
-open BuildTypes
+open AppTypes
 open SlideAssetsShared
 open Utilities
 open DefaultParameters

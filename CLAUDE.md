@@ -65,7 +65,7 @@ lectures/*.md  →  Preprocess.fs  →  asset generation  →  Pandoc  →  PPTX
 
 ### Key Shared Types
 
-`BuildTypes.fs` defines all cross-module types: `SlideMetadata`, `TreeSpec`, `TableCol`, `ContentRegion`, `ParagraphVSpace`, path records (`PresentationPaths`, `MermaidPaths`, `PptFigurePaths`), `ToolPaths`. Always `open BuildTypes` — never fully qualify its types.
+Cross-module types live in `src/Core/AppTypes.fs`: `SlideMeta`, `TreeSpec`, `TableCol`, `ContentRegion`, path records (`PresentationPaths`, `MermaidPaths`, `PptFigurePaths`), `ToolPaths`, plus the type-companion modules `module DeckMetaData`, `module SlideMeta`, etc. with their constructors and methods. Always `open AppTypes` — never fully qualify its types. Free helpers that span types (`getMetadataForSlide`, `deckSlidePositionsMap`, `deckResolvedOutputSlideDataMap`, `getWidthPct`, `layoutHasUserSpacingMarker`) live in `AppHelpers.fs` — `open AppHelpers` only where you use them. Lens declarations live in `AppOptics.fs` and are currently unused at call sites; record `with` syntax is preferred.
 
 `Utilities.fs` provides logging (`log`), process execution (`run`), file I/O helpers, `needsRebuild`, and `writeStampFile`. Use `Utilities` helpers unqualified; use fully-qualified names for all other cross-module references unless readability clearly favors a local `open`.
 
@@ -87,7 +87,7 @@ Modification times of source markdown, assets, and template are compared against
 - **Paragraph spacing** — use a separate spacer paragraph at boundaries around code/quote blocks.
 - **Font sizing** — user-specified sizes are integers; implicit sublist sizes are derived by rounding floats; level-1 bulleted text uses the same size as non-bulleted text.
 - **Image height cap** — when there is no non-image placeholder peer (including two-image slides), cap height at the fixed constant `9.43cm`.
-- **Module structure** — prefer file sections within one module over extra module boundaries. Non-local shared types go in `BuildTypes`. Keep asset concerns separate from presentation concerns.
+- **Module structure** — prefer file sections within one module over extra module boundaries. Non-local shared types go in `AppTypes`; cross-type free helpers in `AppHelpers`; lens declarations in `AppOptics`. Keep asset concerns separate from presentation concerns.
 - **`@@` spacing markers** — allowed anywhere (not context-restricted). Sit on paragraph boundaries. Ignored around tables. `@@` inside a list breaks it into two blocks.
 - **Generated markdown** — use explicit absolute image paths, not Pandoc resource-path lookup.
 - **File-extension casing** — lecture and tree-image asset extensions must be lowercase (`.png`, `.jpg`, `.jpeg`, `.mmd`, `.pptx`, `.md`, `.svg`). Asset enumeration uses `Directory.GetFiles(..., "*.png")`-style globs which are case-sensitive on Linux and case-sensitive APFS; mixed-case extensions silently disappear there. Internal extension comparisons use `equalsIgnoreCase` so reads on existing decks still work; the constraint is on filenames authored into `lectures/` and `treeDir/`.

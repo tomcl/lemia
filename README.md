@@ -325,7 +325,7 @@ Rules: marker must be on its own line; ignored around tables and inside fenced b
 
 ### F# source layout
 
-- `src/Core/` — `Optics.fs`, `ErrorHandling.fs`, `BuildTypes.fs`, `DefaultParameters.fs`, `Utilities.fs` (shared types and helpers; `Utilities.currentPlatform` drives platform dispatch)
+- `src/Core/` — `Optics.fs`, `ErrorHandling.fs`, `AppTypes.fs`, `AppOptics.fs`, `AppHelpers.fs`, `DefaultParameters.fs`, `Utilities.fs` (shared types, lens declarations, cross-type helpers, and platform plumbing; `Utilities.currentPlatform` drives platform dispatch)
 - `src/Preprocess/` — markdown parsing, metadata, Mermaid SVG caching, pandoc-input emission
 - `src/Assets/` — per-asset-type pipelines (Mermaid, PowerPoint figures, named images, tree images)
 - `src/Pptx/` — PPTX post-processing passes (editing, fonts, footer, alignment, math, line editing)

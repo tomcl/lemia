@@ -1,7 +1,7 @@
 module DeckQualityDetectTests
 
 open System.IO
-open BuildTypes
+open AppTypes
 open Expecto
 open TestHelpers
 open DeckQualityDetect

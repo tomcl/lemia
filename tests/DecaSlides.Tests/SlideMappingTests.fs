@@ -1,7 +1,7 @@
 module SlideMappingTests
 
 open System.IO
-open BuildTypes
+open AppTypes
 open Expecto
 open TestHelpers
 open TransformSlideHelpers

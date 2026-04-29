@@ -7,7 +7,7 @@ open Fake.Core
 open Fake.IO
 open Fake.Core.TargetOperators
 open Fake.IO.Globbing.Operators
-open BuildTypes
+open AppTypes
 open SlideAssetsShared
 open TransformSlideHelpers
 open Utilities

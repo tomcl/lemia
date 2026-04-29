@@ -7,7 +7,7 @@ open SixLabors.ImageSharp
 open SixLabors.ImageSharp.PixelFormats
 open SixLabors.ImageSharp.Processing
 open Utilities
-open BuildTypes
+open AppTypes
 open DefaultParameters
 
 

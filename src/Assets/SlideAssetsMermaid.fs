@@ -2,7 +2,7 @@ module SlideAssetsMermaid
 
 open System
 open System.IO
-open BuildTypes
+open AppTypes
 open SlideSvg
 open SlideAssetsShared
 open Utilities

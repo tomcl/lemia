@@ -9,12 +9,15 @@
   <ItemGroup>
     <Compile Include="..\..\src\Core\Optics.fs" Link="Core\Optics.fs" />
     <Compile Include="..\..\src\Core\ErrorHandling.fs" Link="Core\ErrorHandling.fs" />
-    <Compile Include="..\..\src\Core\BuildTypes.fs" Link="Core\BuildTypes.fs" />
+    <Compile Include="..\..\src\Core\AppTypes.fs" Link="Core\AppTypes.fs" />
+    <Compile Include="..\..\src\Core\AppOptics.fs" Link="Core\AppOptics.fs" />
+    <Compile Include="..\..\src\Core\AppHelpers.fs" Link="Core\AppHelpers.fs" />
     <Compile Include="..\..\src\Core\DefaultParameters.fs" Link="Core\DefaultParameters.fs" />
     <Compile Include="..\..\src\Core\Utilities.fs" Link="Core\Utilities.fs" />
     <Compile Include="..\..\src\Assets\SlideSvg.fs" Link="Assets\SlideSvg.fs" />
     <Compile Include="..\..\src\Assets\SlideImageRendering.fs" Link="Assets\SlideImageRendering.fs" />
     <Compile Include="..\..\src\Pptx\PptxHelpers.fs" Link="Pptx\PptxHelpers.fs" />
+    <Compile Include="..\..\src\Pptx\XmlHelpers.fs" Link="Pptx\XmlHelpers.fs" />
     <Compile Include="..\..\src\Preprocess\PreprocessMetadata.fs" Link="Preprocess\PreprocessMetadata.fs" />
     <Compile Include="..\..\src\Preprocess\PreprocessParsing.fs" Link="Preprocess\PreprocessParsing.fs" />
     <Compile Include="..\..\src\Preprocess\PreprocessDeck.fs" Link="Preprocess\PreprocessDeck.fs" />

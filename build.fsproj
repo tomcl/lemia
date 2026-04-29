@@ -10,7 +10,9 @@
   <ItemGroup>
     <Compile Include="src\Core\Optics.fs" />
     <Compile Include="src\Core\ErrorHandling.fs" />
-    <Compile Include="src\Core\BuildTypes.fs" />
+    <Compile Include="src\Core\AppTypes.fs" />
+    <Compile Include="src\Core\AppOptics.fs" />
+    <Compile Include="src\Core\AppHelpers.fs" />
     <Compile Include="src\Core\DefaultParameters.fs" />
     <Compile Include="src\Core\Utilities.fs" />
     <Compile Include="src\Assets\SlideSvg.fs" />
@@ -21,6 +23,7 @@
     <Compile Include="src\Assets\SlideAssetsMermaid.fs" />
     <Compile Include="src\Assets\SlideAssetsImages.fs" />
     <Compile Include="src\Pptx\PptxHelpers.fs" />
+    <Compile Include="src\Pptx\XmlHelpers.fs" />
     <Compile Include="src\Pptx\PptxFooter.fs" />
     <Compile Include="src\Pptx\PptxMath.fs" />
     <Compile Include="src\Pptx\PptxAlign.fs" />

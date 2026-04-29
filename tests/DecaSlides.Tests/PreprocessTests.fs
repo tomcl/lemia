@@ -2,7 +2,8 @@ module PreprocessTests
 
 open System.IO
 open AutosizeMermaid
-open BuildTypes
+open AppHelpers
+open AppTypes
 open SvgCache
 open Expecto
 open OtherLanguageClassify
@@ -42,7 +43,7 @@ let parseMetaLineTests =
 
 [<Tests>]
 let deckMetadataTests =
-    testList "BuildTypes.getMetadataForSlide" [
+    testList "AppHelpers.getMetadataForSlide" [
         testCase "overrides deck metadata with slide metadata when present" <| fun _ ->
             let slide =
                 { SlideNumber = 2

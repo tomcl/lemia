@@ -3,7 +3,7 @@ module AutosizeMermaid
 open System
 open System.Globalization
 open System.IO
-open BuildTypes
+open AppTypes
 open SvgCache
 open DefaultParameters
 open ErrorHandling

@@ -4,7 +4,7 @@ open System
 open System.Globalization
 open System.Text.RegularExpressions
 open System.Xml.Linq
-open BuildTypes
+open AppTypes
 open DefaultParameters
 open ErrorHandling
 

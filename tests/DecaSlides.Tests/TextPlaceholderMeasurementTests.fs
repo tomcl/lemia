@@ -2,7 +2,7 @@ module DecaSlides.Tests.TextPlaceholderMeasurementTests
 
 open System.IO
 open System.Xml.Linq
-open BuildTypes
+open AppTypes
 open Expecto
 open PptxHelpers
 open TextPlaceholderLayout

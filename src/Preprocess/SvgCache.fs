@@ -4,7 +4,7 @@ open System
 open System.Globalization
 open System.IO
 open System.Security.Cryptography
-open BuildTypes
+open AppTypes
 open DefaultParameters
 open ErrorHandling
 open SlideSvg

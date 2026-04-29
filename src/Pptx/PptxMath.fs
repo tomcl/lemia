@@ -3,7 +3,7 @@ module PptxMath
 open System
 open System.IO
 open System.Xml.Linq
-open BuildTypes
+open AppTypes
 open PptxHelpers
 open Utilities
 

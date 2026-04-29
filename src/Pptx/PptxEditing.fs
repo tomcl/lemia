@@ -3,7 +3,8 @@ module PptxEditing
 open System
 open System.IO
 open System.Xml.Linq
-open BuildTypes
+open AppHelpers
+open AppTypes
 open ErrorHandling
 open PptxHelpers
 open Utilities

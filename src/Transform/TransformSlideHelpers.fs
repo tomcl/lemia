@@ -2,7 +2,7 @@ module TransformSlideHelpers
 
 open System
 open System.IO
-open BuildTypes
+open AppTypes
 open ErrorHandling
 open SlideAssetsShared
 open Utilities

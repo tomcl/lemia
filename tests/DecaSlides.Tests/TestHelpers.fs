@@ -3,7 +3,7 @@ module TestHelpers
 open System
 open System.IO
 open System.Text
-open BuildTypes
+open AppTypes
 
 let writeAllText (path: string) (contents: string) =
     let dir = Path.GetDirectoryName path

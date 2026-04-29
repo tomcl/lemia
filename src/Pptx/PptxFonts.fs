@@ -4,13 +4,14 @@ open System
 open System.Globalization
 open System.IO
 open System.Xml.Linq
-open BuildTypes
+open AppTypes
 open DefaultParameters
 open ErrorHandling
 open PptxHelpers
 open TextPlaceholderLayout
 open TextPlaceholderMeasurement
 open Utilities
+open XmlHelpers
 
 let private a14Ns = XNamespace.Get "http://schemas.microsoft.com/office/drawing/2010/main"
 
@@ -95,10 +96,6 @@ let private ptToDip (pts: float) =
 
 let private dipToPt (dip: float) =
     dip * pointsPerInch / dipPerInch
-
-let private tryGetAttrValue (name: string) (el: XElement) =
-    let attr = el.Attribute(XName.Get name)
-    if isNull attr then None else Some attr.Value
 
 let readSlideTextModel (paths: SlidePaths) =
     let slideWidthEmu, slideHeightEmu = getSlideSizeEmu paths.RootDir
@@ -374,30 +371,6 @@ let private roundFontPtsForWriteback (points: float) =
 let private pptxFontSizeUnits (points: float) =
     int (Math.Round(roundFontPtsForWriteback points * 100.0, MidpointRounding.AwayFromZero))
 
-let private getOrCreateRunProps (runLike: XElement) =
-    match runLike.Element(xname aNs "rPr") with
-    | null ->
-        let rPr = XElement(xname aNs "rPr")
-
-        match runLike.Elements() |> Seq.tryHead with
-        | Some firstChild ->
-            firstChild.AddBeforeSelf rPr
-        | None ->
-            runLike.Add rPr
-
-        rPr
-    | rPr ->
-        rPr
-
-let private getOrCreateEndParaRunProps (paragraph: XElement) =
-    match paragraph.Element(xname aNs "endParaRPr") with
-    | null ->
-        let endParaRPr = XElement(xname aNs "endParaRPr")
-        paragraph.Add endParaRPr
-        endParaRPr
-    | endParaRPr ->
-        endParaRPr
-
 let private setSizeAttr (sizePts: float) (el: XElement) =
     let newValue = pptxFontSizeUnits sizePts
     let attrName = XName.Get "sz"
@@ -417,26 +390,6 @@ let private spacingPctValue (lineFraction: float) =
 
 let private spacingPtsValue (points: float) =
     int (Math.Round(max 0.0 points * 100.0, MidpointRounding.AwayFromZero))
-
-let private getOrCreateParagraphProps (paragraph: XElement) =
-    match paragraph.Element(xname aNs "pPr") with
-    | null ->
-        let pPr = XElement(xname aNs "pPr")
-        paragraph.AddFirst pPr
-        pPr
-    | pPr ->
-        pPr
-
-let private getOrCreateDefaultRunProps (paragraph: XElement) =
-    let pPr = getOrCreateParagraphProps paragraph
-
-    match pPr.Element(xname aNs "defRPr") with
-    | null ->
-        let defRPr = XElement(xname aNs "defRPr")
-        pPr.Add defRPr
-        defRPr
-    | defRPr ->
-        defRPr
 
 let private addParagraphPropInSchemaOrder (pPr: XElement) (child: XElement) =
     let laterChildNames =
@@ -709,10 +662,6 @@ type private ParagraphBlockKind =
     | BulletBlock of key: string
     | SpecialBlock of key: string
 
-let private tryGetAttrValueLocal (name: string) (el: XElement) =
-    let attr = el.Attribute(XName.Get name)
-    if isNull attr then None else Some attr.Value
-
 let private paragraphPropKey (paragraph: XElement) =
     let pPr = paragraph.Element(xname aNs "pPr")
 
@@ -743,7 +692,7 @@ let private paragraphTypefaceKey (paragraph: XElement) =
     paragraph.Descendants(xname aNs "rPr")
     |> Seq.choose (fun rPr ->
         let latin = rPr.Element(xname aNs "latin")
-        if isNull latin then None else tryGetAttrValueLocal "typeface" latin)
+        if isNull latin then None else tryGetAttrValue "typeface" latin)
     |> Seq.distinct
     |> Seq.sort
     |> String.concat ","
@@ -756,7 +705,7 @@ let private isSpecialBlockParagraph (paragraph: XElement) =
             false
         else
             let attrDiffersFromZero name =
-                match tryGetAttrValueLocal name pPr with
+                match tryGetAttrValue name pPr with
                 | Some value when value <> "0" -> true
                 | _ -> false
 
@@ -780,7 +729,7 @@ let private isSpecialBlockParagraph (paragraph: XElement) =
                 if isNull latin then
                     false
                 else
-                    tryGetAttrValueLocal "typeface" latin
+                    tryGetAttrValue "typeface" latin
                     |> Option.exists isMonospaceFace
 
     let allRunsMonospace =
@@ -799,7 +748,7 @@ let private isSpecialBlockParagraph (paragraph: XElement) =
                    if isNull latin then
                        false
                    else
-                       tryGetAttrValueLocal "typeface" latin
+                       tryGetAttrValue "typeface" latin
                        |> Option.exists isMonospaceFace)
 
     let hasNoBullet = not (isNull pPr) && not (isNull (pPr.Element(xname aNs "buNone")))

@@ -3,7 +3,7 @@ module DeckQualityCorrect
 open System
 open System.IO
 open System.Globalization
-open BuildTypes
+open AppTypes
 open ErrorHandling
 open PptxFonts
 open PptxHelpers
