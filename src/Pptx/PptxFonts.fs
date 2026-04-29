@@ -300,22 +300,22 @@ let private globalSubListPts (deckMeta: DeckMetaData) =
     | None, Some points ->
         implicitSubListPts points
     | None, None ->
-        implicitSubListPts (float defaultFontSize)
+        implicitSubListPts (float typographyDefaults.BodyFontSize)
 
 let effectiveFontSizes (deckMeta: DeckMetaData) (slideDataOpt: ResolvedOutputSlideData option) =
     let slideMetaOpt = slideDataOpt |> Option.bind _.SlideMeta
 
     let textPts =
-        (if allowExplicitFontSizes then slideMetaOpt else None)
+        (if textPlaceholderAutosizeDefaults.AllowExplicitFontSizes then slideMetaOpt else None)
         |> Option.bind (_.TextFontSize >> Option.map float)
         |> Option.orElseWith (fun () -> deckFontSizeOpt deckMeta.GlobalTextFontSize)
-        |> Option.defaultValue (float defaultFontSize)
+        |> Option.defaultValue (float typographyDefaults.BodyFontSize)
 
     let codePts =
         slideMetaOpt
         |> Option.bind (_.CodeFontSize >> Option.map float)
         |> Option.orElseWith (fun () -> deckFontSizeOpt deckMeta.GlobalCodeFontSize)
-        |> Option.defaultValue (float defaultCodeFontSize)
+        |> Option.defaultValue (float typographyDefaults.CodeFontSize)
 
     let subListPts =
         match slideMetaOpt |> Option.bind _.TextFontSize with
@@ -856,7 +856,7 @@ let measureTextPlaceholder (fontSizing: SlideFontSizing) (placeholderId: TextPla
         let contentHeight, lineCount, verticalInsetsPts =
             match shape.Element(xname pNs "txBody") with
             | null ->
-                0.0, 0, emuToPt textPlaceholderDefaultTopInsetEmu + emuToPt textPlaceholderDefaultBottomInsetEmu
+                0.0, 0, emuToPt textPlaceholderInsetsEmu.Top + emuToPt textPlaceholderInsetsEmu.Bottom
             | txBody ->
                 let contentHeight, lineCount = measureTextBodyHeightAndLineCountPts (resolveParagraphFontPts fontSizing) fontSizing.LineHeightMultiple fontSizing.ParagraphSpacingLines (emuToPt bounds.Cx) model.InheritedTransformSources txBody
                 contentHeight, lineCount, textBodyVerticalInsetsPts txBody

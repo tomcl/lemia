@@ -21,15 +21,15 @@ let private mathSizeAtPts (fontPts: float) (mathEl: XElement) =
     measureMath fontPts mathEl
 
 let private debugMathMeasurement message =
-    if textPlaceholderMathMeasurementDebug then
+    if debugDefaults.MathMeasurement then
         printfn "%s" message
 
 let private debugParagraphMeasurement message =
-    if textPlaceholderParagraphMeasurementDebug then
+    if debugDefaults.ParagraphMeasurement then
         printfn "%s" message
 
 let private debugParagraphMeasurementFor (contextLabel: string option) (paragraph: XElement) message =
-    if textPlaceholderParagraphMeasurementDebug then
+    if debugDefaults.ParagraphMeasurement then
         let hasMonospaceTypeface =
             seq {
                 yield!
@@ -148,8 +148,8 @@ let textBodyVerticalInsetsPts (txBody: XElement) =
             |> Option.defaultValue defaultInsetEmu
             |> emuToPt
 
-    insetPts "tIns" textPlaceholderDefaultTopInsetEmu
-    + insetPts "bIns" textPlaceholderDefaultBottomInsetEmu
+    insetPts "tIns" textPlaceholderInsetsEmu.Top
+    + insetPts "bIns" textPlaceholderInsetsEmu.Bottom
 
 let private spacingToPts (lineHeightPts: float) = function
     | LineUnits units -> units * lineHeightPts

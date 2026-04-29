@@ -147,7 +147,7 @@ let private slideLabel (slide: ParsedSlide option) =
         "unknown slide"
 
 let private printMermaidRenderSummary (result: MermaidRenderResult) =
-    let tolPct = DefaultParameters.mermaidPositiveSizeErrorTolerance * 100.0
+    let tolPct = DefaultParameters.mermaidDefaults.PositiveSizeErrorTolerance * 100.0
     let normalizedErrOpt =
         result.SizeErrorPctOpt
         |> Option.map (fun err -> if abs err <= tolPct then 0.0 else err)
@@ -241,7 +241,7 @@ let renderMermaidSvg
             let errPct = fontSizeErrorPct targetFontSize targetFontSize target (viewportSize baseResult.Path)
             mkResult baseResult.Path baseResult.Created 1 targetFontSize baseScale (Some errPct)
         | Some target, Some meta ->
-            let tolPct = DefaultParameters.mermaidPositiveSizeErrorTolerance * 100.0
+            let tolPct = DefaultParameters.mermaidDefaults.PositiveSizeErrorTolerance * 100.0
             let initialSize = viewportSize baseResult.Path
             let initialErrPct = fontSizeErrorPct targetFontSize targetFontSize target initialSize
 

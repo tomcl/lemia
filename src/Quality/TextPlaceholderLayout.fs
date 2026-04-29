@@ -442,8 +442,8 @@ let private textBodyHorizontalInsetsPts (txBody: XElement) =
             |> Option.defaultValue defaultInsetEmu
             |> emuToPt
 
-    insetPts "lIns" textPlaceholderDefaultLeftInsetEmu
-    + insetPts "rIns" textPlaceholderDefaultRightInsetEmu
+    insetPts "lIns" textPlaceholderInsetsEmu.Left
+    + insetPts "rIns" textPlaceholderInsetsEmu.Right
 
 let private tryGetContextLabel (txBody: XElement) =
     txBody.Ancestors(xname pNs "sp")

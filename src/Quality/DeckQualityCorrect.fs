@@ -161,9 +161,9 @@ let private applyPlaceholderFontAdjustments (slideMetaOpt: SlideMeta option) (fo
 let private autosizeSinglePlaceholder (fontSizing: SlideFontSizing) (placeholder: TextPlaceholderRef) (model: SlideTextModel) =
     let originalMeasurement = measureTextPlaceholder fontSizing placeholder.Id model
     let maxTextPts = fontSizing.FontSizes.TextPts
-    let minTextPts = min textPlaceholderAutosizeMinFontPts maxTextPts
+    let minTextPts = min textPlaceholderAutosizeDefaults.MinFontPts maxTextPts
 
-    if (fontSizing.ExplicitSlideTextFont && allowExplicitFontSizes) || fitsHeight originalMeasurement then
+    if (fontSizing.ExplicitSlideTextFont && textPlaceholderAutosizeDefaults.AllowExplicitFontSizes) || fitsHeight originalMeasurement then
         { Placeholder = placeholder
           OriginalMeasurement = originalMeasurement
           LargestFittingBounds = { Lower = maxTextPts; Upper = maxTextPts }
@@ -329,7 +329,7 @@ let applyFontSizingInSlide (deckMeta: DeckMetaData) (slideMdMap: Map<int, Resolv
 
         log true $"Text overflow slide {slideNumber} {placeholderName}: original={originalText} {finalSummary}"
 
-        if textPlaceholderAutosizeDebug then
+        if debugDefaults.AutosizeDiagnostics then
             log true $"Text overflow diagnostic slide {slideNumber} {placeholderName}: fit={formatBoundsPts result.LargestFittingBounds} cliff={formatBoundsPtsOpt result.LargestSameLineCountBounds} originalLines={result.OriginalMeasurement.TotalLineCount} finalLines={result.FinalMeasurement.TotalLineCount} chosen={formatFontPts result.ChosenFontSize.TextPts}pt")
 
     if changed then

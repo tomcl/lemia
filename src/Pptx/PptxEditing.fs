@@ -710,13 +710,17 @@ let advanceSlideImageState (state: BuildState) (slideMetadata: Map<int, Resolved
         | Some _ ->
             { state with TreeIndex = treeIndex + 1 }) state
 
+type private SlideImagePassState =
+    { UnzipDir: string
+      TreeIndex: int }
+
 /// Applies slide-image, table-width, table-column, and column-width metadata across the current unzipped PPTX deck.
 /// This pass works on resolved output-slide compatibility metadata because it edits
 /// generated PPTX slides after logical-to-output slide mapping.
-let addSlideImagesInPlace 
-        (paths: SlideImagePaths) 
-        (pictureFiles: string array) 
-        (pptxPath: string)  
+let addSlideImagesInPlace
+        (paths: SlideImagePaths)
+        (pictureFiles: string array)
+        (pptxPath: string)
         (state: PresentationPostProcessState) =
     let slideMdMap =
         state.SourceData.ResolvedSlideData
@@ -735,41 +739,44 @@ let addSlideImagesInPlace
             shrinkSlidePlaceholdersForLeftTreeInPlace pptxPath slideNumber leftTreePanelPct (Some unzipDir)
             |> Option.defaultValue unzipDir
         let treeImage = SlideImageRendering.getCachedLeftPanelSlideImage treePaths imagePath leftTreePanelPct
-        // printfn "Adding image %s to slide %d" imagePath slideNumber
         addImageToSlideInPlace pptxPath treeImage slideNumber (Some unzipDir)
         |> Option.defaultValue unzipDir
 
-    let slideImageState =
-        slideMdMap
-        |> Map.fold (fun (unzipDir, treeIndexState) slideNumber md ->
-            let slideMeta = md.SlideMeta |> Option.defaultValue SlideMeta.empty
-            let treeIndex = slideMeta.StartIndex |> Option.defaultValue treeIndexState
+    let stepSlide (passState: SlideImagePassState) (slideNumber: int) (md: ResolvedOutputSlideData) =
+        let slideMeta = md.SlideMeta |> Option.defaultValue SlideMeta.empty
+        let treeIndex = slideMeta.StartIndex |> Option.defaultValue passState.TreeIndex
 
-            let unzipDir, nextTreeIndex =
-                match slideMeta.Tree with
-                | None ->
-                    unzipDir, treeIndex
-                | Some tree ->
-                    let imageIndex = tree.Index |> Option.defaultValue treeIndex
-                    let unzipDir = addImage imageIndex slideNumber (getWidthPct tree) unzipDir
-                    unzipDir, treeIndex + 1
+        let afterTree =
+            match slideMeta.Tree with
+            | None ->
+                { passState with TreeIndex = treeIndex }
+            | Some tree ->
+                let imageIndex = tree.Index |> Option.defaultValue treeIndex
+                { UnzipDir = addImage imageIndex slideNumber (getWidthPct tree) passState.UnzipDir
+                  TreeIndex = treeIndex + 1 }
 
-            let unzipDir =
-                if slideMeta.TableWidthAdjust.IsEmpty && slideMeta.TableColAdjust.IsEmpty then
-                    unzipDir
-                else
-                    adjustTableColumnsInPlace pptxPath slideNumber slideMeta.TableWidthAdjust slideMeta.TableColAdjust (Some unzipDir)
-                    |> Option.defaultValue unzipDir
+        let afterTables =
+            if slideMeta.TableWidthAdjust.IsEmpty && slideMeta.TableColAdjust.IsEmpty then
+                afterTree
+            else
+                { afterTree with
+                    UnzipDir =
+                        adjustTableColumnsInPlace pptxPath slideNumber slideMeta.TableWidthAdjust slideMeta.TableColAdjust (Some afterTree.UnzipDir)
+                        |> Option.defaultValue afterTree.UnzipDir }
 
-            let unzipDir =
-                match slideMeta.ColAdjustWidthPct with
-                | None -> unzipDir
-                | Some colAdjust ->
-                    adjustMainPlaceholders pptxPath slideNumber colAdjust (Some unzipDir)
-                    |> Option.defaultValue unzipDir
+        match slideMeta.ColAdjustWidthPct with
+        | None -> afterTables
+        | Some colAdjust ->
+            { afterTables with
+                UnzipDir =
+                    adjustMainPlaceholders pptxPath slideNumber colAdjust (Some afterTables.UnzipDir)
+                    |> Option.defaultValue afterTables.UnzipDir }
 
-            unzipDir, nextTreeIndex) (state.UnzipDir, state.SlideImageState.TreeIndex)
+    let initial =
+        { UnzipDir = state.UnzipDir
+          TreeIndex = state.SlideImageState.TreeIndex }
+    let final = slideMdMap |> Map.fold stepSlide initial
 
     { state with
-        UnzipDir = fst slideImageState
-        SlideImageState = { TreeIndex = snd slideImageState } }
+        UnzipDir = final.UnzipDir
+        SlideImageState = { state.SlideImageState with TreeIndex = final.TreeIndex } }

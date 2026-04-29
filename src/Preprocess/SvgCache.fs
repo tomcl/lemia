@@ -63,21 +63,21 @@ let private cacheDebugPrefix (info: MermaidMarkdownInfo) (slide: ParsedSlide opt
         ""
 
 let private addMermaidFrontMatter (fontSize: int) (mermaidText: string) =
-    let fontSizeIncrease = float fontSize / float defaultMermaidFontSizePx
+    let fontSizeIncrease = float fontSize / float mermaidDefaults.FontSizePx
     let wrappingWidth =
-        defaultMermaidWrappingWidth
-        * (fontSizeIncrease / (1.0 + (fontSizeIncrease - 1.0) / dynamicWrappingIncreaseDivisor))
-    let wrappingWidthText = 
-        if dynamicWrappingIncreaseDivisor >= 1.0 then 
-            $"""wrappingWidth: {wrappingWidth.ToString("0.###", CultureInfo.InvariantCulture)}""" 
+        mermaidDefaults.WrappingWidth
+        * (fontSizeIncrease / (1.0 + (fontSizeIncrease - 1.0) / mermaidDefaults.DynamicWrappingIncreaseDivisor))
+    let wrappingWidthText =
+        if mermaidDefaults.DynamicWrappingIncreaseDivisor >= 1.0 then
+            $"""wrappingWidth: {wrappingWidth.ToString("0.###", CultureInfo.InvariantCulture)}"""
         else ""
 
     $"""---
 config:
   theme: base
-  layout: {DefaultParameters.mermaidLayoutType}
+  layout: {mermaidDefaults.LayoutType}
   flowchart:
-    defaultRenderer: {DefaultParameters.mermaidLayoutType}
+    defaultRenderer: {mermaidDefaults.LayoutType}
     htmlLabels: true
     useMaxWidth: false
     {wrappingWidthText}

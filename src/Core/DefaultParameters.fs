@@ -3,115 +3,124 @@ module DefaultParameters
 open AppTypes
 
 //--------------------------------------------------------------------------//
-// Typography defaults
+// Default-record types
 //--------------------------------------------------------------------------//
 
-// See also deckDefauls record below which contains some composite defaults that reference these typography defaults.
-// Some of the composite defaults should probably be here.
+type TypographyDefaults =
+    { /// Body text font size in points.
+      BodyFontSize: int
+      /// Code and non-code block-quote font size in points.
+      CodeFontSize: int
+      /// Ratio used when deriving smaller related font sizes (e.g. sublist text).
+      SubListDownscale: float
+      /// Line spacing multiple applied to autosized text placeholders.
+      LineSpacingMultiple: float
+      /// Paragraph spacing before non-initial paragraphs, in line units.
+      ParagraphSpacingLines: float }
 
+type MermaidDefaults =
+    { /// Mermaid font size in pixels before any scaling.
+      FontSizePx: int
+      /// Minimum Mermaid font size permitted after scaling.
+      MinScaledFont: int
+      /// Maximum Mermaid input font size used during autosizing retries.
+      MaxInputFont: int
+      /// Acceptable positive Mermaid font-size error tolerance.
+      PositiveSizeErrorTolerance: float
+      /// Mermaid layout engine name passed through front matter.
+      LayoutType: string
+      /// Base wrapping width used when generating Mermaid front matter.
+      WrappingWidth: float
+      /// Reserved divisor for future dynamic wrapping-width adjustment.
+      DynamicWrappingIncreaseDivisor: float }
 
-/// Default body font size in points.
-let defaultFontSize = 20
+type MermaidSvgDefaults =
+    { /// Approximate line-height multiple used when post-processing wrapped Mermaid SVG text.
+      WrappedLineHeight: float
+      /// Baseline offset used when post-processing wrapped Mermaid SVG text.
+      WrappedBaselineOffset: float
+      /// Default text fill for Mermaid edge labels.
+      EdgeLabelTextFill: string
+      /// Default background fill for Mermaid edge labels.
+      EdgeLabelBackgroundFill: string }
 
-/// Default code and non-code block quote font size in points.
-let defaultCodeFontSize = 15
+type TextPlaceholderInsetsEmu =
+    { Top: int64
+      Bottom: int64
+      Left: int64
+      Right: int64 }
 
-/// Default ratio used when deriving smaller related font sizes.
-let fontSizeDownscale = 0.9
+type TextPlaceholderAutosizeDefaults =
+    { /// Minimum text size allowed during placeholder autosizing, in points.
+      MinFontPts: float
+      /// Whether to honour explicit slide text font sizes during autosize when set.
+      AllowExplicitFontSizes: bool }
 
-// Mermaid rendering defaults
+type DebugDefaults =
+    { /// Tracing for text placeholder math measurement.
+      MathMeasurement: bool
+      /// Tracing for text placeholder paragraph measurement.
+      ParagraphMeasurement: bool
+      /// Verbose autosize diagnostics including fit/cliff bounds and line counts.
+      AutosizeDiagnostics: bool }
 
-/// Default Mermaid font size in pixels before any scaling.
-let defaultMermaidFontSizePx = 16
+//--------------------------------------------------------------------------//
+// Default values
+//--------------------------------------------------------------------------//
 
-/// Minimum Mermaid font size permitted after scaling.
-let mermaidMinScaledFont = 12
+let typographyDefaults: TypographyDefaults =
+    { BodyFontSize = 20
+      CodeFontSize = 15
+      SubListDownscale = 0.9
+      LineSpacingMultiple = 0.9
+      ParagraphSpacingLines = 0.5 }
 
-/// Maximum Mermaid input font size used during autosizing retries.
-let mermaidMaxInputFont = int (1.6 * float defaultMermaidFontSizePx)
+let mermaidDefaults: MermaidDefaults =
+    { FontSizePx = 16
+      MinScaledFont = 12
+      MaxInputFont = int (1.6 * 16.0)
+      PositiveSizeErrorTolerance = 0.01
+      LayoutType = "elk"
+      WrappingWidth = 200.0
+      DynamicWrappingIncreaseDivisor = 0.0 }
+
+let mermaidSvgDefaults: MermaidSvgDefaults =
+    { WrappedLineHeight = 1.20
+      WrappedBaselineOffset = 0.85
+      EdgeLabelTextFill = "#707070"
+      EdgeLabelBackgroundFill = "#d9d9d9" }
+
+let textPlaceholderInsetsEmu: TextPlaceholderInsetsEmu =
+    { Top = 45720L
+      Bottom = 45720L
+      Left = 91440L
+      Right = 91440L }
+
+let textPlaceholderAutosizeDefaults: TextPlaceholderAutosizeDefaults =
+    { MinFontPts = 12.0
+      AllowExplicitFontSizes = true }
+
+let debugDefaults: DebugDefaults =
+    { MathMeasurement = false
+      ParagraphMeasurement = false
+      AutosizeDiagnostics = false }
 
 /// Default left tree panel width percentage.
 let defaultTreeWidthPct = 33
 
-/// Acceptable positive Mermaid font-size error tolerance.
-let mermaidPositiveSizeErrorTolerance = 0.01
-
-/// Mermaid layout engine name passed through front matter.
-let mermaidLayoutType = "elk"
-
-/// Base wrapping width used when generating Mermaid front matter.
-let defaultMermaidWrappingWidth = 200.0
-
-/// Reserved divisor for future dynamic wrapping-width adjustment.
-let dynamicWrappingIncreaseDivisor =  0.0
-
-/// Approximate line-height multiple used when post-processing wrapped Mermaid SVG text.
-let mermaidSvgWrappedLineHeight = 1.20
-
-/// Baseline offset used when post-processing wrapped Mermaid SVG text.
-let mermaidSvgWrappedBaselineOffset = 0.85
-
-/// Default text fill for Mermaid edge labels.
-let mermaidEdgeLabelTextFill = "#707070"
-
-/// Default background fill for Mermaid edge labels.
-let mermaidEdgeLabelBackgroundFill = "#d9d9d9"
-
-//--------------------------------------------------------------------------//
-// PPTX text placeholder autosize defaults
-//--------------------------------------------------------------------------//
-
-/// Legacy decrement factor retained for text placeholder autosize tuning.
-let textPlaceholderAutosizeDecrementFactor = 0.95
-
-/// Minimum text size allowed during placeholder autosizing, in points.
-let textPlaceholderAutosizeMinFontPts = 12.0
-
-/// Default top inset assumed for PPTX text placeholders, in EMU.
-let textPlaceholderDefaultTopInsetEmu = 45720L
-
-/// Default bottom inset assumed for PPTX text placeholders, in EMU.
-let textPlaceholderDefaultBottomInsetEmu = 45720L
-
-/// Default left inset assumed for PPTX text placeholders, in EMU.
-let textPlaceholderDefaultLeftInsetEmu = 91440L
-
-/// Default right inset assumed for PPTX text placeholders, in EMU.
-let textPlaceholderDefaultRightInsetEmu = 91440L
-
-/// Default paragraph spacing before non-initial paragraphs, measured in line units.
-let textPlaceholderDefaultParagraphSpacingLines = 0.5
-
-/// Default line spacing multiple applied to autosized text placeholders.
-let textPlaceholderDefaultLineSpacingMultiple = 0.9
-
-/// Approximate relative line-height factor used when measuring inline math.
-let textPlaceholderMathLineHeightFactor = 1.2
-
-/// Approximate relative line-height factor used when measuring display-math paragraphs.
+/// Relative line-height factor used when measuring display-math paragraphs.
 let textPlaceholderDisplayMathLineHeightFactor = 1.5
 
-/// Debug-only tracing for text placeholder math measurement. Produces a lot of output and should normally remain disabled.
-let textPlaceholderMathMeasurementDebug = false
-
-/// Debug-only tracing for text placeholder paragraph measurement, useful for investigating code-block overflow and blank-line handling.
-let textPlaceholderParagraphMeasurementDebug = false
-
-/// Enables verbose autosize diagnostics including fit/cliff bounds and line counts.
-let textPlaceholderAutosizeDebug = false
-
-/// Enables honoring explicit slide text font sizes during autosize when set.
-let allowExplicitFontSizes = true
-
 /// Derives a smaller related font size by applying the configured downscale ratio.
-let fontSizeDecrement (fs: int) = (float fs*fontSizeDownscale) |> int
+let private fontSizeDecrement (fs: int) =
+    float fs * typographyDefaults.SubListDownscale |> int
 
 //--------------------------------------------------------------------------//
 // Composite default records
 //--------------------------------------------------------------------------//
 
 /// Default deck metadata values used when a source deck does not override them.
-let deckDefaults : DeckMetaData =
+let deckDefaults: DeckMetaData =
     { Overrides = DeckMetaOverrides.empty
       SourceMdPath = None
       SlideNumberingStart = 1
@@ -119,31 +128,26 @@ let deckDefaults : DeckMetaData =
       Title = None
       Subtitle = None
       FooterText = ""
-      GlobalTextFontSize = defaultFontSize
-      GlobalCodeFontSize = defaultCodeFontSize
-      GlobalTextSubListFontSize = fontSizeDecrement defaultFontSize
+      GlobalTextFontSize = typographyDefaults.BodyFontSize
+      GlobalCodeFontSize = typographyDefaults.CodeFontSize
+      GlobalTextSubListFontSize = fontSizeDecrement typographyDefaults.BodyFontSize
       GlobalTableFontSize = 16
-      GlobalTextLineHeight = textPlaceholderDefaultLineSpacingMultiple
-      GlobalTextParagraphSpacing = textPlaceholderDefaultParagraphSpacingLines
+      GlobalTextLineHeight = typographyDefaults.LineSpacingMultiple
+      GlobalTextParagraphSpacing = typographyDefaults.ParagraphSpacingLines
       GlobalMermaidFontSize = 14
-      GlobalMermaidMinScaledFontSize = mermaidMinScaledFont
-      GlobalMermaidMaxInputFontSize = mermaidMaxInputFont
+      GlobalMermaidMinScaledFontSize = mermaidDefaults.MinScaledFont
+      GlobalMermaidMaxInputFontSize = mermaidDefaults.MaxInputFont
       AutoCorrectWarnings = false
       AutosizeEnabled = true }
 
-
-
-
-
 let defaultRenderOptions: RenderOptions =
-    { RenderSize = XYSize.toXYSize(3840.0, 2160.0)
+    { RenderSize = XYSize.toXYSize (3840.0, 2160.0)
       WhiteThreshold = 250uy
       TrimPaddingPixels = 8 }
 
 /// Default screen sizes in cm and resolution for calculating scaling factors in figure rendering.
-let defaultScreenSizes : ScreenSizes = {
-    ScreenSize = XYSize.toXYSize (25.4, 14.288)
-    OneColHolderSize = XYSize.toXYSize (23.84, 9.43)
-    TwoColHolderSize = XYSize.toXYSize (11.69, 9.43)
-    ScreenPixelWidth = 2048
-    }
+let defaultScreenSizes: ScreenSizes =
+    { ScreenSize = XYSize.toXYSize (25.4, 14.288)
+      OneColHolderSize = XYSize.toXYSize (23.84, 9.43)
+      TwoColHolderSize = XYSize.toXYSize (11.69, 9.43)
+      ScreenPixelWidth = 2048 }

@@ -193,11 +193,11 @@ let private centeredTextBlock (className: string) (fontSizePx: float) (width: fl
     if List.isEmpty lines then
         None
     else
-        let lineHeight = fontSizePx * mermaidSvgWrappedLineHeight
+        let lineHeight = fontSizePx * mermaidSvgDefaults.WrappedLineHeight
         let textHeight =
             if lines.Length <= 1 then fontSizePx
             else fontSizePx + (float (lines.Length - 1) * lineHeight)
-        let startY = ((height - textHeight) / 2.0) + (fontSizePx * mermaidSvgWrappedBaselineOffset)
+        let startY = ((height - textHeight) / 2.0) + (fontSizePx * mermaidSvgDefaults.WrappedBaselineOffset)
         let centerX = width / 2.0
         let textEl = XElement(svgNs + "text")
 
@@ -221,7 +221,7 @@ let private centeredTextBlock (className: string) (fontSizePx: float) (width: fl
         Some textEl
 
 let private textBlockHeight (fontSizePx: float) (lines: string list) =
-    let lineHeight = fontSizePx * mermaidSvgWrappedLineHeight
+    let lineHeight = fontSizePx * mermaidSvgDefaults.WrappedLineHeight
 
     if lines.Length <= 1 then
         fontSizePx
@@ -275,17 +275,17 @@ let private edgeLabelElement (fontSizePx: float) (fo: XElement) =
         rect.SetAttributeValue(XName.Get "y", "0")
         rect.SetAttributeValue(XName.Get "width", formatFloat width)
         rect.SetAttributeValue(XName.Get "height", formatFloat requiredHeight)
-        rect.SetAttributeValue(XName.Get "fill", mermaidEdgeLabelBackgroundFill)
+        rect.SetAttributeValue(XName.Get "fill", mermaidSvgDefaults.EdgeLabelBackgroundFill)
         rect.SetAttributeValue(XName.Get "opacity", "1")
         rect.SetAttributeValue(XName.Get "stroke", "none")
-        rect.SetAttributeValue(XName.Get "style", $"fill:{mermaidEdgeLabelBackgroundFill};opacity:1;stroke:none")
+        rect.SetAttributeValue(XName.Get "style", $"fill:{mermaidSvgDefaults.EdgeLabelBackgroundFill};opacity:1;stroke:none")
         g.Add rect
 
         match centeredTextBlock "edgeLabelText" fontSizePx width requiredHeight lines with
         | Some textEl ->
-            textEl.SetAttributeValue(XName.Get "fill", mermaidEdgeLabelTextFill)
+            textEl.SetAttributeValue(XName.Get "fill", mermaidSvgDefaults.EdgeLabelTextFill)
             textEl.SetAttributeValue(XName.Get "opacity", "1")
-            textEl.SetAttributeValue(XName.Get "style", $"fill:{mermaidEdgeLabelTextFill};opacity:1")
+            textEl.SetAttributeValue(XName.Get "style", $"fill:{mermaidSvgDefaults.EdgeLabelTextFill};opacity:1")
             g.Add textEl
             Some g
         | None ->
@@ -297,16 +297,16 @@ let private normalizeEdgeLabels (doc: XDocument) =
     |> Seq.iter (fun edgeLabel ->
         edgeLabel.Descendants(svgNs + "rect")
         |> Seq.iter (fun rect ->
-            rect.SetAttributeValue(XName.Get "fill", mermaidEdgeLabelBackgroundFill)
+            rect.SetAttributeValue(XName.Get "fill", mermaidSvgDefaults.EdgeLabelBackgroundFill)
             rect.SetAttributeValue(XName.Get "opacity", "1")
             rect.SetAttributeValue(XName.Get "stroke", "none")
-            rect.SetAttributeValue(XName.Get "style", $"fill:{mermaidEdgeLabelBackgroundFill};opacity:1;stroke:none"))
+            rect.SetAttributeValue(XName.Get "style", $"fill:{mermaidSvgDefaults.EdgeLabelBackgroundFill};opacity:1;stroke:none"))
 
         edgeLabel.Descendants(svgNs + "text")
         |> Seq.iter (fun text ->
-            text.SetAttributeValue(XName.Get "fill", mermaidEdgeLabelTextFill)
+            text.SetAttributeValue(XName.Get "fill", mermaidSvgDefaults.EdgeLabelTextFill)
             text.SetAttributeValue(XName.Get "opacity", "1")
-            text.SetAttributeValue(XName.Get "style", $"fill:{mermaidEdgeLabelTextFill};opacity:1")))
+            text.SetAttributeValue(XName.Get "style", $"fill:{mermaidSvgDefaults.EdgeLabelTextFill};opacity:1")))
 
     let root = doc.Root
 
@@ -320,7 +320,7 @@ let private normalizeEdgeLabels (doc: XDocument) =
 
 let svgPowerPointText (svgText: string) : string =
     let doc, _ = getRoot svgText
-    let fontSizePx = tryGetSvgFontSizePx doc |> Option.defaultValue defaultMermaidFontSizePx
+    let fontSizePx = tryGetSvgFontSizePx doc |> Option.defaultValue mermaidDefaults.FontSizePx
 
     doc.Descendants(svgNs + "foreignObject")
     |> Seq.filter isNodeLabelForeignObject
