@@ -95,6 +95,12 @@ Modification times of source markdown, assets, and template are compared against
 - Optics operators should never be used except `>->` and `>?>` for composing lenses and prisms. 
 - Optics `map`, `set`, `get` functions should be partially qualified: `Optic.map, Optic.set` etc for readability. 
 - `Optics` module should be opened where Optics are used and (if optics are composed) `Operators` submodule.
+- **Fold layout** — write folds in Don Syme's two-line `(initState, collection) ||> Module.fold folder` form, with the tuple on one line and `||> Module.fold ...` on the next. The folder is usually an inline lambda; named-function folders are fine when they carry semantic information. Applies to `List.fold`, `Array.fold`, `Seq.fold`, `Map.fold`, `Set.fold`. Example:
+  ```fsharp
+  (false, paragraphs)
+  ||> List.fold (fun changed p -> setSize p || changed)
+  ```
+  When the collection is a non-trivial pipeline, let-bind it first so the tuple stays a simple expression.
 
 ## Test Structure
 

@@ -330,11 +330,13 @@ let private applyCodeBlocksToSlide (slidePath: string) (replacements: Map<string
     let slideDoc = XDocument.Load slidePath
 
     let changed =
-        slideShapeElements textShapeNames slideDoc
-        |> Seq.filter (fun shape ->
-            let shapeText = getShapeText shape
-            replacements |> Map.exists (fun placeholder _ -> shapeText.Contains placeholder))
-        |> Seq.fold (fun changed shape -> replaceCodeBlockParagraphsInShape shape replacements || changed) false
+        let candidateShapes =
+            slideShapeElements textShapeNames slideDoc
+            |> Seq.filter (fun shape ->
+                let shapeText = getShapeText shape
+                replacements |> Map.exists (fun placeholder _ -> shapeText.Contains placeholder))
+        (false, candidateShapes)
+        ||> Seq.fold (fun changed shape -> replaceCodeBlockParagraphsInShape shape replacements || changed)
 
     if changed then
         slideDoc.Save slidePath

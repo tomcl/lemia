@@ -32,11 +32,11 @@ let private isTableGraphicFrameShape (shape: XElement) =
     && shape.Descendants(xname aNs "tbl") |> Seq.isEmpty |> not
 
 let private tryMaxOrNone (values: seq<int64>) =
-    values
-    |> Seq.fold (fun acc value ->
+    (None, values)
+    ||> Seq.fold (fun acc value ->
         match acc with
         | None -> Some value
-        | Some current -> Some(max current value)) None
+        | Some current -> Some(max current value))
 
 let private maxNonImageHeightForCandidates (candidates: ShapeBounds list) =
     candidates
@@ -356,12 +356,14 @@ let private estimateTableRowHeightEmu (row: XElement) =
         h
     | _ ->
         let paragraphCount =
-            row.Elements(xname aNs "tc")
-            |> Seq.map (fun cell ->
-                cell.Descendants(xname aNs "p")
-                |> Seq.length
-                |> max 1)
-            |> Seq.fold max 1
+            let cellParagraphCounts =
+                row.Elements(xname aNs "tc")
+                |> Seq.map (fun cell ->
+                    cell.Descendants(xname aNs "p")
+                    |> Seq.length
+                    |> max 1)
+            (1, cellParagraphCounts)
+            ||> Seq.fold max
 
         int64 paragraphCount * autoTableRowLineHeightEmu + 2L * autoTableRowPaddingEmu
 
@@ -527,23 +529,23 @@ let private adjustTablesInSlide (tableWidths: TableWidth list) (tableCols: Table
             |> Seq.toArray
 
         let changedByWidth =
-            tableWidths
-            |> List.fold (fun changedSoFar tableWidth ->
+            (false, tableWidths)
+            ||> List.fold (fun changedSoFar tableWidth ->
                 if tableWidth.TableIndex <= 0 || tableWidth.TableIndex > tables.Length then
                     let message = $"Table {tableWidth.TableIndex} was requested, but slide '{slidePath}' has only {tables.Length} table(s)."
                     raiseStandardErrorSameMessage PptxFileError message
 
-                setTableWidthScale tables.[tableWidth.TableIndex - 1] tableWidth.WidthAdjust || changedSoFar) false
+                setTableWidthScale tables.[tableWidth.TableIndex - 1] tableWidth.WidthAdjust || changedSoFar)
 
         let changedByCols =
-            tableCols
-            |> List.groupBy _.TableIndex
-            |> List.fold (fun changedSoFar (tableIndex, tableCols) ->
+            let colsByTable = tableCols |> List.groupBy _.TableIndex
+            (false, colsByTable)
+            ||> List.fold (fun changedSoFar (tableIndex, tableCols) ->
                 if tableIndex <= 0 || tableIndex > tables.Length then
                     let message = $"Table {tableIndex} was requested, but slide '{slidePath}' has only {tables.Length} table(s)."
                     raiseStandardErrorSameMessage PptxFileError message
 
-                setTableColumnWidths tables.[tableIndex - 1] tableCols || changedSoFar) false
+                setTableColumnWidths tables.[tableIndex - 1] tableCols || changedSoFar)
 
         let changed = changedByWidth || changedByCols
 
@@ -681,8 +683,8 @@ let adjustTableColumnsInPlace (pptxPath: string) (slideNumber: int) (tableWidths
     ) unzipDirOpt
 
 let advanceSlideImageState (state: BuildState) (slideMetadata: Map<int, ResolvedOutputSlideData>) =
-    slideMetadata
-    |> Map.fold (fun state _slideNumber md ->
+    (state, slideMetadata)
+    ||> Map.fold (fun state _slideNumber md ->
         let treeIndex =
             md.SlideMeta
             |> Option.bind _.StartIndex
@@ -692,7 +694,7 @@ let advanceSlideImageState (state: BuildState) (slideMetadata: Map<int, Resolved
         | None ->
             { state with TreeIndex = treeIndex }
         | Some _ ->
-            { state with TreeIndex = treeIndex + 1 }) state
+            { state with TreeIndex = treeIndex + 1 })
 
 type private SlideImagePassState =
     { UnzipDir: string
@@ -759,7 +761,9 @@ let addSlideImagesInPlace
     let initial =
         { UnzipDir = state.UnzipDir
           TreeIndex = state.SlideImageState.TreeIndex }
-    let final = slideMdMap |> Map.fold stepSlide initial
+    let final =
+        (initial, slideMdMap)
+        ||> Map.fold stepSlide
 
     { state with
         UnzipDir = final.UnzipDir

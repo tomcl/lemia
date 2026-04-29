@@ -479,11 +479,13 @@ let private setParagraphFontSize (sizePts: float) (paragraph: XElement) =
         |> setSizeAttr sizePts
 
     let runChanged =
-        paragraph.Elements()
-        |> Seq.filter (fun el -> el.Name = xname aNs "r" || el.Name = xname aNs "fld")
-        |> Seq.fold (fun changed runLike ->
+        let runs =
+            paragraph.Elements()
+            |> Seq.filter (fun el -> el.Name = xname aNs "r" || el.Name = xname aNs "fld")
+        (false, runs)
+        ||> Seq.fold (fun changed runLike ->
             let rPr = getOrCreateRunProps runLike
-            setSizeAttr sizePts rPr || changed) false
+            setSizeAttr sizePts rPr || changed)
 
     let endParaChanged =
         paragraph
@@ -547,8 +549,8 @@ let private insertDisplayMathSpacerParagraphs (fontSizing: SlideFontSizing) (txB
         | Some next -> isSyntheticSpacerParagraph next
         | None -> false
 
-    paragraphs
-    |> List.fold (fun changed paragraph ->
+    (false, paragraphs)
+    ||> List.fold (fun changed paragraph ->
         if isDisplayMathOnlyParagraph paragraph then
             let beforeChanged =
                 if hasSyntheticSpacerBefore paragraph then
@@ -566,7 +568,7 @@ let private insertDisplayMathSpacerParagraphs (fontSizing: SlideFontSizing) (txB
 
             beforeChanged || afterChanged || changed
         else
-            changed) false
+            changed)
 
 let private isEligibleTableShape (model: SlideTextModel) (shape: XElement) =
     let placeholderEligible =
@@ -580,11 +582,13 @@ let private isEligibleTableShape (model: SlideTextModel) (shape: XElement) =
     && (match tryGetUsableBounds model shape with | Some _ -> true | None -> false)
 
 let applyTableFontSizes (model: SlideTextModel) (fontSizes: FontSizeSet) =
-    slideShapeElements tableShapeNames model.SlideDoc
-    |> Seq.filter (isEligibleTableShape model)
-    |> Seq.collect (fun shape -> shape.Descendants(xname aNs "tbl"))
-    |> Seq.collect (fun table -> table.Descendants(xname aNs "p"))
-    |> Seq.fold (fun changed paragraph -> setParagraphFontSize fontSizes.TablePts paragraph || changed) false
+    let tableParagraphs =
+        slideShapeElements tableShapeNames model.SlideDoc
+        |> Seq.filter (isEligibleTableShape model)
+        |> Seq.collect (fun shape -> shape.Descendants(xname aNs "tbl"))
+        |> Seq.collect (fun table -> table.Descendants(xname aNs "p"))
+    (false, tableParagraphs)
+    ||> Seq.fold (fun changed paragraph -> setParagraphFontSize fontSizes.TablePts paragraph || changed)
 
 let private resolveParagraphFontPts (fontSizing: SlideFontSizing) (kind: LayoutParagraphKind) (levelIndex: int) =
     match kind with
@@ -607,8 +611,8 @@ let private applyNormalizedSpacingBefore (paragraph: XElement) (spacing: LayoutS
 let private applyNormalizedParagraphFormatting (fontSizing: SlideFontSizing) (txBody: XElement) =
     let layout = createTextBodyLayout (resolveParagraphFontPts fontSizing) fontSizing.ParagraphSpacingLines 100000.0 [] txBody
 
-    layout.Paragraphs
-    |> List.fold (fun changed paragraph ->
+    (false, layout.Paragraphs)
+    ||> List.fold (fun changed paragraph ->
         match paragraph.Kind with
         | SyntheticSpacer ->
             changed
@@ -617,7 +621,7 @@ let private applyNormalizedParagraphFormatting (fontSizing: SlideFontSizing) (tx
             let lineSpacingChanged = setParagraphSpacingPct "lnSpc" fontSizing.LineHeightMultiple paragraph.Source
             let beforeSpacingChanged = applyNormalizedSpacingBefore paragraph.Source paragraph.SpacingBefore
             let afterSpacingChanged = removeParagraphSpacingProp "spcAft" paragraph.Source
-            fontChanged || lineSpacingChanged || beforeSpacingChanged || afterSpacingChanged || changed) false
+            fontChanged || lineSpacingChanged || beforeSpacingChanged || afterSpacingChanged || changed)
 
 /// Builds a synthetic spacer paragraph carrying the requested vertical gap.
 /// The gap is always written as `spcAft` in absolute points so PowerPoint's render and our

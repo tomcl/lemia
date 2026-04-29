@@ -47,8 +47,8 @@ let private tryResolveSlideMetadataEntries
             tryResolveOutputSlideNumber allOutputSlides slideNumberMap logicalSlide
             |> Result.map (fun outputSlide -> (outputSlide, md) :: resolvedMetadata))
 
-    slideMetadata
-    |> List.fold folder (Ok [])
+    (Ok [], slideMetadata)
+    ||> List.fold folder
     |> Result.map List.rev
 
 /// Resolves logical slide metadata to the output slide numbers in the unzipped PPTX deck.

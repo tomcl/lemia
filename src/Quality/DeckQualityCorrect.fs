@@ -77,8 +77,8 @@ let private chooseUniformAutosizeFontSize (results: PlaceholderFontSearchResult 
     |> function
         | [] -> None
         | fontSizes :: rest ->
-            rest
-            |> List.fold (fun chosen candidate -> if candidate.TextPts < chosen.TextPts then candidate else chosen) fontSizes
+            (fontSizes, rest)
+            ||> List.fold (fun chosen candidate -> if candidate.TextPts < chosen.TextPts then candidate else chosen)
             |> Some
 
 let private placeholderFontAdjustments (slideMetaOpt: SlideMeta option) (eligiblePlaceholders: TextPlaceholderRef list) =
@@ -113,8 +113,8 @@ let private applyPlaceholderFontAdjustments (slideMetaOpt: SlideMeta option) (fo
     let adjustmentByPlaceholder = placeholderFontAdjustments slideMetaOpt eligiblePlaceholders
 
     let changed =
-        eligiblePlaceholders
-        |> List.fold (fun anyChanged placeholder ->
+        (false, eligiblePlaceholders)
+        ||> List.fold (fun anyChanged placeholder ->
             let adjustPct = adjustmentByPlaceholder |> Map.tryFind placeholder.Id |> Option.defaultValue 0
 
             if adjustPct = 0 then
@@ -133,7 +133,7 @@ let private applyPlaceholderFontAdjustments (slideMetaOpt: SlideMeta option) (fo
                 let placeholderFontSizing =
                     fontSizingWithFontSizes fontSizing (adjustedFontSizes adjustPct baseFontSizes)
 
-                applyFontSizesToPlaceholder placeholder.Id placeholderFontSizing model || anyChanged) false
+                applyFontSizesToPlaceholder placeholder.Id placeholderFontSizing model || anyChanged)
 
     let adjustedResults =
         match autosizeResultOpt with
@@ -294,12 +294,12 @@ let applyFontSizingInSlide (deckMeta: DeckMetaData) (slideMdMap: Map<int, Resolv
     let model = readSlideTextModel paths
 
     let baseTextChanged =
-        getTextPlaceholders model
-        |> List.filter isAutosizeEligibleTextPlaceholder
-        |> List.map _.Id
-        |> fun placeholderIds ->
-            placeholderIds
-            |> List.fold (fun changed placeholderId -> applyFontSizesToPlaceholder placeholderId fontSizing model || changed) false
+        let placeholderIds =
+            getTextPlaceholders model
+            |> List.filter isAutosizeEligibleTextPlaceholder
+            |> List.map _.Id
+        (false, placeholderIds)
+        ||> List.fold (fun changed placeholderId -> applyFontSizesToPlaceholder placeholderId fontSizing model || changed)
 
     let baseTableChanged = applyTableFontSizes model fontSizing.FontSizes
     let autosizeResultOpt =

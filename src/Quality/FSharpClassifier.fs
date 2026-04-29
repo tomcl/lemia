@@ -155,7 +155,9 @@ let rec elaborateContext (tokens: Token list) (ctx: Context) : Context =
                     |> List.skipWhile (fun t -> 
                         match t with Bracket ")" -> false | _ -> true)
                     |> (function _ :: r -> r | [] -> [])
-                let ctx' = names |> List.fold (fun c n -> Context.addActivePattern n c) ctx
+                let ctx' =
+                    (ctx, names)
+                    ||> List.fold (fun c n -> Context.addActivePattern n c)
                 elaborateContext afterParen ctx'
             else
                 elaborateContext rest ctx

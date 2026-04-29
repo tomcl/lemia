@@ -97,7 +97,10 @@ module List =
     let tryMax (values: 'a list) =
         match values with
         | [] -> None
-        | x :: xs -> Some(List.fold max x xs)
+        | x :: xs ->
+            (x, xs)
+            ||> List.fold max
+            |> Some
 
 /// Split a list into chunks at a delimiter, returning the delimiter as the first element of every chunk except possibly the first one. 
 /// empty lists in the output are not allowed.
@@ -210,11 +213,13 @@ let quote (s: string) = "\"" + s + "\""
 /// Returns the latest UTC write time among the existing files in the sequence.
 /// Missing and blank paths are ignored.
 let latestWriteTimeUtc (paths: seq<string>) =
-    paths
-    |> Seq.filter (String.IsNullOrWhiteSpace >> not)
-    |> Seq.filter File.Exists
-    |> Seq.map File.GetLastWriteTimeUtc
-    |> Seq.fold max DateTime.MinValue
+    let writeTimes =
+        paths
+        |> Seq.filter (String.IsNullOrWhiteSpace >> not)
+        |> Seq.filter File.Exists
+        |> Seq.map File.GetLastWriteTimeUtc
+    (DateTime.MinValue, writeTimes)
+    ||> Seq.fold max
 
 /// Returns `true` when the output file is missing or older than any of the input files.
 let needsRebuild (outputPath: string) (inputPaths: seq<string>) =

@@ -180,15 +180,15 @@ let private measureParagraphHeightAndLineCountPts (lineHeightMultiple: float) (a
             (measureWrappedBlock lineRuns paragraph.LeftMarginPts availableWidthPts lineStepPts).LineCount)
 
     let measureWrappedParagraph lineHeightPts lines =
-        lines
-        |> List.fold (fun (heightAcc, lineAcc) lineRuns ->
+        ((0.0, 0), lines)
+        ||> List.fold (fun (heightAcc, lineAcc) lineRuns ->
             let block = measureWrappedBlock lineRuns paragraph.LeftMarginPts availableWidthPts lineHeightPts
             let lineText = lineRuns |> List.map _.Text |> String.concat ""
             let lineHeightText = lineHeightPts.ToString("0.0", CultureInfo.InvariantCulture)
             let paragraphHeightText = block.HeightPts.ToString("0.0", CultureInfo.InvariantCulture)
             let availableWidthText = availableWidthPts.ToString("0.0", CultureInfo.InvariantCulture)
             debugMathMeasurement $"Wrapped line: text='{lineText}' lineHeight={lineHeightText}pt wrappedLineCount={block.LineCount} paragraphHeight={paragraphHeightText}pt availableWidth={availableWidthText}pt"
-            heightAcc + block.HeightPts, lineAcc + block.LineCount) (0.0, 0)
+            heightAcc + block.HeightPts, lineAcc + block.LineCount)
 
     let computeMathAwareLineHeightPts isDisplayMath naturalLineHeightPts naturalAscentPts naturalDescentPts mathHeightPts maxMathHeightPts maxMathDepthPts preliminaryWrappedLineCount =
         if mathHeightPts <= 0.0 then
@@ -246,9 +246,9 @@ let private measureParagraphHeightAndLineCountPts (lineHeightMultiple: float) (a
 let measureTextBodyHeightAndLineCountPts (resolveParagraphFontPts: ResolveParagraphFontPts) (lineHeightMultiple: float) (paragraphSpacingLines: float) (availableWidthPts: float) (inheritedSources: XDocument list) (txBody: XElement) =
     let layout = createTextBodyLayout resolveParagraphFontPts paragraphSpacingLines availableWidthPts inheritedSources txBody
 
-    layout.Paragraphs
-    |> List.indexed
-    |> List.fold (fun (heightAcc, lineAcc) (index, paragraph) ->
+    let indexedParagraphs = layout.Paragraphs |> List.indexed
+    ((0.0, 0), indexedParagraphs)
+    ||> List.fold (fun (heightAcc, lineAcc) (index, paragraph) ->
         logParagraphMeasurementStart layout.ContextLabel index paragraph
         let heightPts, lines = measureParagraphHeightAndLineCountPts lineHeightMultiple layout.UsableWidthPts paragraph
         logParagraphMeasurementResult layout.ContextLabel index heightPts lines paragraph
@@ -257,4 +257,4 @@ let measureTextBodyHeightAndLineCountPts (resolveParagraphFontPts: ResolveParagr
         let totalHeightText = newHeight.ToString("0.0", CultureInfo.InvariantCulture)
         let usableWidthText = layout.UsableWidthPts.ToString("0.0", CultureInfo.InvariantCulture)
         debugParagraphMeasurementFor layout.ContextLabel paragraph.Source $"Paragraph[{index}] accumulated totalHeight={totalHeightText}pt totalLines={newLines} usableWidth={usableWidthText}pt"
-        newHeight, newLines) (0.0, 0)
+        newHeight, newLines)

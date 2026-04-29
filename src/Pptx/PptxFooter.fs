@@ -62,14 +62,16 @@ let private applyDeckFooterInSlide (slidePath: string) (footerText: string) =
     let slideDoc = XDocument.Load slidePath
 
     let changed =
-        slideShapeElements footerShapeNames slideDoc
-        |> Seq.filter (fun shape ->
-            match tryGetPlaceholderInfo shape with
-            | Some ph when ph.Type = Some "ftr" ->
-                true
-            | _ ->
-                false)
-        |> Seq.fold (fun changed shape -> setShapeText shape footerText || changed) false
+        let footerShapes =
+            slideShapeElements footerShapeNames slideDoc
+            |> Seq.filter (fun shape ->
+                match tryGetPlaceholderInfo shape with
+                | Some ph when ph.Type = Some "ftr" ->
+                    true
+                | _ ->
+                    false)
+        (false, footerShapes)
+        ||> Seq.fold (fun changed shape -> setShapeText shape footerText || changed)
 
     if changed then
         slideDoc.Save slidePath

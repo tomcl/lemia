@@ -48,9 +48,9 @@ let rec private measure (ptSize: float) (el: XElement) : MathSize =
 
     // Recursively measure all children and concatenate.
     let measureChildren () =
-        el.Elements()
-        |> Seq.map (measure ptSize)
-        |> Seq.fold beside zero
+        let measured = el.Elements() |> Seq.map (measure ptSize)
+        (zero, measured)
+        ||> Seq.fold beside
 
     // Get the first child with a given local name (any namespace).
     let child localName =
