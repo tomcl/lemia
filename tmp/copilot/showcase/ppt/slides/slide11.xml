@@ -1,0 +1,430 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">
+  <p:cSld>
+    <p:spTree>
+      <p:nvGrpSpPr>
+        <p:cNvPr id="1" name="" />
+        <p:cNvGrpSpPr />
+        <p:nvPr />
+      </p:nvGrpSpPr>
+      <p:grpSpPr>
+        <a:xfrm>
+          <a:off x="0" y="0" />
+          <a:ext cx="0" cy="0" />
+          <a:chOff x="0" y="0" />
+          <a:chExt cx="0" cy="0" />
+        </a:xfrm>
+      </p:grpSpPr>
+      <p:sp>
+        <p:nvSpPr>
+          <p:cNvPr id="2" name="Title 1" />
+          <p:cNvSpPr>
+            <a:spLocks noGrp="1" />
+          </p:cNvSpPr>
+          <p:nvPr>
+            <p:ph type="title" />
+          </p:nvPr>
+        </p:nvSpPr>
+        <p:spPr>
+          <a:xfrm>
+            <a:off x="291947" y="205979" />
+            <a:ext cx="8582139" cy="857250" />
+          </a:xfrm>
+        </p:spPr>
+        <p:txBody>
+          <a:bodyPr />
+          <a:lstStyle />
+          <a:p>
+            <a:pPr lvl="0" indent="0" marL="0">
+              <a:buNone />
+            </a:pPr>
+            <a:r>
+              <a:rPr />
+              <a:t>Math support</a:t>
+            </a:r>
+          </a:p>
+        </p:txBody>
+      </p:sp>
+      <mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">
+        <mc:Choice xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" Requires="a14">
+          <p:sp>
+            <p:nvSpPr>
+              <p:cNvPr id="3" name="Content Placeholder 2" />
+              <p:cNvSpPr>
+                <a:spLocks noGrp="1" />
+              </p:cNvSpPr>
+              <p:nvPr>
+                <p:ph idx="1" />
+              </p:nvPr>
+            </p:nvSpPr>
+            <p:spPr>
+              <a:xfrm>
+                <a:off x="291947" y="1200151" />
+                <a:ext cx="8582139" cy="3394472" />
+              </a:xfrm>
+            </p:spPr>
+            <p:txBody>
+              <a:bodyPr />
+              <a:lstStyle />
+              <a:p>
+                <a:pPr lvl="0" indent="0" marL="0">
+                  <a:lnSpc>
+                    <a:spcPct val="90000" />
+                  </a:lnSpc>
+                  <a:spcBef>
+                    <a:spcPts val="0" />
+                  </a:spcBef>
+                  <a:buNone />
+                  <a:defRPr sz="2200" />
+                </a:pPr>
+                <a:r>
+                  <a:rPr sz="2200" />
+                  <a:t>Inline math works in normal text, for example </a:t>
+                </a:r>
+                <a14:m>
+                  <m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+                    <m:sSup>
+                      <m:e>
+                        <m:r>
+                          <m:t>a</m:t>
+                        </m:r>
+                      </m:e>
+                      <m:sup>
+                        <m:r>
+                          <m:t>2</m:t>
+                        </m:r>
+                      </m:sup>
+                    </m:sSup>
+                    <m:r>
+                      <m:rPr>
+                        <m:sty m:val="p" />
+                      </m:rPr>
+                      <m:t>+</m:t>
+                    </m:r>
+                    <m:sSup>
+                      <m:e>
+                        <m:r>
+                          <m:t>b</m:t>
+                        </m:r>
+                      </m:e>
+                      <m:sup>
+                        <m:r>
+                          <m:t>2</m:t>
+                        </m:r>
+                      </m:sup>
+                    </m:sSup>
+                    <m:r>
+                      <m:rPr>
+                        <m:sty m:val="p" />
+                      </m:rPr>
+                      <m:t>=</m:t>
+                    </m:r>
+                    <m:sSup>
+                      <m:e>
+                        <m:r>
+                          <m:t>c</m:t>
+                        </m:r>
+                      </m:e>
+                      <m:sup>
+                        <m:r>
+                          <m:t>2</m:t>
+                        </m:r>
+                      </m:sup>
+                    </m:sSup>
+                  </m:oMath>
+                </a14:m>
+                <a:r>
+                  <a:rPr sz="2200" />
+                  <a:t> and </a:t>
+                </a:r>
+                <a14:m>
+                  <m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+                    <m:r>
+                      <m:t>σ</m:t>
+                    </m:r>
+                    <m:r>
+                      <m:rPr>
+                        <m:sty m:val="p" />
+                      </m:rPr>
+                      <m:t>(</m:t>
+                    </m:r>
+                    <m:r>
+                      <m:t>x</m:t>
+                    </m:r>
+                    <m:r>
+                      <m:rPr>
+                        <m:sty m:val="p" />
+                      </m:rPr>
+                      <m:t>)</m:t>
+                    </m:r>
+                    <m:r>
+                      <m:rPr>
+                        <m:sty m:val="p" />
+                      </m:rPr>
+                      <m:t>=</m:t>
+                    </m:r>
+                    <m:f>
+                      <m:fPr>
+                        <m:type m:val="bar" />
+                      </m:fPr>
+                      <m:num>
+                        <m:r>
+                          <m:t>1</m:t>
+                        </m:r>
+                      </m:num>
+                      <m:den>
+                        <m:r>
+                          <m:t>1</m:t>
+                        </m:r>
+                        <m:r>
+                          <m:rPr>
+                            <m:sty m:val="p" />
+                          </m:rPr>
+                          <m:t>+</m:t>
+                        </m:r>
+                        <m:sSup>
+                          <m:e>
+                            <m:r>
+                              <m:t>e</m:t>
+                            </m:r>
+                          </m:e>
+                          <m:sup>
+                            <m:r>
+                              <m:rPr>
+                                <m:sty m:val="p" />
+                              </m:rPr>
+                              <m:t>−</m:t>
+                            </m:r>
+                            <m:r>
+                              <m:t>x</m:t>
+                            </m:r>
+                          </m:sup>
+                        </m:sSup>
+                      </m:den>
+                    </m:f>
+                  </m:oMath>
+                </a14:m>
+                <a:r>
+                  <a:rPr sz="2200" />
+                  <a:t>.</a:t>
+                </a:r>
+                <a:endParaRPr sz="2200" />
+              </a:p>
+              <a:p>
+                <a:pPr lvl="0" indent="0" marL="0">
+                  <a:lnSpc>
+                    <a:spcPct val="90000" />
+                  </a:lnSpc>
+                  <a:spcBef>
+                    <a:spcPct val="50000" />
+                  </a:spcBef>
+                  <a:buNone />
+                  <a:defRPr sz="2200" />
+                </a:pPr>
+                <a:r>
+                  <a:rPr sz="2200" />
+                  <a:t>Display math also works:</a:t>
+                </a:r>
+                <a:endParaRPr sz="2200" />
+              </a:p>
+              <a:p>
+                <a:pPr>
+                  <a:spcAft>
+                    <a:spcPts val="1100" />
+                  </a:spcAft>
+                  <a:buNone />
+                </a:pPr>
+                <a:endParaRPr sz="100" />
+              </a:p>
+              <a:p>
+                <a:pPr lvl="0" indent="0" marL="0">
+                  <a:lnSpc>
+                    <a:spcPct val="90000" />
+                  </a:lnSpc>
+                  <a:spcBef>
+                    <a:spcPts val="0" />
+                  </a:spcBef>
+                  <a:buNone />
+                  <a:defRPr sz="2200" />
+                </a:pPr>
+                <a14:m>
+                  <m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
+                    <m:oMathParaPr>
+                      <m:jc m:val="center" />
+                    </m:oMathParaPr>
+                    <m:oMath>
+                      <m:eqArr>
+                        <m:e>
+                          <m:r>
+                            <m:t>A</m:t>
+                          </m:r>
+                          <m:r>
+                            <m:t>x</m:t>
+                          </m:r>
+                          <m:r>
+                            <m:t>&amp;</m:t>
+                          </m:r>
+                          <m:r>
+                            <m:rPr>
+                              <m:sty m:val="p" />
+                            </m:rPr>
+                            <m:t>=</m:t>
+                          </m:r>
+                          <m:r>
+                            <m:t>b</m:t>
+                          </m:r>
+                        </m:e>
+                        <m:e>
+                          <m:sSup>
+                            <m:e>
+                              <m:r>
+                                <m:t>x</m:t>
+                              </m:r>
+                            </m:e>
+                            <m:sup>
+                              <m:r>
+                                <m:rPr>
+                                  <m:sty m:val="p" />
+                                </m:rPr>
+                                <m:t>*</m:t>
+                              </m:r>
+                            </m:sup>
+                          </m:sSup>
+                          <m:r>
+                            <m:t>&amp;</m:t>
+                          </m:r>
+                          <m:r>
+                            <m:rPr>
+                              <m:sty m:val="p" />
+                            </m:rPr>
+                            <m:t>=</m:t>
+                          </m:r>
+                          <m:sSub>
+                            <m:e>
+                              <m:r>
+                                <m:rPr>
+                                  <m:sty m:val="p" />
+                                </m:rPr>
+                                <m:t>arg min</m:t>
+                              </m:r>
+                            </m:e>
+                            <m:sub>
+                              <m:r>
+                                <m:t>x</m:t>
+                              </m:r>
+                            </m:sub>
+                          </m:sSub>
+                          <m:r>
+                            <m:rPr>
+                              <m:sty m:val="p" />
+                            </m:rPr>
+                            <m:t>∥</m:t>
+                          </m:r>
+                          <m:r>
+                            <m:t>A</m:t>
+                          </m:r>
+                          <m:r>
+                            <m:t>x</m:t>
+                          </m:r>
+                          <m:r>
+                            <m:rPr>
+                              <m:sty m:val="p" />
+                            </m:rPr>
+                            <m:t>−</m:t>
+                          </m:r>
+                          <m:r>
+                            <m:t>b</m:t>
+                          </m:r>
+                          <m:sSubSup>
+                            <m:e>
+                              <m:r>
+                                <m:rPr>
+                                  <m:sty m:val="p" />
+                                </m:rPr>
+                                <m:t>∥</m:t>
+                              </m:r>
+                            </m:e>
+                            <m:sub>
+                              <m:r>
+                                <m:t>2</m:t>
+                              </m:r>
+                            </m:sub>
+                            <m:sup>
+                              <m:r>
+                                <m:t>2</m:t>
+                              </m:r>
+                            </m:sup>
+                          </m:sSubSup>
+                        </m:e>
+                      </m:eqArr>
+                    </m:oMath>
+                  </m:oMathPara>
+                </a14:m>
+                <a:endParaRPr sz="2200" />
+              </a:p>
+              <a:p>
+                <a:pPr>
+                  <a:spcAft>
+                    <a:spcPts val="1100" />
+                  </a:spcAft>
+                  <a:buNone />
+                </a:pPr>
+                <a:endParaRPr sz="100" />
+              </a:p>
+            </p:txBody>
+          </p:sp>
+        </mc:Choice>
+      </mc:AlternateContent>
+      <p:sp>
+        <p:nvSpPr>
+          <p:cNvPr id="5" name="Footer Placeholder 4" />
+          <p:cNvSpPr>
+            <a:spLocks noGrp="1" />
+          </p:cNvSpPr>
+          <p:nvPr>
+            <p:ph idx="11" sz="quarter" type="ftr" />
+          </p:nvPr>
+        </p:nvSpPr>
+        <p:spPr />
+        <p:txBody>
+          <a:bodyPr />
+          <a:lstStyle />
+          <a:p>
+            <a:r>
+              <a:rPr lang="en-US" />
+              <a:t>DECA Slides Showcase</a:t>
+            </a:r>
+          </a:p>
+        </p:txBody>
+      </p:sp>
+      <p:sp>
+        <p:nvSpPr>
+          <p:cNvPr id="6" name="Slide Number Placeholder 5" />
+          <p:cNvSpPr>
+            <a:spLocks noGrp="1" />
+          </p:cNvSpPr>
+          <p:nvPr>
+            <p:ph idx="12" sz="quarter" type="sldNum" />
+          </p:nvPr>
+        </p:nvSpPr>
+        <p:spPr>
+          <a:xfrm>
+            <a:off x="6553200" y="4767263" />
+            <a:ext cx="2320886" cy="273844" />
+          </a:xfrm>
+        </p:spPr>
+        <p:txBody>
+          <a:bodyPr />
+          <a:lstStyle />
+          <a:p>
+            <a:fld id="{C5EF2332-01BF-834F-8236-50238282D533}" type="slidenum">
+              <a:rPr lang="en-US" smtClean="0" />
+              <a:t>‹#›</a:t>
+            </a:fld>
+            <a:endParaRPr lang="en-US" />
+          </a:p>
+        </p:txBody>
+      </p:sp>
+    </p:spTree>
+  </p:cSld>
+</p:sld>

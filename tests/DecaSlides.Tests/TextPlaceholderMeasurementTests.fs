@@ -49,6 +49,7 @@ let textPlaceholderMeasurementTests =
                 createTxBody
                     """
 <a:p>
+  <a:pPr lvl="0" indent="0"><a:buNone /></a:pPr>
   <a:r>
     <a:rPr sz="1800"><a:latin typeface="Courier New" /></a:rPr>
     <a:t xml:space="preserve">    let x = 1</a:t>
@@ -61,13 +62,55 @@ let textPlaceholderMeasurementTests =
 
             Expect.equal paragraph.EffectiveFontKind Monospace "monospace code paragraphs should normalize to monospace font kind"
 
+        testCase "layout treats inline-monospace runs in prose as ordinary text" <| fun _ ->
+            let txBody =
+                createTxBody
+                    """
+<a:p>
+  <a:pPr lvl="0" />
+  <a:r>
+    <a:rPr><a:latin typeface="Courier" /></a:rPr>
+    <a:t>opcode</a:t>
+  </a:r>
+  <a:r>
+    <a:rPr />
+    <a:t> selects the operation</a:t>
+  </a:r>
+</a:p>
+"""
+
+            let layout = createTextBodyLayout resolveParagraphFontPts 0.35 200.0 [] txBody
+            let paragraph = layout.Paragraphs |> List.head
+
+            Expect.equal paragraph.Kind Ordinary "paragraphs that mix inline `code` runs with prose runs should not be classified as code blocks"
+            Expect.equal paragraph.EffectiveFontKind Body "mixed inline-code-and-prose paragraphs should resolve to body font kind so they get text size, not code size"
+
+        testCase "layout treats a single inline-monospace run without buNone as ordinary text" <| fun _ ->
+            let txBody =
+                createTxBody
+                    """
+<a:p>
+  <a:pPr lvl="0" />
+  <a:r>
+    <a:rPr><a:latin typeface="Courier" /></a:rPr>
+    <a:t>code</a:t>
+  </a:r>
+</a:p>
+"""
+
+            let layout = createTextBodyLayout resolveParagraphFontPts 0.35 200.0 [] txBody
+            let paragraph = layout.Paragraphs |> List.head
+
+            Expect.equal paragraph.Kind Ordinary "a Pandoc inline-code paragraph (no buNone) should stay ordinary even when its only run is monospace"
+
         testCase "layout removes inter-line spacing inside code blocks while preserving block-edge spacing" <| fun _ ->
             let txBody =
                 createTxBody
                     """
 <a:p>
-  <a:pPr>
+  <a:pPr lvl="0" indent="0">
     <a:spcBef><a:spcPts val="1800" /></a:spcBef>
+    <a:buNone />
   </a:pPr>
   <a:r>
     <a:rPr sz="1800"><a:latin typeface="Consolas" /></a:rPr>
@@ -75,6 +118,7 @@ let textPlaceholderMeasurementTests =
   </a:r>
 </a:p>
 <a:p>
+  <a:pPr lvl="0" indent="0"><a:buNone /></a:pPr>
   <a:r>
     <a:rPr sz="1800"><a:latin typeface="Consolas" /></a:rPr>
     <a:t>let y = 2</a:t>
@@ -87,6 +131,85 @@ let textPlaceholderMeasurementTests =
             Expect.equal layout.Paragraphs.Length 2 "expected two code paragraphs"
             Expect.equal layout.Paragraphs[0].SpacingBefore (Points 0.0) "the first paragraph should not introduce leading spacing"
             Expect.equal layout.Paragraphs[1].SpacingBefore (Points 0.0) "interior code paragraphs should not introduce paragraph spacing"
+
+        testCase "layout keeps blank code paragraphs so measurement and normalization see them" <| fun _ ->
+            let txBody =
+                createTxBody
+                    """
+<a:p>
+  <a:pPr>
+    <a:buNone />
+    <a:defRPr sz="1800"><a:latin typeface="Consolas" /></a:defRPr>
+  </a:pPr>
+  <a:r>
+    <a:rPr sz="1800"><a:latin typeface="Consolas" /></a:rPr>
+    <a:t>let x = 1</a:t>
+  </a:r>
+  <a:endParaRPr sz="1800" />
+</a:p>
+<a:p>
+  <a:pPr>
+    <a:buNone />
+    <a:defRPr><a:latin typeface="Consolas" /></a:defRPr>
+  </a:pPr>
+  <a:endParaRPr />
+</a:p>
+<a:p>
+  <a:pPr>
+    <a:buNone />
+    <a:defRPr sz="1800"><a:latin typeface="Consolas" /></a:defRPr>
+  </a:pPr>
+  <a:r>
+    <a:rPr sz="1800"><a:latin typeface="Consolas" /></a:rPr>
+    <a:t>let y = 2</a:t>
+  </a:r>
+  <a:endParaRPr sz="1800" />
+</a:p>
+"""
+
+            let layout = createTextBodyLayout resolveParagraphFontPts 0.35 200.0 [] txBody
+            let height, lineCount = measureTextBodyHeightAndLineCountPts resolveParagraphFontPts 1.0 0.35 200.0 [] txBody
+
+            Expect.equal layout.Paragraphs.Length 3 "blank code paragraphs should stay in the layout model"
+            Expect.equal layout.Paragraphs[1].Kind Code "blank monospace no-bullet paragraphs should be treated as code paragraphs"
+            Expect.equal layout.Paragraphs[1].SpacingBefore (Points 0.0) "blank interior code paragraphs should not regain paragraph spacing"
+            Expect.isGreaterThan height 0.0 "blank code paragraphs should contribute measurable height"
+            Expect.equal lineCount 3 "blank code paragraphs should count as one code line during measurement"
+
+        testCase "layout applies default paragraph spacing at code block edges" <| fun _ ->
+            let txBody =
+                createTxBody
+                    """
+<a:p>
+  <a:r>
+    <a:rPr sz="1800"><a:latin typeface="Calibri" /></a:rPr>
+    <a:t>intro text</a:t>
+  </a:r>
+</a:p>
+<a:p>
+  <a:pPr>
+    <a:buNone />
+    <a:defRPr sz="1800"><a:latin typeface="Consolas" /></a:defRPr>
+  </a:pPr>
+  <a:r>
+    <a:rPr sz="1800"><a:latin typeface="Consolas" /></a:rPr>
+    <a:t>let x = 1</a:t>
+  </a:r>
+</a:p>
+<a:p>
+  <a:r>
+    <a:rPr sz="1800"><a:latin typeface="Calibri" /></a:rPr>
+    <a:t>after code</a:t>
+  </a:r>
+</a:p>
+"""
+
+            let layout = createTextBodyLayout resolveParagraphFontPts 0.35 200.0 [] txBody
+
+            Expect.equal layout.Paragraphs.Length 3 "expected ordinary, code, ordinary paragraphs"
+            Expect.equal layout.Paragraphs[1].Kind Code "the middle paragraph should be treated as code"
+            Expect.equal layout.Paragraphs[1].SpacingBefore (LineUnits 0.35) "the first code paragraph in a block should get default paragraph spacing above it"
+            Expect.equal layout.Paragraphs[2].SpacingBefore (LineUnits 0.35) "ordinary text after a code block should get default paragraph spacing above it"
 
         testCase "layout preserves explicit spacer paragraph height and clears following spacing" <| fun _ ->
             let txBody =
@@ -154,6 +277,7 @@ let textPlaceholderMeasurementTests =
                 createTxBody
                     """
 <a:p>
+  <a:pPr lvl="0" indent="0"><a:buNone /></a:pPr>
   <a:r>
     <a:rPr sz="1800"><a:latin typeface="Consolas" /></a:rPr>
     <a:t xml:space="preserve">        return value;</a:t>

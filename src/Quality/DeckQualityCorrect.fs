@@ -131,7 +131,7 @@ let private applyPlaceholderFontAdjustments (slideMetaOpt: SlideMeta option) (fo
                         fontSizing.FontSizes
 
                 let placeholderFontSizing =
-                    { fontSizing with FontSizes = adjustedFontSizes adjustPct baseFontSizes }
+                    fontSizingWithFontSizes fontSizing (adjustedFontSizes adjustPct baseFontSizes)
 
                 applyFontSizesToPlaceholder placeholder.Id placeholderFontSizing model || anyChanged) false
 
@@ -147,7 +147,7 @@ let private applyPlaceholderFontAdjustments (slideMetaOpt: SlideMeta option) (fo
                     result
                 else
                     let chosenFontSize = adjustedFontSizes adjustPct result.ChosenFontSize
-                    let finalMeasurement = measureTextPlaceholder { fontSizing with FontSizes = chosenFontSize } result.Placeholder.Id model
+                    let finalMeasurement = measureTextPlaceholder (fontSizingWithFontSizes fontSizing chosenFontSize) result.Placeholder.Id model
 
                     { result with
                         ChosenFontSize = chosenFontSize
@@ -234,7 +234,7 @@ let private autosizeSlideTextPlaceholders (fontSizing: SlideFontSizing) (model: 
         | Some uniformFontSize when not fontSizing.ExplicitSlideTextFont && uniformFontSize.TextPts < fontSizing.FontSizes.TextPts - autosizeTolerancePts ->
             let changedText =
                 let placeholderIds = eligiblePlaceholders |> List.map _.Id
-                withPlaceholdersFontSize placeholderIds { fontSizing with FontSizes = uniformFontSize } model |> ignore
+                withPlaceholdersFontSize placeholderIds (fontSizingWithFontSizes fontSizing uniformFontSize) model |> ignore
                 true
 
             let results =

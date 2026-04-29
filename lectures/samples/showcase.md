@@ -122,7 +122,7 @@ $$
 
 %% table1col1=18 table1col2=52 table1col3=30 
 
-The table below uses explicit per-column width metadata.
+The table below uses explicit per-column and whole table width metadata.
 
 | Feature | What it does | Notes |
 | --- | --- | --- |
@@ -134,18 +134,24 @@ The table below uses explicit per-column width metadata.
 ## Syntax Highlighting Code
 
 ```fsharp
-/// simple recursive fib
-let rec fib n =
-    match n with 
-    | 0 | 1 -> 1 // end cases
-    | n when n < 0 -> failwithf "Negative arguments to fib are not allowed"
-    | n -> fib n + fib (n-1) // reduction rule
+/// Platforms the build supports as first-class targets. 
+type Platform =
+    | Windows
+    | MacOS
+    | Linux
+
+let currentPlatform : Platform =
+    let overrideValue =
+        Environment.GetEnvironmentVariable "DECASLIDES_FORCE_PLATFORM"
+        |> Option.ofObj
+        |> Option.map (fun s -> s.Trim().ToLowerInvariant())
+        |> Option.filter (String.IsNullOrEmpty >> not)
 ```
 
 and another block:
 
-```cpp
-int func(int:n) : int
+```c
+int func(int n)
 {
     return (n + 1); // here is a C comment
 };
@@ -153,13 +159,13 @@ int func(int:n) : int
 
 ## Combined feature slide
 
-%% tree treewidth=34 colwidth=40
+%% tree treewidth=34 colwidth=60
 
 This slide combines tree metadata with a two-column layout.
 
 - left side: text
 - right side: rendered image asset
-- useful for callouts or comparison slides
+
 
 ---
 

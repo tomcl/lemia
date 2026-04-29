@@ -480,15 +480,18 @@ let displayHelp() =
     printfn "%s" Preprocess.metaDataSyntax
 
 let private displayStandaloneHelp() =
-    printfn $"Usage: {appExeName} [build|clean|help] [options]"
+    printfn $"Usage: {appExeName} [build|clean|extractarchive|help] [options]"
     printfn ""
     printfn "Standalone commands:"
     printfn "  build                  Build assets and presentations for the workspace (default)"
     printfn "  clean                  Clean generated out/ and temp/ directories in the workspace"
+    printfn "  extractarchive         Extract a .pptx/.zip archive for inspection"
     printfn "  help                   Display this standalone help message"
     printfn ""
     printfn "Standalone options:"
     printfn "  --workspace <path>     Use the supplied workspace root instead of the current directory"
+    printfn "  --src <path>           Archive path for extractarchive (relative to workspace or absolute)"
+    printfn "  --dest <path>          Destination directory for extractarchive (default: ./tmp/copilot/<archive-name>)"
     printfn "  --lecture, -md <path>  Build only one markdown file (relative to lectures/ or absolute path)"
     printfn "  --log, -l              Print full processing log output"
     printfn "  --treedir, -td <path>  Override the tree picture directory for all presentations"
@@ -505,6 +508,8 @@ let private tryGetStandaloneCommand (args: string[]) =
 
             if equalsIgnoreCase arg "--workspace" then
                 if index + 1 < args.Length then loop (index + 2) else Some "help"
+            elif equalsIgnoreCase arg "--src" || equalsIgnoreCase arg "--dest" then
+                if index + 1 < args.Length then loop (index + 2) else Some "help"
             elif equalsIgnoreCase arg "--treedir" || equalsIgnoreCase arg "-td" then
                 if index + 1 < args.Length then loop (index + 2) else Some "help"
             elif equalsIgnoreCase arg "--lecture" || equalsIgnoreCase arg "-md" then
@@ -513,7 +518,7 @@ let private tryGetStandaloneCommand (args: string[]) =
                 if index + 1 < args.Length then loop (index + 2) else Some "help"
             elif arg.StartsWith("-", StringComparison.Ordinal) then
                 loop (index + 1)
-            elif equalsIgnoreCase arg "build" || equalsIgnoreCase arg "clean" || equalsIgnoreCase arg "help" then
+            elif equalsIgnoreCase arg "build" || equalsIgnoreCase arg "clean" || equalsIgnoreCase arg "extractarchive" || equalsIgnoreCase arg "help" then
                 Some(arg.ToLowerInvariant())
             else
                 None
@@ -527,7 +532,7 @@ let private tryGetPositionalArg (args: string[]) =
         else
             let arg = args.[index]
 
-            if equalsIgnoreCase arg "--workspace" || equalsIgnoreCase arg "--treedir" || equalsIgnoreCase arg "-td" || equalsIgnoreCase arg "--target" || equalsIgnoreCase arg "-t" || equalsIgnoreCase arg "--testfilter" || equalsIgnoreCase arg "-tf" || equalsIgnoreCase arg "--lecture" || equalsIgnoreCase arg "-md" then
+            if equalsIgnoreCase arg "--workspace" || equalsIgnoreCase arg "--src" || equalsIgnoreCase arg "--dest" || equalsIgnoreCase arg "--treedir" || equalsIgnoreCase arg "-td" || equalsIgnoreCase arg "--target" || equalsIgnoreCase arg "-t" || equalsIgnoreCase arg "--testfilter" || equalsIgnoreCase arg "-tf" || equalsIgnoreCase arg "--lecture" || equalsIgnoreCase arg "-md" then
                 if index + 1 < args.Length then loop (index + 2) else None
             elif arg.StartsWith("-", StringComparison.Ordinal) then
                 loop (index + 1)
@@ -560,6 +565,32 @@ let private runStandaloneBuild (paths: StandalonePaths) outputTempMd debugMeta l
 
 let private runStandaloneClean (paths: StandalonePaths) =
     Shell.cleanDirs [ paths.OutDir; paths.TempDir ]
+
+let private resolveStandaloneArchivePath (workspaceRoot: string) (archivePath: string) =
+    if Path.IsPathRooted archivePath then Path.GetFullPath archivePath
+    else Path.GetFullPath(Path.Combine(workspaceRoot, archivePath))
+
+let private defaultStandaloneExtractDestination (workspaceRoot: string) (archivePath: string) =
+    let archiveStem = Path.GetFileNameWithoutExtension archivePath
+    Path.Combine(workspaceRoot, "tmp", "copilot", archiveStem)
+
+let private runStandaloneExtractArchive (workspaceRoot: string) (archivePath: string) (destinationPathOpt: string option) =
+    let sourceArchive = resolveStandaloneArchivePath workspaceRoot archivePath
+
+    if not (File.Exists sourceArchive) then
+        failwithf "Archive not found at: %s" sourceArchive
+
+    let destinationPath =
+        destinationPathOpt
+        |> Option.map (resolveStandaloneArchivePath workspaceRoot)
+        |> Option.defaultValue (defaultStandaloneExtractDestination workspaceRoot sourceArchive)
+
+    if Directory.Exists destinationPath then
+        Directory.Delete(destinationPath, true)
+
+    ensureDir (Path.GetDirectoryName destinationPath)
+    ZipFile.ExtractToDirectory(sourceArchive, destinationPath)
+    printfn "%s" destinationPath
 
 let rec unwrapException (ex: exn) =
     match ex with
@@ -803,6 +834,8 @@ let standaloneMain args =
     let outputTemp = shouldSaveTempMD args
     let debugMeta = shouldDebugMeta args
     let logEnabled = shouldLog args
+    let archiveSource = tryGetArgValue ["--src"] args
+    let archiveDestination = tryGetArgValue ["--dest"] args
     let treeDirOverride = tryGetArgValue ["--treedir"; "-td"] args
     let lectureSelection = tryGetArgValue ["--lecture"; "-md"] args
     let workspaceRoot = tryGetArgValue ["--workspace"] args |> Option.defaultValue (Directory.GetCurrentDirectory())
@@ -816,6 +849,13 @@ let standaloneMain args =
             0
         | Some "clean" ->
             runStandaloneClean standalonePaths
+            0
+        | Some "extractarchive" ->
+            let archivePath =
+                archiveSource
+                |> Option.defaultWith (fun () -> failwith "Missing value for option '--src'.")
+
+            runStandaloneExtractArchive workspaceRoot archivePath archiveDestination
             0
         | Some "help" ->
             displayStandaloneHelp ()
