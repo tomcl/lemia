@@ -1,5 +1,10 @@
 module PptxAlign
 
+// PPTX post-processing pass that aligns image placeholders with adjacent text placeholders
+// (matching widths and vertical positions). Runs *after* the table-overlap correction in
+// `PptxTables` so it sees the post-correction layout, and skips slides already adjusted by
+// that pass (`state.AdjustedSlides`).
+
 open System
 open System.IO
 open System.Xml.Linq

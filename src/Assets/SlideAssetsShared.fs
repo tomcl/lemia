@@ -1,5 +1,10 @@
 module SlideAssetsShared
 
+// Path-resolution helpers shared by all three asset-source modules (`SlideAssetsPpt`,
+// `SlideAssetsMermaid`, `SlideAssetsImages`). Computes lecture-local source dirs, the
+// shared `assetCache/` mirror, and the `_/`-suffixed derived-subdirectory convention used
+// to avoid collisions with sibling source files. No I/O — pure path arithmetic.
+
 open System
 open System.IO
 open AppTypes

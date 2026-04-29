@@ -1,5 +1,11 @@
 module SlideAssetsPpt
 
+// Drives PowerPoint figure export by walking `.pptx` figure-source files and producing
+// trimmed PNG renders into `assetCache/figures/`. Wraps the COM-based renderer in
+// `PptFigureRendering` with mtime-based skip logic. Windows-only; on macOS the
+// `BuildFiguresFromPptx` target logs a one-line skip message and the rest of the pipeline
+// continues unchanged.
+
 open System
 open System.IO
 open AppTypes

@@ -1,5 +1,11 @@
 module SvgCache
 
+// On-disk cache for Mermaid SVG variants. Given a Mermaid source plus font-size and scale
+// parameters, looks up or invokes the Mermaid CLI (`mmdc -e svg`) to render an SVG,
+// post-processes it for PowerPoint compatibility (`SlideSvg.svgPowerPointText`), and
+// stamps the output under `assetCache/`. Cache key is a SHA-256 of the configured front
+// matter + body. Driven by `AutosizeMermaid` during preprocessing.
+
 open System
 open System.Globalization
 open System.IO

@@ -1,5 +1,10 @@
 module SlideAssetsMermaid
 
+// Generates and stamps Mermaid diagram assets for a deck. Walks `.mmd` source files, runs
+// the Mermaid CLI through `SvgCache`, and drops outputs into `assetCache/mermaid/`. One of
+// three asset-source modules — alongside `SlideAssetsPpt` and `SlideAssetsImages`. Driven
+// by the `BuildMermaidSVGs` build target.
+
 open System
 open System.IO
 open AppTypes

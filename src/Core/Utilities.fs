@@ -1,5 +1,11 @@
 module Utilities
 
+// General-purpose helpers reused across the build pipeline: logging (`log`), process
+// execution (`run`), file I/O (`readUtf8`, `writeUtf8NoBom`), path helpers, build-stamp
+// routines (`needsRebuild`, `writeStampFile`, `latestWriteTimeUtc`), and a few list/string
+// extras (`equalsIgnoreCase`, `splitBeforeBy`, `List.tryMax`). Use unqualified — `open
+// Utilities` is in nearly every module.
+
 open System
 open System.Globalization
 open System.IO

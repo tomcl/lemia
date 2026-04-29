@@ -1,5 +1,11 @@
 module AppTypes
 
+// Central type hub: domain records and discriminated unions used across the build pipeline
+// (`SlideMeta`, `Deck`, `DeckMetaData`, `ParsedSlide`, the various path records,
+// `PresentationPostProcessState`, etc.) plus per-type companion modules with constructors
+// and small helpers (`module SlideMeta`, `module DeckMetaData`, ...). Always opened with
+// `open AppTypes` at the top of any module that touches the domain — never qualified at
+// call sites.
 
 open System
 open System.Xml.Linq

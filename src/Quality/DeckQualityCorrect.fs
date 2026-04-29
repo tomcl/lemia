@@ -1,5 +1,12 @@
 module DeckQualityCorrect
 
+// Auto-corrects slide content after PPTX generation: text-placeholder autosize
+// (binary search for the largest font that fits with a wrap-safety margin), per-slide
+// font-size adjustments from metadata (`fontadjust`, `fontadjustlhs/rhs`),
+// table font sizing, and `@@` vertical-spacing GUID-marker → spacer-paragraph rewriting.
+// Final post-processing pass before zip; uses `PptxFonts` for size logic and
+// `TextPlaceholderMeasurement` to evaluate fits.
+
 open System
 open System.IO
 open System.Globalization
@@ -7,6 +14,7 @@ open AppTypes
 open ErrorHandling
 open PptxFonts
 open PptxHelpers
+open PptxSlideModel
 open Utilities
 open DefaultParameters
 open TextPlaceholderMeasurement

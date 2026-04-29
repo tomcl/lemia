@@ -1,5 +1,12 @@
 module DefaultParameters
 
+// Default values used when a deck or slide doesn't override them: typography
+// (`typographyDefaults`), Mermaid rendering (`mermaidDefaults`, `mermaidSvgDefaults`),
+// placeholder insets (`textPlaceholderInsetsEmu`), autosize (`textPlaceholderAutosizeDefaults`),
+// debug flags (`debugDefaults`), and the composite resolved record `deckDefaults`. Imported
+// throughout the codebase by modules that need a fallback. Constants are grouped into named
+// records rather than a flat list so related defaults stay together.
+
 open AppTypes
 
 //--------------------------------------------------------------------------//

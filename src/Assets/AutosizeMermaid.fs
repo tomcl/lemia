@@ -1,5 +1,11 @@
 module AutosizeMermaid
 
+// Computes Mermaid SVG render scale factors so the rendered glyph size hits a target font
+// size on the slide. Inputs: slide layout (one/two-column), tree-panel width, deck/slide
+// metadata. Output: a `MermaidRenderResult` carrying the cached SVG path, the chosen
+// font/scale, and any size error vs target. Drives `SvgCache.addSvgVariantToCache` to
+// produce variants. Used by `MarkdownCreation` during preprocessing.
+
 open System
 open System.Globalization
 open System.IO

@@ -1,5 +1,11 @@
 module TextPlaceholderMeasurement
 
+// Measures how much vertical space a text placeholder's content occupies given a
+// `SlideFontSizing`. Delegates to `TextPlaceholderLayout` for paragraph extraction,
+// `TextMeasurer` for per-line metrics, and `MathMeasurements` for OMML math. Output drives
+// the autosize binary searches in `DeckQualityCorrect`. Also handles `@@`-marker spacer
+// paragraph replacement (`replaceUserSpacingMarkersInSlide`).
+
 open System
 open System.Globalization
 open System.Xml.Linq

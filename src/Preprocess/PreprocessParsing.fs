@@ -1,5 +1,10 @@
 module PreprocessParsing
 
+// Line-by-line markdown parser that produces `ParseOutput list` (lines, headers, section
+// headers, rules, code blocks, Mermaid blocks, `@@` vertical-spacing markers, and
+// metadata comments). Tracks fenced-block state across lines. Consumed by `PreprocessDeck`
+// for slide assembly and by `MarkdownCreation` when emitting Pandoc input.
+
 open System
 open System.Globalization
 open System.IO

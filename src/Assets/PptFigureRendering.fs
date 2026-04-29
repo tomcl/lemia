@@ -1,5 +1,11 @@
 module PptFigureRendering
 
+// PowerPoint COM driver for converting `.pptx` figure sources to PNG assets. Windows-only;
+// drives PowerPoint via Office Interop to render slides at a target resolution and trims
+// surrounding white margins. The rest of the build pipeline runs on either OS, but this
+// renderer is gated to Windows (skipped with a one-line message on macOS). Used by
+// `SlideAssetsPpt`.
+
 open System
 open System.IO
 open System.Reflection

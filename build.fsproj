@@ -29,6 +29,7 @@
     <Compile Include="src\Pptx\PptxFooter.fs" />
     <Compile Include="src\Pptx\PptxMath.fs" />
     <Compile Include="src\Pptx\PptxAlign.fs" />
+    <Compile Include="src\Pptx\PptxTables.fs" />
     <Compile Include="src\Preprocess\PreprocessMetadata.fs" />
     <Compile Include="src\Preprocess\PreprocessParsing.fs" />
     <Compile Include="src\Preprocess\PreprocessDeck.fs" />
@@ -46,6 +47,7 @@
     <Compile Include="src\Quality\TextMeasurer.fs" />
     <Compile Include="src\Quality\TextPlaceholderMeasurement.fs" />
     <Compile Include="src\Pptx\PptxEditing.fs" />
+    <Compile Include="src\Pptx\PptxSlideModel.fs" />
     <Compile Include="src\Pptx\PptxFonts.fs" />
     <Compile Include="src\Quality\DeckQualityDetect.fs" />
     <Compile Include="src\Quality\DeckQualityCorrect.fs" />

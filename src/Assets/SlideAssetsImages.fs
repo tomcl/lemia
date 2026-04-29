@@ -1,5 +1,10 @@
 module SlideAssetsImages
 
+// Copies named image references from lecture-local source directories to the per-deck asset
+// directory under `assetCache/`. Pure file copy with mtime stamping; no rendering. One of
+// three asset-source modules — alongside `SlideAssetsPpt` (PowerPoint figure export) and
+// `SlideAssetsMermaid` (diagrams).
+
 open System
 open System.IO
 open AppTypes

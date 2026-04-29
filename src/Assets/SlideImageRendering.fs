@@ -1,5 +1,10 @@
 module SlideImageRendering
 
+// Renders portrait JPEGs from `treeDir/` into the cached tree-panel PNG used as the
+// left-side slide background. Crops, resizes, and orients (EXIF) via SixLabors.ImageSharp;
+// the result is written under `assetCache/tree-images/` keyed by source mtime. Used by
+// `PptxEditing.addSlideImagesInPlace` during PPTX post-processing.
+
 open System
 open System.IO
 open SixLabors.ImageSharp

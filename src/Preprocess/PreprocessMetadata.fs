@@ -1,5 +1,11 @@
 module PreprocessMetadata
 
+// Parses YAML front-matter and per-slide HTML-comment metadata
+// (`<!-- tree treewidth=33 -->` etc.) into structured `SlideMeta` and `DeckMetaOverrides`
+// values. Active patterns dispatch on metadata keys; validation raises structured errors
+// with the full `metaDataSyntax` help string. Consumed by `Preprocess.fs` for both
+// deck-level and per-slide metadata extraction.
+
 open System
 open System.IO
 open System.Text

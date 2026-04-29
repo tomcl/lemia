@@ -1,5 +1,11 @@
 module DeckQualityHelpers
 
+// Shared infrastructure for the deck-quality pipeline: problem-record constructors
+// (`extraSlideProblem`), formatters (`formatProblem`, `formatProblems`, `printProblem`),
+// the failure boundary (`failIfAnyErrors`), and the logical-to-output slide mapping logic
+// (`resolveLogicalSlidesToOutputSlides`, `trimInitialOutputSlidesForLogicalDeck`).
+// PPTX-XML inspection of slide titles now lives in `PptxHelpers.getOutputSlides`.
+
 open System
 open System.IO
 open AppTypes

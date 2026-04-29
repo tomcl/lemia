@@ -1,5 +1,13 @@
 module PptxHelpers
 
+// Foundational PPTX helpers used by every Pptx/* module: drawingml/presentationml XML
+// namespaces (`pNs`, `aNs`, `xname`), placeholder/transform/shape readers
+// (`tryGetPlaceholderInfo`, `tryGetShapeBounds`, `ensurePlaceholderTransformFromInheritance`),
+// `slide{N}.xml` paths and iteration (`getSlidePath`, `slideFilesByNumber`), image-media
+// plumbing (`copyImageIntoMedia`, `addImageRelationship`), packaging (`zipExpandedPptx`,
+// `updateSlideInPlace`, `validatePptxFile`), and slide-title inspection (`getOutputSlides`,
+// `normalizeTitleText`). Open this in any module that touches PPTX XML.
+
 open System
 open System.IO
 open System.IO.Compression
@@ -156,6 +164,11 @@ let isProbablyBackgroundPicture (slideWidthEmu: int64) (slideHeightEmu: int64) (
 let isWhollyInBottomStrip (slideHeightEmu: int64) (bounds: ShapeBounds) =
     let stripTop = slideHeightEmu * (100L - bottomStripPct) / 100L
     bounds.Y >= stripTop && bounds.Y + bounds.Cy <= slideHeightEmu
+
+/// Returns true if a graphicFrame element contains an a:tbl (i.e. it is a table).
+let isTableGraphicFrameShape (shape: XElement) =
+    shape.Name.LocalName = "graphicFrame"
+    && shape.Descendants(xname aNs "tbl") |> Seq.isEmpty |> not
 
 let private tryCreateShapeTransform (shape: XElement) (x: int64) (y: int64) (cx: int64) (cy: int64) =
     match shape.Name.LocalName with

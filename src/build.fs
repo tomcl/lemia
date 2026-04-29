@@ -1,5 +1,11 @@
 module Build
 
+// FAKE build target definitions: `Setup` (tool/path checks), `BuildFiguresFromPptx`
+// (PowerPoint COM figure export, Windows-only), `BuildMermaidSVGs`, `BuildPresentations`,
+// `Default` (the full chain), `Rebuild`, `Clean`, `CleanCache`. The `Default` target
+// chains Setup → Figures → Mermaid → Presentations. Also parses CLI flags (`--log`,
+// `--savetmp`, `--debugmeta`, `--backtrace`). Invoked by `Program.main`.
+
 open System
 open System.IO
 open System.IO.Compression

@@ -1,5 +1,11 @@
 module OtherLanguageClassify
 
+// Non-F# syntax classification using TextMate grammars (via `TextMateSharp`). Loads
+// bundled grammars and theme rules from `syntax/`, maps theme scopes to the shared
+// `Classification` enum (from `FSharpColorStyle`) so both F# and non-F# classifiers
+// produce a uniform output. Consumed by `PptxCodeBlocks` to highlight non-F# fenced code
+// blocks.
+
 open System
 open System.Collections.Generic
 open System.IO

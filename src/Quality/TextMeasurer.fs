@@ -1,5 +1,11 @@
 module TextMeasurer
 
+// Low-level text-measurement adapter wrapping `SixLabors.Fonts`. Resolves typeface
+// families (Calibri/Consolas with bundled OFL fallbacks under `fonts/`), measures
+// single-line metrics (`measureSingleLineMetrics`), and wraps text to a target width
+// producing per-line height/advance (`measureWrappedBlock`). Single consumer:
+// `TextPlaceholderMeasurement`.
+
 open System
 open System.IO
 open System.Reflection

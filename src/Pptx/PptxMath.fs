@@ -1,5 +1,10 @@
 module PptxMath
 
+// PPTX post-processing pass that wraps Pandoc-generated table shapes containing OMML math
+// in the PowerPoint compatibility markup (`mc:AlternateContent` with `a14:m` fallback).
+// Without this wrap, tables with math render as plain text in PowerPoint. Runs once during
+// post-processing; idempotent.
+
 open System
 open System.IO
 open System.Xml.Linq

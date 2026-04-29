@@ -1,5 +1,11 @@
 module SlideSvg
 
+// SVG manipulation helpers used by the Mermaid pipeline: viewport extraction, aspect
+// scaling, font-size metadata extraction, and PowerPoint-compatibility text rewriting
+// (wrapped lines, edge-label colours via `mermaidSvgDefaults`). Pure XML; no I/O. Consumed
+// by `SvgCache`, `AutosizeMermaid`, and the SVG → PowerPoint embedding step in
+// `MarkdownCreation`.
+
 open System
 open System.Globalization
 open System.Text.RegularExpressions

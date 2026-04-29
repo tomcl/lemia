@@ -1,5 +1,10 @@
 module FSharpClassifier
 
+// Semantic classifier for F# tokens emitted by `FSharpLexer`. Walks the token stream,
+// elaborates a `Context` of currently-visible names (keywords, nominal/type names, active
+// patterns), and emits a `Classification` tag (from `FSharpColorStyle`) per token.
+// Consumed by `PptxCodeBlocks` for fenced F# code blocks.
+
 open FSharpLexer
 
 /// Classification context: the sets of names the classifier uses to

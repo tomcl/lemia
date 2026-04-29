@@ -37,6 +37,7 @@
     <Compile Include="..\..\src\Quality\TextPlaceholderLayout.fs" Link="Quality\TextPlaceholderLayout.fs" />
     <Compile Include="..\..\src\Quality\TextMeasurer.fs" Link="Quality\TextMeasurer.fs" />
     <Compile Include="..\..\src\Quality\TextPlaceholderMeasurement.fs" Link="Quality\TextPlaceholderMeasurement.fs" />
+    <Compile Include="..\..\src\Pptx\PptxSlideModel.fs" Link="Pptx\PptxSlideModel.fs" />
     <Compile Include="..\..\src\Pptx\PptxFonts.fs" Link="Pptx\PptxFonts.fs" />
     <Compile Include="..\..\src\Quality\DeckQualityDetect.fs" Link="Quality\DeckQualityDetect.fs" />
     <Compile Include="..\..\src\Quality\DeckQualityCorrect.fs" Link="Quality\DeckQualityCorrect.fs" />

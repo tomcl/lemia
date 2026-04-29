@@ -1,5 +1,10 @@
 module FSharpColorStyle
 
+// Defines the `Classification` discriminated union (semantic token kinds: keyword, type,
+// string, comment, etc.) and the colour mapping used to render them in PPTX. Shared between
+// `FSharpClassifier` and `OtherLanguageClassify` so both classifiers emit the same tag set.
+// Knows nothing about parsing — just the closed enum and its colour assignment.
+
 
 /// Semantic classification of a source token.
 /// Owned by the classifier. Knows nothing about colours.

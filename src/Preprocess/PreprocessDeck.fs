@@ -1,4 +1,11 @@
 module internal PreprocessDeck
+
+// Assembles a `Deck` from the `ParseOutput list` produced by `PreprocessParsing`: groups
+// items by slide number, classifies layouts (`OneColumn`, `TwoColumn`, `Section`),
+// resolves slide positions (section context, title text), and builds the
+// `ResolvedSlideData` map. `module internal` — consumed by `Preprocess.fs` and the test
+// project.
+
 open PreprocessParsing
 open System
 open AppTypes

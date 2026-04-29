@@ -1,5 +1,11 @@
 module MathMeasurements
 
+// Approximate rendered-size estimation for OMML math fragments. Returns width/height/depth
+// in points based on hand-tuned em-fractions for glyphs, fractions, n-aries (`\sum`,
+// `\int`), radicals, and matrices. Pure measurement — no XML mutation. Used by
+// `TextPlaceholderMeasurement` to size paragraphs containing inline or display math when
+// computing placeholder fit.
+
 open System.Xml.Linq
 
 /// Estimated rendered size of an OMML fragment, in points.

@@ -1,5 +1,10 @@
 module Preprocess
 
+// Top-level markdown preprocessing entry point. Reads the lecture markdown, runs
+// `PreprocessMetadata` for YAML/HTML-comment metadata, `PreprocessParsing` for the
+// per-line parser, `PreprocessDeck` for deck assembly, and `MarkdownCreation` to emit the
+// Pandoc-ready markdown plus an asset summary. Output is consumed by `TransformSlides`.
+
 open System.IO
 open System.Text
 open AppTypes

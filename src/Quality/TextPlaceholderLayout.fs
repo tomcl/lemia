@@ -1,5 +1,11 @@
 module TextPlaceholderLayout
 
+// Layout primitives for measuring text placeholders: paragraph kind classification
+// (text/code/block-quote/synthetic-spacer), run extraction with bold/italic/font-kind
+// resolution, indent and inset accounting, and inherited spacing properties from slide
+// masters. Pure XML reading — no mutation. Consumed by `TextPlaceholderMeasurement` to
+// build the per-paragraph layout shape that drives sizing.
+
 open System
 open System.Xml.Linq
 open DefaultParameters

@@ -1,5 +1,11 @@
 module TransformSlides
 
+// Top-level orchestration of the build pipeline: dependency tracking via stamp files,
+// per-deck rebuild decisions, asset generation (Mermaid/PowerPoint figures/named images),
+// Pandoc invocation, and the full PPTX post-processing chain (footer → math → tables →
+// align → quality detect → user-spacing markers → image insertion → code blocks → font
+// sizing → assert → zip → validate). Driven by `Build`.
+
 open System
 open System.IO
 open AppTypes
@@ -229,7 +235,7 @@ let rebuildOnePresentation
                   SlideImageState = state }
                 |> PptxMath.wrapTableMathForPowerPointInAllSlides
                 |> PptxFooter.applyDeckFooterInAllSlides
-                |> PptxEditing.fixAllOverlappingTablePlaceholders
+                |> PptxTables.fixAllOverlappingTablePlaceholders
                 |> PptxAlign.alignImagesWithAdjacentTextInAllSlides
                 |> DeckQualityDetect.checkAndResolveOutputSlideMetadata (Some relMd)
                 |> DeckQualityCorrect.replaceUserSpacingMarkersInAllSlides

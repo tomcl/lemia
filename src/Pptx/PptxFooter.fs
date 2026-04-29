@@ -1,5 +1,9 @@
 module PptxFooter
 
+// PPTX post-processing pass that writes the deck-level footer text into each slide's
+// footer placeholder. No-op when the deck has no footer configured. Runs once during
+// post-processing; idempotent.
+
 open System
 open System.IO
 open System.Xml.Linq

@@ -1,5 +1,11 @@
 module PptxCodeBlocks
 
+// PPTX post-processing pass that replaces fenced-code-block placeholder strings (emitted by
+// markdown preprocessing as 32-hex GUIDs) with highlighted code paragraphs. Uses the
+// `Syntax/` classifier subsystem: `FSharpClassifier` for F#, TextMate grammars via
+// `OtherLanguageClassify` for everything else. Was previously named `HandleCodeBlocks` and
+// lived under `Quality/`.
+
 open System
 open System.IO
 open System.Xml.Linq

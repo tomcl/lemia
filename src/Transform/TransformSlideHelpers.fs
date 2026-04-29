@@ -1,5 +1,11 @@
 module TransformSlideHelpers
 
+// Helpers for `TransformSlides`: lecture-source path resolution (`srcDirFor`,
+// `sharedAssetDirFor`), markdown-asset reference resolution (`tryResolveRef`,
+// `tryResolveUnder`), missing-asset reporting (`missingAssetMessage`,
+// `validateMarkdownAssets`), and per-slide debug formatting for the `--debugmeta` log.
+// Single-consumer file (only `TransformSlides`).
+
 open System
 open System.IO
 open AppTypes

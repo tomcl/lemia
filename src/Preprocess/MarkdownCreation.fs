@@ -1,5 +1,10 @@
 module MarkdownCreation
 
+// Generates the final markdown fed to Pandoc from a parsed `Deck`: writes preamble,
+// per-slide content with resolved Mermaid SVG paths (via `AutosizeMermaid.renderMermaidSvg`),
+// explicit absolute image paths, and code-block GUID placeholders that
+// `PptxCodeBlocks` decodes after Pandoc has run. Called from `Preprocess`.
+
 open System.IO
 open AutosizeMermaid
 open AppHelpers
