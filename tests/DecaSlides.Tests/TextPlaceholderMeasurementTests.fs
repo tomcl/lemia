@@ -39,7 +39,7 @@ let textPlaceholderMeasurementTests =
 </a:p>
 """
 
-            let layout = createTextBodyLayout resolveParagraphFontPts 0.35 200.0 [] txBody
+            let layout = createTextBodyLayout resolveParagraphFontPts 0.35 0.0 200.0 [] txBody
             let paragraph = layout.Paragraphs |> List.head
 
             Expect.equal paragraph.EffectiveFontKind Body "ordinary text should normalize to body font kind regardless of Arial template artifacts"
@@ -57,7 +57,7 @@ let textPlaceholderMeasurementTests =
 </a:p>
 """
 
-            let layout = createTextBodyLayout resolveParagraphFontPts 0.35 200.0 [] txBody
+            let layout = createTextBodyLayout resolveParagraphFontPts 0.35 0.0 200.0 [] txBody
             let paragraph = layout.Paragraphs |> List.head
 
             Expect.equal paragraph.EffectiveFontKind Monospace "monospace code paragraphs should normalize to monospace font kind"
@@ -79,7 +79,7 @@ let textPlaceholderMeasurementTests =
 </a:p>
 """
 
-            let layout = createTextBodyLayout resolveParagraphFontPts 0.35 200.0 [] txBody
+            let layout = createTextBodyLayout resolveParagraphFontPts 0.35 0.0 200.0 [] txBody
             let paragraph = layout.Paragraphs |> List.head
 
             Expect.equal paragraph.Kind Ordinary "paragraphs that mix inline `code` runs with prose runs should not be classified as code blocks"
@@ -98,7 +98,7 @@ let textPlaceholderMeasurementTests =
 </a:p>
 """
 
-            let layout = createTextBodyLayout resolveParagraphFontPts 0.35 200.0 [] txBody
+            let layout = createTextBodyLayout resolveParagraphFontPts 0.35 0.0 200.0 [] txBody
             let paragraph = layout.Paragraphs |> List.head
 
             Expect.equal paragraph.Kind Ordinary "a Pandoc inline-code paragraph (no buNone) should stay ordinary even when its only run is monospace"
@@ -126,7 +126,7 @@ let textPlaceholderMeasurementTests =
 </a:p>
 """
 
-            let layout = createTextBodyLayout resolveParagraphFontPts 0.35 200.0 [] txBody
+            let layout = createTextBodyLayout resolveParagraphFontPts 0.35 0.0 200.0 [] txBody
 
             Expect.equal layout.Paragraphs.Length 2 "expected two code paragraphs"
             Expect.equal layout.Paragraphs[0].SpacingBefore (Points 0.0) "the first paragraph should not introduce leading spacing"
@@ -167,8 +167,8 @@ let textPlaceholderMeasurementTests =
 </a:p>
 """
 
-            let layout = createTextBodyLayout resolveParagraphFontPts 0.35 200.0 [] txBody
-            let height, lineCount = measureTextBodyHeightAndLineCountPts resolveParagraphFontPts 1.0 0.35 200.0 [] txBody
+            let layout = createTextBodyLayout resolveParagraphFontPts 0.35 0.0 200.0 [] txBody
+            let height, lineCount = measureTextBodyHeightAndLineCountPts resolveParagraphFontPts 1.0 0.35 0.0 200.0 [] txBody
 
             Expect.equal layout.Paragraphs.Length 3 "blank code paragraphs should stay in the layout model"
             Expect.equal layout.Paragraphs[1].Kind Code "blank monospace no-bullet paragraphs should be treated as code paragraphs"
@@ -204,7 +204,7 @@ let textPlaceholderMeasurementTests =
 </a:p>
 """
 
-            let layout = createTextBodyLayout resolveParagraphFontPts 0.35 200.0 [] txBody
+            let layout = createTextBodyLayout resolveParagraphFontPts 0.35 0.0 200.0 [] txBody
 
             Expect.equal layout.Paragraphs.Length 3 "expected ordinary, code, ordinary paragraphs"
             Expect.equal layout.Paragraphs[1].Kind Code "the middle paragraph should be treated as code"
@@ -236,7 +236,7 @@ let textPlaceholderMeasurementTests =
 </a:p>
 """
 
-            let layout = createTextBodyLayout resolveParagraphFontPts 0.35 200.0 [] txBody
+            let layout = createTextBodyLayout resolveParagraphFontPts 0.35 0.0 200.0 [] txBody
 
             Expect.equal layout.Paragraphs.Length 3 "expected ordinary, spacer, ordinary paragraphs"
             Expect.equal layout.Paragraphs[1].Kind SyntheticSpacer "the middle paragraph should be recognized as a synthetic spacer"
@@ -287,8 +287,8 @@ let textPlaceholderMeasurementTests =
 
             let inheritedSources : XDocument list = []
             let availableWidthPts = 95.0
-            let proseHeight, proseLines = measureTextBodyHeightAndLineCountPts resolveParagraphFontPts 1.0 0.0 availableWidthPts inheritedSources proseTxBody
-            let codeHeight, codeLines = measureTextBodyHeightAndLineCountPts resolveParagraphFontPts 1.0 0.0 availableWidthPts inheritedSources codeTxBody
+            let proseHeight, proseLines = measureTextBodyHeightAndLineCountPts resolveParagraphFontPts 1.0 0.0 0.0 availableWidthPts inheritedSources proseTxBody
+            let codeHeight, codeLines = measureTextBodyHeightAndLineCountPts resolveParagraphFontPts 1.0 0.0 0.0 availableWidthPts inheritedSources codeTxBody
 
             Expect.equal proseLines 1 "the prose-style paragraph should fit on one line at this width"
             Expect.isGreaterThan codeLines 1 "indented Consolas code should wrap when indentation is preserved during measurement"

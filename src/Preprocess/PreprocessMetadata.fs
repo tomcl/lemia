@@ -26,6 +26,7 @@ Supported metadata:
 - `startindex=<n>` resets the running tree image index from this slide onward.
 - `lineheight=<n>` sets the text line-height multiple for the slide.
 - `paragraphspace=<n>` sets the paragraph spacing before non-initial paragraphs in line units.
+- `bulletspace=<f>` sets the fraction (0.0-1.0) of `paragraphspace` applied at text→bullet and bullet→bullet boundaries (bullet→text uses the full `paragraphspace`).
 - `fontadjust=<n>` adjusts eligible text placeholder font sizes by `<n>` percent after autosizing.
 - `fontadjustlhs=<n>` adjusts the left eligible text placeholder, or the sole eligible placeholder, by `<n>` percent after autosizing.
 - `fontadjustrhs=<n>` adjusts the right eligible text placeholder, or the sole eligible placeholder, by `<n>` percent after autosizing.
@@ -41,6 +42,7 @@ Examples:
 - `<!-- tree treewidth=40 -->`
 - `<!-- tree treeindex=2 treewidth=35 startindex=2 -->`
 - `<!-- lineheight=0.9 paragraphspace=0.35 -->`
+- `<!-- bulletspace=0.4 -->`
 - `<!-- fontadjust=5 -->`
 - `<!-- fontadjustlhs=-8 fontadjustrhs=4 -->`
 - `<!-- codefontsize=15 -->`
@@ -240,7 +242,7 @@ let parseMetaLine (line: string) : SlideMeta =
             .ToLower()
             .Split([|' '; '\t'|], StringSplitOptions.RemoveEmptyEntries)
             |> Array.toList
-            |> failIfAnyRepeats ["tree";"treeindex"; "treewidth"; "colwidth"; "startindex"; "lineheight"; "paragraphspace"; "fontadjust"; "fontadjustlhs"; "fontadjustrhs"; "textfontsize"; "codefontsize"; "tablefontsize"; "mermaidfontsize"; "mermaidminfontsize"; "mermaidmaxfontsize"]
+            |> failIfAnyRepeats ["tree";"treeindex"; "treewidth"; "colwidth"; "startindex"; "lineheight"; "paragraphspace"; "bulletspace"; "fontadjust"; "fontadjustlhs"; "fontadjustrhs"; "textfontsize"; "codefontsize"; "tablefontsize"; "mermaidfontsize"; "mermaidminfontsize"; "mermaidmaxfontsize"]
 
     let rec parse (acc: SlideMeta) (words: string list) =
         match words with
@@ -277,6 +279,8 @@ let parseMetaLine (line: string) : SlideMeta =
             parse { acc with LineHeight = Some v } rest
         | ProcessFloatKey (Some 0.0) (Some 5.0) false "paragraphspace" (Some v, rest) ->
             parse { acc with ParagraphSpace = Some v } rest
+        | ProcessFloatKey (Some 0.0) (Some 1.0) false "bulletspace" (Some v, rest) ->
+            parse { acc with BulletSpace = Some v } rest
         | ProcessKey false 100 "mermaidfontsize" (Some v, rest) ->
             parse { acc with MermaidFontSize = Some v } rest
         | ProcessKey false 100 "mermaidminfontsize" (Some v, rest) ->
@@ -380,6 +384,7 @@ let deckMetaOverridesFromYaml (yaml: Map<string, string>) : DeckMetaOverrides =
         GlobalTableFontSizeOverride = tryFindYamlInt yaml "tablefontsize"
         GlobalTextLineHeightOverride = tryFindYamlFloat (Some 0.8) (Some 2.0) yaml "lineheight"
         GlobalTextParagraphSpacingOverride = tryFindYamlFloat (Some 0.0) (Some 5.0) yaml "paragraphspace"
+        GlobalTextBulletSpacingFractionOverride = tryFindYamlFloat (Some 0.0) (Some 1.0) yaml "bulletspace"
         GlobalMermaidFontSizeOverride = tryFindYamlInt yaml "mermaidfontsize"
         GlobalMermaidMinScaledFontSizeOverride = tryFindYamlInt yaml "mermaidminfontsize"
         GlobalMermaidMaxInputFontSizeOverride = tryFindYamlInt yaml "mermaidmaxfontsize"

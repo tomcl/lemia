@@ -23,7 +23,10 @@ type TypographyDefaults =
       /// Line spacing multiple applied to autosized text placeholders.
       LineSpacingMultiple: float
       /// Paragraph spacing before non-initial paragraphs, in line units.
-      ParagraphSpacingLines: float }
+      ParagraphSpacingLines: float
+      /// Fraction of `ParagraphSpacingLines` used when entering a bullet
+      /// (text→bullet or bullet→bullet boundaries). Bullet→text uses the full value.
+      BulletSpacingFraction: float }
 
 type MermaidDefaults =
     { /// Mermaid font size in pixels before any scaling.
@@ -80,7 +83,8 @@ let typographyDefaults: TypographyDefaults =
       CodeFontSize = 15
       SubListDownscale = 0.9
       LineSpacingMultiple = 0.9
-      ParagraphSpacingLines = 0.5 }
+      ParagraphSpacingLines = 0.5
+      BulletSpacingFraction = 0.5 }
 
 let mermaidDefaults: MermaidDefaults =
     { FontSizePx = 16
@@ -141,6 +145,7 @@ let deckDefaults: DeckMetaData =
       GlobalTableFontSize = 16
       GlobalTextLineHeight = typographyDefaults.LineSpacingMultiple
       GlobalTextParagraphSpacing = typographyDefaults.ParagraphSpacingLines
+      GlobalTextBulletSpacingFraction = typographyDefaults.BulletSpacingFraction
       GlobalMermaidFontSize = 14
       GlobalMermaidMinScaledFontSize = mermaidDefaults.MinScaledFont
       GlobalMermaidMaxInputFontSize = mermaidDefaults.MaxInputFont

@@ -196,6 +196,7 @@ Key settings:
 - `treedir` — folder of portrait images for left-hand decoration panels
 - `textfontsize`, `textsublistfontsize`, `tablefontsize` , `codefontsize` — global font sizes
 - `lineheight`, `paragraphspace` — global spacing
+- `bulletspace` — fraction (0.0-1.0) of `paragraphspace` applied at text→bullet and bullet→bullet boundaries; bullet→text uses the full `paragraphspace`
 - `autosize: true|false` — enable or disable placeholder autosizing
 
 
@@ -225,6 +226,7 @@ Advanced Keys:
 - `table<i>width=<n>` — scale table `i` width by `n/100`; adjusted columns scale with it
 - `lineheight=<g>` — line height size for this slide in lines
 - `paragraphspace=<f>` — extra spacing between paragraphs for this slide in lines
+- `bulletspace=<f>` — fraction (0.0-1.0) of `paragraphspace` used at text→bullet and bullet→bullet boundaries
 - `fontadjust=<n>` — adjust eligible text placeholders by `n` percent after sizing
 - `fontadjustlhs=<n>` / `fontadjustrhs=<n>` — target left or right placeholder
 - `treeindex=<n>` — which tree image to use

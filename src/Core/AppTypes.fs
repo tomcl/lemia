@@ -106,6 +106,7 @@ type SlideMeta = {
     FontAdjustRHSPct: int option
     LineHeight: float option
     ParagraphSpace: float option
+    BulletSpace: float option
     MermaidFontSize: int option
     MermaidMinFontSize: int option
     MermaidMaxFontSize: int option
@@ -126,6 +127,7 @@ module SlideMeta =
           FontAdjustRHSPct = None
           LineHeight = None
           ParagraphSpace = None
+          BulletSpace = None
           MermaidFontSize = None
           MermaidMinFontSize = None
           MermaidMaxFontSize = None
@@ -314,6 +316,8 @@ type DeckMetaOverrides =
       GlobalTextLineHeightOverride: float option
       /// Authored YAML override for global paragraph spacing before non-initial paragraphs, in line units.
       GlobalTextParagraphSpacingOverride: float option
+      /// Authored YAML override for the fraction of paragraph spacing applied at text→bullet and bullet→bullet boundaries.
+      GlobalTextBulletSpacingFractionOverride: float option
       /// Authored YAML override for global Mermaid font size.
       GlobalMermaidFontSizeOverride: int option
       /// Authored YAML override for global Mermaid minimum font size.
@@ -337,6 +341,7 @@ module DeckMetaOverrides =
           GlobalTableFontSizeOverride = None
           GlobalTextLineHeightOverride = None
           GlobalTextParagraphSpacingOverride = None
+          GlobalTextBulletSpacingFractionOverride = None
           GlobalMermaidFontSizeOverride = None
           GlobalMermaidMinScaledFontSizeOverride = None
           GlobalMermaidMaxInputFontSizeOverride = None
@@ -360,6 +365,7 @@ type DeckMetaData =
       GlobalTableFontSize: int
       GlobalTextLineHeight: float
       GlobalTextParagraphSpacing: float
+      GlobalTextBulletSpacingFraction: float
       GlobalMermaidFontSize: int
       GlobalMermaidMinScaledFontSize: int
       GlobalMermaidMaxInputFontSize: int
@@ -383,6 +389,7 @@ module DeckMetaData =
             GlobalTableFontSize = overrides.GlobalTableFontSizeOverride |> Option.defaultValue defaults.GlobalTableFontSize
             GlobalTextLineHeight = overrides.GlobalTextLineHeightOverride |> Option.defaultValue defaults.GlobalTextLineHeight
             GlobalTextParagraphSpacing = overrides.GlobalTextParagraphSpacingOverride |> Option.defaultValue defaults.GlobalTextParagraphSpacing
+            GlobalTextBulletSpacingFraction = overrides.GlobalTextBulletSpacingFractionOverride |> Option.defaultValue defaults.GlobalTextBulletSpacingFraction
             GlobalMermaidFontSize = overrides.GlobalMermaidFontSizeOverride |> Option.defaultValue defaults.GlobalMermaidFontSize
             GlobalMermaidMinScaledFontSize = overrides.GlobalMermaidMinScaledFontSizeOverride |> Option.defaultValue defaults.GlobalMermaidMinScaledFontSize
             GlobalMermaidMaxInputFontSize = overrides.GlobalMermaidMaxInputFontSizeOverride |> Option.defaultValue defaults.GlobalMermaidMaxInputFontSize
@@ -400,6 +407,7 @@ module DeckMetaData =
                 GlobalTableFontSize = slideMeta.TableFontSize |> Option.defaultValue deckMeta.GlobalTableFontSize
                 GlobalTextLineHeight = slideMeta.LineHeight |> Option.defaultValue deckMeta.GlobalTextLineHeight
                 GlobalTextParagraphSpacing = slideMeta.ParagraphSpace |> Option.defaultValue deckMeta.GlobalTextParagraphSpacing
+                GlobalTextBulletSpacingFraction = slideMeta.BulletSpace |> Option.defaultValue deckMeta.GlobalTextBulletSpacingFraction
                 GlobalMermaidFontSize = slideMeta.MermaidFontSize |> Option.defaultValue deckMeta.GlobalMermaidFontSize
                 GlobalMermaidMinScaledFontSize = slideMeta.MermaidMinFontSize |> Option.defaultValue deckMeta.GlobalMermaidMinScaledFontSize
                 GlobalMermaidMaxInputFontSize = slideMeta.MermaidMaxFontSize |> Option.defaultValue deckMeta.GlobalMermaidMaxInputFontSize }
@@ -430,7 +438,8 @@ module DeckMetaData =
 
         let floatEntries =
             [ "lineheight", meta.Overrides.GlobalTextLineHeightOverride
-              "paragraphspace", meta.Overrides.GlobalTextParagraphSpacingOverride ]
+              "paragraphspace", meta.Overrides.GlobalTextParagraphSpacingOverride
+              "bulletspace", meta.Overrides.GlobalTextBulletSpacingFractionOverride ]
             |> List.choose (fun (key, valueOpt) ->
                 valueOpt |> Option.map (fun value -> ( key, value.ToString(System.Globalization.CultureInfo.InvariantCulture) )))
 

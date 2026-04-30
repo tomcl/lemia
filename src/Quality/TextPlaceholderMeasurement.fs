@@ -249,8 +249,8 @@ let private measureParagraphHeightAndLineCountPts (lineHeightMultiple: float) (a
             let paragraphSpacingPts = spacingToPts lineHeightPts paragraph.SpacingBefore
             wrappedHeightPts + paragraphSpacingPts, lineCount
 
-let measureTextBodyHeightAndLineCountPts (resolveParagraphFontPts: ResolveParagraphFontPts) (lineHeightMultiple: float) (paragraphSpacingLines: float) (availableWidthPts: float) (inheritedSources: XDocument list) (txBody: XElement) =
-    let layout = createTextBodyLayout resolveParagraphFontPts paragraphSpacingLines availableWidthPts inheritedSources txBody
+let measureTextBodyHeightAndLineCountPts (resolveParagraphFontPts: ResolveParagraphFontPts) (lineHeightMultiple: float) (paragraphSpacingLines: float) (bulletSpacingFraction: float) (availableWidthPts: float) (inheritedSources: XDocument list) (txBody: XElement) =
+    let layout = createTextBodyLayout resolveParagraphFontPts paragraphSpacingLines bulletSpacingFraction availableWidthPts inheritedSources txBody
 
     let indexedParagraphs = layout.Paragraphs |> List.indexed
     ((0.0, 0), indexedParagraphs)

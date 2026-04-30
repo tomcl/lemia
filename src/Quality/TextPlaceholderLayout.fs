@@ -484,7 +484,9 @@ let private syntheticSpacerHeightPts (paragraph: XElement) =
             normalizeSpacing spacing
             |> Option.orElseWith (fun () -> tryGetEndParaFontPts paragraph |> Option.map Points)
 
-let private normalizedSpacingBefore (defaultParagraphSpacingLines: float) (previousParagraphOpt: LayoutParagraph option) (currentParagraph: LayoutParagraph) =
+let private normalizedSpacingBefore (defaultParagraphSpacingLines: float) (bulletSpacingFraction: float) (previousParagraphOpt: LayoutParagraph option) (currentParagraph: LayoutParagraph) =
+    let bulletSpacing = LineUnits (defaultParagraphSpacingLines * bulletSpacingFraction)
+
     match previousParagraphOpt, currentParagraph.Kind with
     | None, _ ->
         Points 0.0
@@ -502,23 +504,25 @@ let private normalizedSpacingBefore (defaultParagraphSpacingLines: float) (previ
         currentParagraph.RawSpacingBefore
         |> Option.orElse previousParagraph.RawSpacingAfter
         |> Option.defaultValue (LineUnits defaultParagraphSpacingLines)
-    | Some previousParagraph, _ when previousParagraph.IsBullet || currentParagraph.IsBullet ->
+    | Some previousParagraph, _ when currentParagraph.IsBullet ->
+        // text→bullet or bullet→bullet: tighter (fraction of the global paragraph spacing)
         currentParagraph.RawSpacingBefore
         |> Option.orElse previousParagraph.RawSpacingAfter
-        |> Option.defaultValue (Points 0.0)
+        |> Option.defaultValue bulletSpacing
     | Some previousParagraph, _ ->
+        // bullet→text or text→text: full paragraph spacing
         currentParagraph.RawSpacingBefore
         |> Option.orElse previousParagraph.RawSpacingAfter
         |> Option.defaultValue (LineUnits defaultParagraphSpacingLines)
 
-let private withNormalizedSpacing (defaultParagraphSpacingLines: float) (paragraphs: LayoutParagraph list) =
+let private withNormalizedSpacing (defaultParagraphSpacingLines: float) (bulletSpacingFraction: float) (paragraphs: LayoutParagraph list) =
     let rec loop previousParagraphOpt acc remainingParagraphs =
         match remainingParagraphs with
         | [] -> List.rev acc
         | currentParagraph :: restParagraphs ->
             let normalizedParagraph =
                 { currentParagraph with
-                    SpacingBefore = normalizedSpacingBefore defaultParagraphSpacingLines previousParagraphOpt currentParagraph }
+                    SpacingBefore = normalizedSpacingBefore defaultParagraphSpacingLines bulletSpacingFraction previousParagraphOpt currentParagraph }
 
             loop (Some normalizedParagraph) (normalizedParagraph :: acc) restParagraphs
 
@@ -542,14 +546,14 @@ let private createParagraphLayout (resolveParagraphFontPts: ResolveParagraphFont
       Lines = paragraphLines effectiveFontPts paragraph
       SpacerHeight = if isSyntheticSpacerParagraph paragraph then syntheticSpacerHeightPts paragraph else None }
 
-let createTextBodyLayout (resolveParagraphFontPts: ResolveParagraphFontPts) (paragraphSpacingLines: float) (availableWidthPts: float) (inheritedSources: XDocument list) (txBody: XElement) =
+let createTextBodyLayout (resolveParagraphFontPts: ResolveParagraphFontPts) (paragraphSpacingLines: float) (bulletSpacingFraction: float) (availableWidthPts: float) (inheritedSources: XDocument list) (txBody: XElement) =
     let usableWidthPts = max 1.0 (availableWidthPts - textBodyHorizontalInsetsPts txBody)
     let paragraphs =
         txBody.Elements(xname aNs "p")
         |> Seq.filter shouldMeasureParagraph
         |> Seq.toList
         |> List.mapi (fun index paragraph -> createParagraphLayout resolveParagraphFontPts paragraphSpacingLines txBody inheritedSources (index = 0) paragraph)
-        |> withNormalizedSpacing paragraphSpacingLines
+        |> withNormalizedSpacing paragraphSpacingLines bulletSpacingFraction
 
     { Paragraphs = paragraphs
       UsableWidthPts = usableWidthPts

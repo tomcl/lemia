@@ -32,6 +32,7 @@ type SlideFontSizing =
     { FontSizes: FontSizeSet
       LineHeightMultiple: float
       ParagraphSpacingLines: float
+      BulletSpacingFraction: float
       ExplicitSlideTextFont: bool }
 
 type PlaceholderMeasurement =
@@ -110,6 +111,7 @@ let effectiveFontSizes (deckMeta: DeckMetaData) (slideDataOpt: ResolvedOutputSli
           TablePts = tablePts }
       LineHeightMultiple = slideMetaOpt |> Option.bind _.LineHeight |> Option.defaultValue deckMeta.GlobalTextLineHeight
       ParagraphSpacingLines = slideMetaOpt |> Option.bind _.ParagraphSpace |> Option.defaultValue deckMeta.GlobalTextParagraphSpacing
+      BulletSpacingFraction = slideMetaOpt |> Option.bind _.BulletSpace |> Option.defaultValue deckMeta.GlobalTextBulletSpacingFraction
       ExplicitSlideTextFont = slideMetaOpt |> Option.exists (fun meta -> meta.TextFontSize.IsSome) }
 
 let private scaleFontSizeSet (scale: float) (fontSizes: FontSizeSet) =
@@ -384,7 +386,7 @@ let private applyNormalizedSpacingBefore (paragraph: XElement) (spacing: LayoutS
     | LineUnits units -> setParagraphSpacingPct "spcBef" (max 0.0 units) paragraph
 
 let private applyNormalizedParagraphFormatting (fontSizing: SlideFontSizing) (txBody: XElement) =
-    let layout = createTextBodyLayout (resolveParagraphFontPts fontSizing) fontSizing.ParagraphSpacingLines 100000.0 [] txBody
+    let layout = createTextBodyLayout (resolveParagraphFontPts fontSizing) fontSizing.ParagraphSpacingLines fontSizing.BulletSpacingFraction 100000.0 [] txBody
 
     (false, layout.Paragraphs)
     ||> List.fold (fun changed paragraph ->
@@ -637,7 +639,7 @@ let measureTextPlaceholder (fontSizing: SlideFontSizing) (placeholderId: TextPla
             | null ->
                 0.0, 0, emuToPt textPlaceholderInsetsEmu.Top + emuToPt textPlaceholderInsetsEmu.Bottom
             | txBody ->
-                let contentHeight, lineCount = measureTextBodyHeightAndLineCountPts (resolveParagraphFontPts fontSizing) fontSizing.LineHeightMultiple fontSizing.ParagraphSpacingLines (emuToPt bounds.Cx) model.InheritedTransformSources txBody
+                let contentHeight, lineCount = measureTextBodyHeightAndLineCountPts (resolveParagraphFontPts fontSizing) fontSizing.LineHeightMultiple fontSizing.ParagraphSpacingLines fontSizing.BulletSpacingFraction (emuToPt bounds.Cx) model.InheritedTransformSources txBody
                 contentHeight, lineCount, textBodyVerticalInsetsPts txBody
 
         let availableHeight =
