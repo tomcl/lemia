@@ -80,20 +80,24 @@ There is no pre-built macOS release yet. Until there is, macOS users follow the 
 
 ### First run — macOS
 
-1. Install prerequisites (Homebrew):
+0. (Install Homebrew)
+   terminal, run: `-- xcode-select --install`  install the Macos command line tools
+   [download & install the homebrew package](https://github.com/Homebrew/brew/releases/latest)
+
+2. Install prerequisites (Homebrew):
    ```
    brew install --cask dotnet-sdk
    brew install pandoc mermaid-cli
    ```
-2. Clone this repo, then check prerequisites:
+3. Clone this repo, then check prerequisites:
    ```
    ./setup.sh
    ```
-3. Build the sample decks:
+4. Build the sample decks:
    ```
    dotnet run
    ```
-4. Find generated presentations under `out/`. Open them in macOS Keynote or Microsoft PowerPoint for Mac.
+5. Find generated presentations under `out/`. Open them in macOS Keynote or Microsoft PowerPoint for Mac.
 
 `BuildFiguresFromPptx` is skipped automatically on macOS (it requires PowerPoint COM); the rest of the pipeline runs unchanged.
 
