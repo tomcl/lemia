@@ -122,7 +122,7 @@ For a quick syntax reference while authoring, see `CHEATSHEET.md`.
 Sample decks included:
 
 - `lectures/samples/my-first-lecture.md` — annotated starter template; copy and adapt this
-- `lectures/samples/showcase.md` — broad feature showcase
+- `lectures/samples/showcase.md` — broad feature showcase (macOS uses `showcase-macos.md` instead, since one slide demonstrates the Windows-only PowerPoint figure export; both produce `out/samples/showcase.pptx`)
 - `lectures/samples/mathsamples.md` — LaTeX math support
 
 ### Build targets

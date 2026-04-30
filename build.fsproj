@@ -59,6 +59,7 @@
     <None Include=".github\copilot-instructions.md" />
     <None Include="lectures\samples\mathsamples.md" />
     <None Include="lectures\samples\showcase.md" />
+    <None Include="lectures\samples\showcase-macos.md" />
     <None Include="lectures\samples\syntaxdemo.md" />
     <None Include="temp\inspect_slide18.fsx" />
     <None Include="syntax\**\*">

@@ -51,7 +51,7 @@ let total1 =
 ```csharp
 using System;
 public sealed record User(int Id, string Name);
-public static class Demo
+public static class Demo // a class
 {
     public static string Format(User user, int? count = null)
     {
@@ -59,7 +59,8 @@ public static class Demo
         return $"{user.Id}: {user.Name.ToUpperInvariant()} ({total + 1})";
     }
 }
-public static class Demo1
+
+public static class Demo1 // another class
 {
     public static string Format(User user, int? count = null)
     {
@@ -94,6 +95,7 @@ class User:
     id: int
     name: str
 
+# a python comment
 def render(users: list[User]) -> str:
     return ", ".join(f"{u.id}:{u.name.lower()}" for u in users if u.id >= 1)
 ```

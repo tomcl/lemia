@@ -106,7 +106,7 @@ flowchart TD
 | YAML front matter | Sets title, footer, font sizes | Top of this file |
 | Slide metadata | Per-slide layout overrides | CHEATSHEET.md |
 | Mermaid blocks | Auto-renders diagrams | slides above |
-| Tree panels | Left-hand image decoration | showcase.md |
+| Tree panels | Left-hand image decoration | the showcase deck |
 
 ## Getting started tips
 
@@ -124,4 +124,4 @@ If a slide feels too full, first split the slide into two or use `colwidth`, `tr
 
 Leave per-slide font-size metadata for later unless you have a specific reason to override the autosizing.
 
-For more features — tree panels, math, PowerPoint figure imports — see `lectures/samples/showcase.md`.
+For more features — tree panels, math, PowerPoint figure imports — see the showcase deck under `lectures/samples/` (`showcase.md` on Windows, `showcase-macos.md` on macOS).

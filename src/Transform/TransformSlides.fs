@@ -54,6 +54,49 @@ let private normalizeMarkdownSelection (lecturesDir: string) (selection: string)
     selectedPath
 
 
+/// Recognized platform suffixes for lecture filename overrides.
+/// `<base>-windows.md` builds only on Windows; `<base>-macos.md` only on macOS (or Linux).
+/// When both `<base>.md` and `<base>-<currentPlatform>.md` are present, the suffixed file
+/// replaces the base on that platform. Output files are always named after `<base>` (the
+/// suffix is stripped) so generated `.pptx` paths and onboarding doc links stay stable.
+let private platformSuffixes : (string * Platform) list =
+    [ "-windows", Windows
+      "-macos", MacOS ]
+
+let private tryGetPlatformSuffix (mdPath: string) : (string * Platform) option =
+    let stem = Path.GetFileNameWithoutExtension mdPath
+    platformSuffixes
+    |> List.tryFind (fun (suffix, _) -> stem.EndsWith(suffix, StringComparison.Ordinal))
+
+let private stripPlatformSuffixFromStem (stem: string) =
+    match platformSuffixes |> List.tryFind (fun (suffix, _) -> stem.EndsWith(suffix, StringComparison.Ordinal)) with
+    | Some (suffix, _) -> stem.Substring(0, stem.Length - suffix.Length)
+    | None -> stem
+
+/// Drops platform-mismatched lecture sources and applies override semantics: a base
+/// `<dir>/<stem>.md` is suppressed when `<dir>/<stem>-<currentPlatform>.md` is also present.
+let private filterPlatformVariants (mdFiles: string array) : string array =
+    let normalizePath (path: string) =
+        Path.GetFullPath(path).ToLowerInvariant()
+
+    let overriddenStems =
+        mdFiles
+        |> Array.choose (fun md ->
+            match tryGetPlatformSuffix md with
+            | Some (_, plat) when plat = currentPlatform ->
+                let dir = Path.GetDirectoryName md
+                let stem = stripPlatformSuffixFromStem (Path.GetFileNameWithoutExtension md)
+                Some (normalizePath (Path.Combine(dir, stem + ".md")))
+            | _ -> None)
+        |> Set.ofArray
+
+    mdFiles
+    |> Array.filter (fun md ->
+        match tryGetPlatformSuffix md with
+        | Some (_, plat) -> plat = currentPlatform
+        | None -> not (overriddenStems.Contains (normalizePath md)))
+
+
 /// Per-platform candidate paths for the Pandoc binary, in priority order.
 /// PATH is consulted as a final fallback by `tryResolveToolPath`.
 let private pandocCandidates () =
@@ -123,7 +166,9 @@ let rebuildOnePresentation
 
         let relMd = relToLectures paths.LecturesDir md
         let relDir = Path.GetDirectoryName relMd
-        let name = Path.GetFileNameWithoutExtension md
+        // Strip any `-windows`/`-macos` platform suffix so a platform-variant source like
+        // `showcase-macos.md` produces the stable output name `showcase.pptx`.
+        let name = stripPlatformSuffixFromStem (Path.GetFileNameWithoutExtension md)
 
         let getSubDir path =
             if String.IsNullOrWhiteSpace relDir then path
@@ -291,6 +336,7 @@ let createPresentationFiles
             [| normalizeMarkdownSelection paths.LecturesDir selection |]
         | _ ->
             Directory.GetFiles(paths.LecturesDir, "*.md", SearchOption.AllDirectories)
+            |> filterPlatformVariants
 
     let rebuild =
         rebuildOnePresentation
