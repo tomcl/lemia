@@ -80,8 +80,8 @@ There is no pre-built macOS release yet. Until there is, macOS users follow the 
 
 ### First run — macOS
 
-0. (Install Homebrew)
-   terminal, run: `-- xcode-select --install`  install the Macos command line tools
+1. Cline the repo, then if you do not have it _install Homebrew_:
+   In Terminal, run: `-- xcode-select --install`  install the Macos command line tools
    [download & install the homebrew package](https://github.com/Homebrew/brew/releases/latest)
 
 2. Install prerequisites (Homebrew):
