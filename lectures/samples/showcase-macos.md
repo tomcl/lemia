@@ -164,7 +164,7 @@ This slide combines tree metadata with a two-column layout.
 
 ---
 
-![](testpptx_/slide_001.png){width=82%}
+![](datapath.svg){width=88%}
 
 ## Closing slide
 
