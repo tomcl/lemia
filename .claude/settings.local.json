@@ -31,7 +31,9 @@
       "PowerShell(Get-Process *)",
       "Bash(python -c \"import zipfile; z = zipfile.ZipFile\\('template/reference.pptx'\\); [print\\(n\\) for n in sorted\\(z.namelist\\(\\)\\) if 'slide' in n.lower\\(\\) or 'master' in n.lower\\(\\)]\")",
       "Bash(python *)",
-      "Bash(tasklist)"
+      "Bash(tasklist)",
+      "Bash(git stash *)",
+      "Bash(git checkout *)"
     ]
   }
 }

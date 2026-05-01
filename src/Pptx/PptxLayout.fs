@@ -125,11 +125,17 @@ let computeTargetBounds
 
     match layout with
     | Section _ ->
-        { TitleTarget = None
+        // Section Header layouts have a title (and sometimes a subtitle body) positioned
+        // across the slide. Tree is the only metadata that applies — colwidth, lhsbig,
+        // rhsbig don't make sense here. Shrink title and any sole/body to the right of
+        // the tree panel.
+        let title = applyTreeToTitle slideWidthEmu treeWidthPct inherited.TitleBounds
+        let sole = applyTreeToMain slideWidthEmu treeWidthPct inherited.SoleMainBounds
+        { TitleTarget = title
           LeftMainTarget = None
           RightMainTarget = None
-          SoleMainTarget = None
-          TreePanelArea = None }
+          SoleMainTarget = sole
+          TreePanelArea = treePanel }
     | OneColumn _ ->
         let title = applyTreeToTitle slideWidthEmu treeWidthPct inherited.TitleBounds
         let sole = applyTreeToMain slideWidthEmu treeWidthPct inherited.SoleMainBounds
@@ -206,10 +212,16 @@ let readLayoutInheritedBounds
 
     match layout with
     | Section _ ->
-        { TitleBounds = None
+        // Section Header layouts may carry a body subtitle alongside the title; treat it
+        // like a one-column "sole" placeholder for tree-shrink purposes.
+        let sole =
+            allMainShapes
+            |> List.sortBy (fun b -> b.X)
+            |> List.tryHead
+        { TitleBounds = titleBounds
           LeftMainBounds = None
           RightMainBounds = None
-          SoleMainBounds = None }
+          SoleMainBounds = sole }
     | OneColumn _ ->
         let sole =
             allMainShapes
@@ -328,26 +340,55 @@ let private fitPicToTarget
 
     { X = newX; Y = newY; Cx = newCx; Cy = newCy }
 
-/// Classifies a non-title, non-footer shape into Left / Right / Sole based on the slide
-/// layout. For two-column slides, uses the shape's horizontal centre against the divider
-/// derived from the (already-computed) target left and right bounds.
-let private classifyMainShape
+/// Classifies a list of non-title, non-footer main shapes into Left / Right / Sole. The
+/// list must be in document order (Pandoc's emission order = markdown order). For
+/// two-column layouts we sort stably by horizontal centre, then assign first→Left and
+/// last→Right; document order is the tiebreaker when two shapes share an X position.
+/// This handles the Pandoc quirk where a `<p:graphicFrame>` table in the right column is
+/// emitted with the same `idx=1` and bounds as the left text placeholder — sorting alone
+/// can't distinguish them, so we fall back to the order they appear in the slide XML.
+let private classifyMainShapes
     (layout: PlaceHolderLayout)
     (targets: PlaceholderTargets)
-    (bounds: ShapeBounds) : ContentRegion option =
+    (shapes: (XElement * ShapeBounds) list)
+    : (XElement * ShapeBounds * ContentRegion) list =
     match layout with
-    | Section _ -> None
+    | Section _ ->
+        shapes |> List.map (fun (s, b) -> (s, b, Sole))
     | OneColumn _ ->
-        if targets.SoleMainTarget.IsSome then Some Sole else None
+        shapes |> List.map (fun (s, b) -> (s, b, Sole))
     | TwoColumn _ ->
-        match targets.LeftMainTarget, targets.RightMainTarget with
-        | Some l, Some r ->
-            let dividerX = (l.X + l.Cx + r.X) / 2L
-            let centre = bounds.X + bounds.Cx / 2L
-            if centre < dividerX then Some Left else Some Right
-        | Some _, None -> Some Left
-        | None, Some _ -> Some Right
-        | None, None -> None
+        let withIndex = shapes |> List.mapi (fun i (s, b) -> (i, s, b))
+        let sorted = withIndex |> List.sortBy (fun (i, _, b) -> b.X + b.Cx / 2L, i)
+        let count = List.length sorted
+        match count with
+        | 0 -> []
+        | 1 ->
+            let _, s, b = sorted.[0]
+            let region =
+                match targets.LeftMainTarget, targets.RightMainTarget with
+                | Some l, Some r ->
+                    let dividerX = (l.X + l.Cx + r.X) / 2L
+                    let centre = b.X + b.Cx / 2L
+                    if centre < dividerX then Left else Right
+                | Some _, None -> Left
+                | None, Some _ -> Right
+                | None, None -> Left
+            [ (s, b, region) ]
+        | _ ->
+            let dividerX =
+                match targets.LeftMainTarget, targets.RightMainTarget with
+                | Some l, Some r -> (l.X + l.Cx + r.X) / 2L
+                | _ -> System.Int64.MaxValue
+            sorted
+            |> List.mapi (fun rank (_, s, b) ->
+                let region =
+                    if rank = 0 then Left
+                    elif rank = count - 1 then Right
+                    else
+                        let centre = b.X + b.Cx / 2L
+                        if centre < dividerX then Left else Right
+                (s, b, region))
 
 let private mainTargetForRegion (targets: PlaceholderTargets) (region: ContentRegion) =
     match region with
@@ -377,6 +418,10 @@ let private applyTargetBoundsInSlide
 
     let shapes = slideShapeElements contentShapeNames slideDoc |> Seq.toList
 
+    // Pass 1: prepare all shapes (materialise inherited transforms) and split into
+    // title vs main-content. Footer-chrome and background pics are filtered out.
+    let mutable mainShapes : (XElement * ShapeBounds) list = []
+
     for shape in shapes do
         ensurePlaceholderTransformFromInheritance inheritedSources shape |> ignore
         match tryGetShapeBounds shape with
@@ -390,29 +435,37 @@ let private applyTargetBoundsInSlide
                 | Some t -> if setBoundsIfChanged shape t bounds then changed <- true
                 | None -> ()
             else
-                match classifyMainShape layout targets bounds with
-                | None -> ()
-                | Some region ->
-                    match mainTargetForRegion targets region with
-                    | None -> ()
-                    | Some target ->
-                        let isBig = isBigForRegion slideMeta region
-                        if shape.Name.LocalName = "pic" then
-                            let aspectOpt =
-                                picRId shape
-                                |> Option.bind (tryResolveMediaPath slidePath)
-                                |> Option.bind tryReadImageAspect
-                            match aspectOpt with
-                            | Some imgAspect ->
-                                let fitted = fitPicToTarget target isBig imgAspect
-                                if setBoundsIfChanged shape fitted bounds then changed <- true
-                            | None ->
-                                if setBoundsIfChanged shape target bounds then changed <- true
-                        else
-                            if setBoundsIfChanged shape target bounds then changed <- true
-                            if isTableGraphicFrameShape shape && bounds.Cx <> target.Cx then
-                                if PptxTables.scaleTableColumnsForWidthChange shape bounds.Cx target.Cx then
-                                    changed <- true
+                mainShapes <- (shape, bounds) :: mainShapes
+
+    // Restore document order — `mainShapes` was prepended.
+    let mainShapesInOrder = List.rev mainShapes
+
+    // Pass 2: classify mains as a group (so doc order can break ties when two shapes
+    // share an X position — Pandoc's table-in-right-column quirk emits two shapes at
+    // identical bounds), then apply targets.
+    let classified = classifyMainShapes layout targets mainShapesInOrder
+
+    for (shape, bounds, region) in classified do
+        match mainTargetForRegion targets region with
+        | None -> ()
+        | Some target ->
+            let isBig = isBigForRegion slideMeta region
+            if shape.Name.LocalName = "pic" then
+                let aspectOpt =
+                    picRId shape
+                    |> Option.bind (tryResolveMediaPath slidePath)
+                    |> Option.bind tryReadImageAspect
+                match aspectOpt with
+                | Some imgAspect ->
+                    let fitted = fitPicToTarget target isBig imgAspect
+                    if setBoundsIfChanged shape fitted bounds then changed <- true
+                | None ->
+                    if setBoundsIfChanged shape target bounds then changed <- true
+            else
+                if setBoundsIfChanged shape target bounds then changed <- true
+                if isTableGraphicFrameShape shape && bounds.Cx <> target.Cx then
+                    if PptxTables.scaleTableColumnsForWidthChange shape bounds.Cx target.Cx then
+                        changed <- true
 
     if changed then slideDoc.Save slidePath
 

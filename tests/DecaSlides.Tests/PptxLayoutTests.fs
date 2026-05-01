@@ -52,13 +52,37 @@ let private metaWith (f: SlideMeta -> SlideMeta) = f SlideMeta.empty
 let computeTargetBoundsTests =
     testList "PptxLayout.computeTargetBounds" [
 
-        testCase "section returns all-None" <| fun _ ->
-            let r = compute section SlideMeta.empty twoColumnInherited
-            Expect.equal r.TitleTarget None "title None"
-            Expect.equal r.LeftMainTarget None "left None"
-            Expect.equal r.RightMainTarget None "right None"
-            Expect.equal r.SoleMainTarget None "sole None"
+        testCase "section without tree returns inherited title and sole" <| fun _ ->
+            // Section Header layouts have a title (and optional body subtitle). Without
+            // tree metadata, the layered pass leaves them at their inherited bounds.
+            let r = compute section SlideMeta.empty oneColumnInherited
+            Expect.equal r.TitleTarget (Some titleBounds) "title at inherited bounds"
+            Expect.equal r.SoleMainTarget (Some soleBounds) "sole at inherited bounds"
+            Expect.equal r.LeftMainTarget None "no left"
+            Expect.equal r.RightMainTarget None "no right"
             Expect.equal r.TreePanelArea None "no tree"
+
+        testCase "section with tree shrinks title and sole horizontally" <| fun _ ->
+            let meta = metaWith (fun m -> { m with Tree = Some { Index = None; WidthPct = Some 33 } })
+            let r = compute section meta oneColumnInherited
+
+            match r.TitleTarget with
+            | Some t ->
+                Expect.isLessThan t.Cx titleBounds.Cx "title shrunk"
+                Expect.isGreaterThanOrEqual t.X (slideW * 33L / 100L) "title pushed right of tree"
+                Expect.equal t.Y titleBounds.Y "title Y unchanged"
+                Expect.equal t.Cy titleBounds.Cy "title Cy unchanged"
+            | None -> failtest "title expected"
+
+            match r.SoleMainTarget with
+            | Some s ->
+                Expect.isLessThan s.Cx soleBounds.Cx "sole shrunk"
+            | None -> failtest "sole expected"
+
+            match r.TreePanelArea with
+            | Some tp ->
+                Expect.equal tp.Cx (slideW * 33L / 100L) "tree panel width"
+            | None -> failtest "tree panel expected"
 
         testCase "one-column default returns inherited title and sole" <| fun _ ->
             let r = compute oneCol SlideMeta.empty oneColumnInherited

@@ -6,6 +6,8 @@ footer: DECA2 Lecture 1
 treeDir:  C:\Users\admin\OneDrive - Imperial College London\Pictures\pics-autumn23
 ---
 
+
+
 <!-- treewidth=50 tree  -->
 
 
@@ -241,7 +243,7 @@ flowchart LR
 
 ## Fields encode different things
 
-<!-- colwidth=65 -->
+%% colwidth=65 table1col1=30
 
 - **opcode** — selects *what* to compute
 - **rc** — selects *where* to write
@@ -270,6 +272,7 @@ These are coded from the available values. For example, with a 2-bit opcode we h
 We can choose arbitrarily which bit pattern codes which operation. This choice is shown in an opcode table. If there are more codes than required operations the remaining codes are not used.
 
 This is the same problem you studied in Autumn as FSM **state assignment**.
+
 
 
 
@@ -462,7 +465,7 @@ This is surprisingly restrictive.
 
 ## Bits select behaviour
 
-<!-- colwidth=60 -->
+<!-- colwidth=50 -->
 
 The instruction's fields drive different hardware paths.
 
@@ -472,7 +475,7 @@ instructions control hardware. The "ALU" performs the operation selected by the 
 ---
 
 ```mermaid
-flowchart LR
+flowchart TD
     INST["[ADD | 3 | 1 | 2]"] --> DEC["decode"]
     DEC --> ALU["ALU: ADD"]
     DEC --> RF1["read R1,R2"]
@@ -532,7 +535,7 @@ For now instructions come from a block called "Instruction memory" where they ar
 
 ## Harvard Architecture
 
-<!-- colwidth=75 textfontsize=18 -->
+<!-- colwidth=65 -->
 
 The EEP1 COU studied in labs keeps separate:
 
