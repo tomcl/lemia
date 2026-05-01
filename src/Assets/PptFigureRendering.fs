@@ -52,6 +52,208 @@ let openPresentation (pptxPath: string) =
     GC.KeepAlive presentations
     GC.KeepAlive app
 
+/// True when at least one PowerPoint process is currently running. Used to avoid
+/// launching PowerPoint via `Activator.CreateInstance` when there's nothing to query.
+let isPowerPointRunning () =
+    try
+        System.Diagnostics.Process.GetProcessesByName("POWERPNT").Length > 0
+    with _ ->
+        false
+
+let private normalizeFullPath (p: string) =
+    try Path.GetFullPath(p).ToLowerInvariant()
+    with _ -> p.ToLowerInvariant()
+
+let private tryGetIntProperty (target: obj) (name: string) : int option =
+    try
+        match getProperty target name with
+        | :? int as i -> Some i
+        | other when not (isNull other) ->
+            match Int32.TryParse(string other) with
+            | true, i -> Some i
+            | _ -> None
+        | _ -> None
+    with _ ->
+        None
+
+let private tryReadActiveSlideIndex (presentation: obj) : int option =
+    let viaWindowView () =
+        try
+            let windows = getProperty presentation "Windows"
+            let count = getProperty windows "Count" :?> int
+            if count < 1 then None
+            else
+                let win = invokeMethod windows "Item" [| box 1 |]
+                let view = getProperty win "View"
+                let slide = getProperty view "Slide"
+                tryGetIntProperty slide "SlideIndex"
+        with _ -> None
+
+    let viaSelection () =
+        try
+            let windows = getProperty presentation "Windows"
+            let count = getProperty windows "Count" :?> int
+            if count < 1 then None
+            else
+                let win = invokeMethod windows "Item" [| box 1 |]
+                let selection = getProperty win "Selection"
+                let slideRange = getProperty selection "SlideRange"
+                let rangeCount = getProperty slideRange "Count" :?> int
+                if rangeCount < 1 then None
+                else
+                    let slide = invokeMethod slideRange "Item" [| box 1 |]
+                    tryGetIntProperty slide "SlideIndex"
+        with _ -> None
+
+    [ viaWindowView; viaSelection ]
+    |> List.tryPick (fun probe -> probe () |> Option.filter (fun n -> n > 0))
+
+/// On Windows, captures the active slide of every PowerPoint presentation whose file
+/// lies under `outDir` and closes each one without saving (so the deck unlocks for
+/// rebuild). Returns the list of `(fullPath, slideIndex)` so the caller can later
+/// reopen at the same slide. Returns `[]` when PowerPoint isn't running or available.
+/// Logs each capture and any failures via `report`.
+let captureAndCloseOpenPresentationsUnder (report: string -> unit) (outDir: string) : (string * int) list =
+    if not (isPowerPointAvailable ()) || not (isPowerPointRunning ()) then
+        []
+    else
+        try
+            let pptType = getPowerPointType ()
+            let app = Activator.CreateInstance pptType
+            let presentations = getProperty app "Presentations"
+            let count = getProperty presentations "Count" :?> int
+            let outDirNorm = normalizeFullPath outDir
+            let trailingSep =
+                if outDirNorm.EndsWith(string Path.DirectorySeparatorChar)
+                   || outDirNorm.EndsWith(string Path.AltDirectorySeparatorChar)
+                then outDirNorm
+                else outDirNorm + string Path.DirectorySeparatorChar
+
+            let collected =
+                [ for i in 1 .. count ->
+                    let pres = invokeMethod presentations "Item" [| box i |]
+                    let path =
+                        try getProperty pres "FullName" :?> string
+                        with _ -> ""
+                    pres, path ]
+
+            let captured =
+                collected
+                |> List.choose (fun (pres, path) ->
+                    if String.IsNullOrEmpty path then None
+                    else
+                        let norm = normalizeFullPath path
+                        if norm.StartsWith trailingSep then
+                            let detected = tryReadActiveSlideIndex pres
+                            let slideIdx = detected |> Option.defaultValue 1
+                            let detectionLabel =
+                                match detected with
+                                | Some _ -> "captured"
+                                | None -> "could not read active slide; defaulting to"
+                            report (sprintf "Watch capture: %s slide %d of %s" detectionLabel slideIdx (Path.GetFileName path))
+                            Some (Path.GetFullPath path, slideIdx, pres)
+                        else None)
+
+            // Close each captured presentation. Set Saved=true first so PowerPoint
+            // won't prompt about discarding view-state changes.
+            for (_, _, pres) in captured do
+                try
+                    setProperty pres "Saved" (box -1)
+                with _ -> ()
+                try
+                    invokeMethod pres "Close" [||] |> ignore
+                with ex ->
+                    report (sprintf "Watch capture: Close failed: %s" ex.Message)
+
+            GC.KeepAlive presentations
+            GC.KeepAlive app
+
+            captured |> List.map (fun (path, idx, _) -> path, idx)
+        with ex ->
+            report (sprintf "Watch capture failed: %s" ex.Message)
+            []
+
+let private tryActivateFirstWindow (presentation: obj) =
+    try
+        let windows = getProperty presentation "Windows"
+        let count = getProperty windows "Count" :?> int
+        if count >= 1 then
+            let win = invokeMethod windows "Item" [| box 1 |]
+            invokeMethod win "Activate" [||] |> ignore
+    with _ ->
+        ()
+
+let private tryGotoSlide (app: obj) (presentation: obj) (slideIndex: int) : bool =
+    let viaPresentationWindow () =
+        try
+            let windows = getProperty presentation "Windows"
+            let count = getProperty windows "Count" :?> int
+            if count < 1 then false
+            else
+                let win = invokeMethod windows "Item" [| box 1 |]
+                let view = getProperty win "View"
+                invokeMethod view "GotoSlide" [| box slideIndex; box false |] |> ignore
+                true
+        with _ -> false
+
+    let viaActiveWindow () =
+        try
+            let activeWin = getProperty app "ActiveWindow"
+            if isNull activeWin then false
+            else
+                let view = getProperty activeWin "View"
+                invokeMethod view "GotoSlide" [| box slideIndex; box false |] |> ignore
+                true
+        with _ -> false
+
+    let viaSlideSelect () =
+        try
+            let slides = getProperty presentation "Slides"
+            let slide = invokeMethod slides "Item" [| box slideIndex |]
+            invokeMethod slide "Select" [||] |> ignore
+            true
+        with _ -> false
+
+    [ viaPresentationWindow; viaActiveWindow; viaSlideSelect ]
+    |> List.exists (fun probe -> probe ())
+
+/// Opens a presentation in PowerPoint and, if `slideIndexOpt` is Some, navigates to
+/// that slide. Out-of-range indices clamp to the last slide. Logs the attempt via
+/// `report` so stale captures or COM oddities are visible to the user.
+let openPresentationAtSlide (report: string -> unit) (pptxPath: string) (slideIndexOpt: int option) =
+    if not (File.Exists pptxPath) then
+        failwithf "Presentation not found: %s" pptxPath
+
+    let pptType = getPowerPointType ()
+    let app = Activator.CreateInstance pptType
+
+    setProperty app "Visible" (box -1)
+
+    let presentations = getProperty app "Presentations"
+    let pres = invokeMethod presentations "Open" [| box pptxPath; box false; box false; box true |]
+
+    // Activate the freshly-opened window so GotoSlide targets it (otherwise on a
+    // fast reopen the previously focused window may still be "active").
+    tryActivateFirstWindow pres
+
+    match slideIndexOpt with
+    | Some requested when requested > 0 ->
+        let slideCount =
+            try getProperty pres "Slides" |> fun s -> getProperty s "Count" :?> int
+            with _ -> 0
+        let safeIndex =
+            if slideCount > 0 then min requested slideCount
+            else requested
+        if tryGotoSlide app pres safeIndex then
+            report (sprintf "Watch reopen: %s at slide %d" (Path.GetFileName pptxPath) safeIndex)
+        else
+            report (sprintf "Watch reopen: could not navigate %s to slide %d (slideCount=%d)" (Path.GetFileName pptxPath) safeIndex slideCount)
+    | _ ->
+        report (sprintf "Watch reopen: %s (no captured slide)" (Path.GetFileName pptxPath))
+
+    GC.KeepAlive presentations
+    GC.KeepAlive app
+
 let private tryGetSlideNumber (path: string) =
     let name = Path.GetFileNameWithoutExtension path
     if startsWithIgnoreCase "Slide" name then

@@ -11,6 +11,7 @@ footer: DECA2 Lecture 2
 
 
 
+
 Last week:
 
 * An instruction is a structured bit pattern
@@ -34,6 +35,7 @@ graph TD
     RD --> |"clock edge"| RQ
 ```
 ---
+
 
 Every cycle: $R_{\text{next}} = f(R_{\text{current}})$
 
@@ -92,6 +94,10 @@ The difference: the control input that selects the function **is the instruction
 **The instruction word drives a bundle of control signals.**
 
 ## The ALU: selecting the operation
+
+
+
+
 
 
 ```mermaid{fontSize=40}

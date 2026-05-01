@@ -131,7 +131,7 @@ Sample decks included:
 - `dotnet run --project build.fsproj -- --target <Target>`
 - `dotnet run --project build.fsproj -- --help`
 
-Available targets: `ListTargets`, `Restore`, `CompileApp`, `CompileTests`, `Compile`, `Test`, `VerifyFast`, `Verify`, `Setup`, `BuildFiguresFromPptx`, `BuildMermaidSVGs`, `BuildPresentations`, `Default`, `Rebuild`, `Clean`, `CleanCache`, `PublishCliApp`, `PrepareWorkspaceSkeleton`, `WriteLaunchers`, `AssembleDistribution`, `ZipDistribution`, `Publish`, `CountLines`
+Available targets: `ListTargets`, `Restore`, `CompileApp`, `CompileTests`, `Compile`, `Test`, `VerifyFast`, `Verify`, `Setup`, `BuildFiguresFromPptx`, `BuildMermaidSVGs`, `BuildPresentations`, `Watch`, `Default`, `Rebuild`, `Clean`, `CleanCache`, `PublishCliApp`, `PrepareWorkspaceSkeleton`, `WriteLaunchers`, `AssembleDistribution`, `ZipDistribution`, `Publish`, `CountLines`
 
 Useful flags: `--log`, `--savetmp`, `--debugmeta`, `--backtrace`, `--noopen`, `--lecture <path>`
 
@@ -145,6 +145,7 @@ Useful flags: `--log`, `--savetmp`, `--debugmeta`, `--backtrace`, `--noopen`, `-
 - `dotnet run --project build.fsproj -- --target Verify` — alias target that depends on `VerifyFast`
 - `dotnet run --project build.fsproj -- --target BuildPresentations --noopen` — build presentations without auto-opening PowerPoint
 - `dotnet run --project build.fsproj -- --target BuildPresentations --lecture "samples/my-first-lecture.md" --noopen` — build exactly one markdown lecture file
+- `dotnet run --project build.fsproj -- --target Watch` — initial full build, then watch `lectures/`, `template/`, and `treeDir/`; on each save rebuilds stale decks and (when exactly one rebuilt) reopens it in PowerPoint at the last-viewed slide
 
 ## How authoring works
 

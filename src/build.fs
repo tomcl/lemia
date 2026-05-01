@@ -2,13 +2,15 @@ module Build
 
 // FAKE build target definitions: `Setup` (tool/path checks), `BuildFiguresFromPptx`
 // (PowerPoint COM figure export, Windows-only), `BuildMermaidSVGs`, `BuildPresentations`,
-// `Default` (the full chain), `Rebuild`, `Clean`, `CleanCache`. The `Default` target
-// chains Setup → Figures → Mermaid → Presentations. Also parses CLI flags (`--log`,
-// `--savetmp`, `--debugmeta`, `--backtrace`). Invoked by `Program.main`.
+// `Watch` (initial build then file-watch loop), `Default` (the full chain), `Rebuild`,
+// `Clean`, `CleanCache`. The `Default` target chains Setup → Figures → Mermaid →
+// Presentations. Also parses CLI flags (`--log`, `--savetmp`, `--debugmeta`,
+// `--backtrace`). Invoked by `Program.main`.
 
 open System
 open System.IO
 open System.IO.Compression
+open System.Threading
 open Fake.Core
 open Fake.IO
 open Fake.Core.TargetOperators
@@ -179,6 +181,7 @@ let knownTargets =
         "BuildFiguresFromPptx"
         "BuildMermaidSVGs"
         "BuildPresentations"
+        "Watch"
         "PublishCliApp"
         "Publish"
         "PrepareWorkspaceSkeleton"
@@ -204,6 +207,28 @@ let private mermaidBuildDependencies (toolPaths: ToolPaths) =
     seq {
         toolPaths.MmdcCmd
     }
+
+/// Strips UUID-shaped hashes from a string by replacing each match with the empty
+/// string. Pandoc and PowerPoint sprinkle fresh GUIDs into the generated `.pptx`
+/// XML on every build (e.g. `creationId`, `nvSpPr` ext IDs, slide-relationship
+/// fingerprints), and `Preprocess` stamps a fresh `Guid.NewGuid().ToString("N")`
+/// onto every `VSpace` marker, so any structural diff between two builds of the
+/// same source will always look "different". `fixHashes` removes that noise so a
+/// meaningful diff can be taken — used by the watch loop to detect the case
+/// "exactly one slide actually changed" and jump PowerPoint to that slide.
+///
+/// Matches:
+///  - canonical 8-4-4-4-12 hex form, optionally `{}`-braced (Pandoc/PowerPoint XML)
+///  - 32-char run of hex (no separators) — `Guid.ToString("N")`, used for the
+///    `VSpace` markerText.
+/// Plain runs of hex shorter than 32 chars are left alone (those collide with
+/// legitimate values like `srgbClr val="FFFFFF"`).
+let fixHashes (input: string) : string =
+    if isNull input then input
+    else
+        let pattern =
+            @"\{?[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\}?|[0-9a-fA-F]{32}"
+        System.Text.RegularExpressions.Regex.Replace(input, pattern, "")
 
 
 
@@ -472,7 +497,7 @@ let displayHelp() =
     printfn "Options:"
     printfn "  --target, -t <target>   Specify the target to run (default: Default)"
     printfn "  --lecture, -md <path>   Build only one markdown file (relative to lectures/ or absolute path)"
-    printfn "  --noopen                Do not open PowerPoint when one presentation is rebuilt"
+    printfn "  --noopen                Do not open PowerPoint when one presentation is rebuilt (also applies in Watch mode)"
     printfn "  --testfilter, -tf <expr>  Apply test filter expression for the Test target"
     printfn "  --backtrace, -b         Show full backtrace on errors"
     printfn "  --log, -l               Print full processing log output"
@@ -480,6 +505,10 @@ let displayHelp() =
     printfn "  --savetmp, -st          Save temporary markdown files for debugging"
     printfn "  --debugmeta, -dm        Print readable per-slide metadata for slides that have metadata"
     printfn "  --help, -h              Display this help message"
+    printfn ""
+    printfn "Watch mode: --target Watch performs the full build once, then watches lectures/, template/, and treeDir/"
+    printfn "            for changes; on each change, rebuilds stale decks and (when exactly one rebuilt) reopens it"
+    printfn "            in PowerPoint at the previously viewed slide."
     printfn ""
     printfn "Markdown vertical spacing: use standalone @@f or @@f* markers, e.g. @@0.5 or @@1.5*"
     printfn ""
@@ -702,40 +731,304 @@ let configureTargets outputTempMd debugMeta logEnabled treeDirOverride testFilte
         SlideAssetsMermaid.generateMermaidSVGs toolPaths mermaidPaths logEnabled (mermaidBuildDependencies toolPaths)
     )
 
-    Target.create "BuildPresentations" (fun _ ->
-        let rebuilt =
-            TransformSlides.createPresentationFiles toolPaths presentationPaths projectSourceFiles outputTempMd debugMeta logEnabled treeDirOverride lectureSelection
+    // Opens a single rebuilt deck. On Windows we drive PowerPoint via COM (preserves the
+    // existing single-instance reuse). On macOS/Linux we hand off to the OS default
+    // handler. Failures to launch don't fail the build — the deck still exists at the
+    // logged path.
+    let tryStartOpener (logEnabledForFailure: bool) (executable: string) (path: string) =
+        try
+            System.Diagnostics.Process.Start(executable, [| path |]) |> ignore
+        with ex ->
+            log logEnabledForFailure $"Could not open presentation automatically with '{executable}': {ex.Message}"
 
-        // When exactly one deck rebuilt, open it for the user. On Windows we drive
-        // PowerPoint via COM (preserves the existing single-instance reuse). On macOS
-        // and Linux we hand off to the OS default handler (PowerPoint for Mac, Keynote,
-        // LibreOffice — whichever is registered for `.pptx`). Failures to launch the
-        // opener don't fail the build — the deck still exists at the logged path.
-        let tryStartOpener (logEnabledForFailure: bool) (executable: string) (path: string) =
-            try
-                System.Diagnostics.Process.Start(executable, [| path |]) |> ignore
-            with ex ->
-                log logEnabledForFailure $"Could not open presentation automatically with '{executable}': {ex.Message}"
+    let openRebuiltPresentation (presentation: string) =
+        match currentPlatform with
+        | Windows ->
+            log logEnabled $"Opening rebuilt presentation in PowerPoint: {presentation}"
+            PptFigureRendering.openPresentation presentation
+        | MacOS ->
+            log logEnabled $"Opening rebuilt presentation: {presentation}"
+            tryStartOpener logEnabled "open" presentation
+        | Linux ->
+            log logEnabled $"Opening rebuilt presentation: {presentation}"
+            tryStartOpener logEnabled "xdg-open" presentation
 
-        let openRebuiltPresentation (presentation: string) =
-            match currentPlatform with
-            | Windows ->
-                log logEnabled $"Opening rebuilt presentation in PowerPoint: {presentation}"
-                PptFigureRendering.openPresentation presentation
-            | MacOS ->
-                log logEnabled $"Opening rebuilt presentation: {presentation}"
-                tryStartOpener logEnabled "open" presentation
-            | Linux ->
-                log logEnabled $"Opening rebuilt presentation: {presentation}"
-                tryStartOpener logEnabled "xdg-open" presentation
-
+    let maybeOpenSingleRebuilt (rebuilt: string array) =
         if noOpen then
             log logEnabled "Skipping automatic presentation opening because --noopen was specified."
         else
             match rebuilt with
             | [| presentation |] -> openRebuiltPresentation presentation
             | _ -> ()
+
+    Target.create "BuildPresentations" (fun _ ->
+        let rebuilt =
+            TransformSlides.createPresentationFiles toolPaths presentationPaths projectSourceFiles outputTempMd debugMeta logEnabled treeDirOverride lectureSelection
+
+        maybeOpenSingleRebuilt (rebuilt |> Array.map fst)
     )
+
+    // Re-runs the full asset + presentation pipeline. All stages are individually
+    // incremental (`needsRebuild` / stamp files), so this is cheap when nothing has
+    // changed. Used by Watch on each debounced file event. Returns
+    // `(outPath, deck) array` so the watch loop can diff decks and jump to the
+    // single edited slide where applicable.
+    let runIncrementalBuild () : (string * Deck) array =
+        if isWindowsPlatform () then
+            SlideAssetsPpt.pptxFigureBuild pptFigurePaths logEnabled assetBuildDependencies
+        SlideAssetsImages.generateImageAssets imagePaths logEnabled assetBuildDependencies
+        SlideAssetsMermaid.generateMermaidSVGs toolPaths mermaidPaths logEnabled (mermaidBuildDependencies toolPaths)
+        TransformSlides.createPresentationFiles toolPaths presentationPaths projectSourceFiles outputTempMd debugMeta logEnabled treeDirOverride None
+
+    /// Maps a logical slide number (1-based, in deck.Slides order — counts both
+    /// `## header` and `# section` slides) to the 1-based slide index inside the
+    /// generated `.pptx`. The output is offset by 1 when Pandoc inserts a title
+    /// slide from YAML front matter.
+    let logicalToOutputSlideIndex (deck: Deck) (logicalSlideNumber: int) =
+        let titleOffset = if deck.HasTitleSlide then 1 else 0
+        titleOffset + logicalSlideNumber
+
+    /// If `previous` and `current` differ in exactly one ParsedSlide at the same
+    /// position (and have the same length), returns that slide. Used to detect a
+    /// "user just edited slide N" rebuild and jump PowerPoint there.
+    let findSingleEditedSlide (previous: Deck) (current: Deck) : ParsedSlide option =
+        // Stringify the slide via F#'s structural printer, then strip UUID-shaped
+        // hashes — primarily the per-build `Guid.ToString("N")` markerText carried
+        // by every `VSpace`, which would otherwise make every slide compare unequal.
+        // Without `let rec` here, the bare `fixHashes` reference resolves to the
+        // module-level string-replacing version.
+        let fixHashes (slide: ParsedSlide) =
+            sprintf "%A" slide |> fixHashes
+        if List.length previous.Slides <> List.length current.Slides then None
+        else
+            let diffs =
+                List.zip previous.Slides current.Slides
+                |> List.choose (fun (a, b) -> if fixHashes a = fixHashes b then None else Some b)
+            match diffs with
+            | [ slide ] -> Some slide
+            | x -> 
+                printfn "Multiple slide differences detected (%d), not jumping to edited slide." (List.length x); None
+            | _ -> None
+
+    let watchExtensions =
+        Set.ofList [ ".md"; ".mmd"; ".pptx"; ".png"; ".jpg"; ".jpeg"; ".svg" ]
+
+    let isWatchableExtension (path: string) =
+        let ext = (Path.GetExtension path).ToLowerInvariant()
+        watchExtensions.Contains ext
+
+    let isOutputLockedMessage (message: string) =
+        not (String.IsNullOrEmpty message) && message.ToLowerInvariant().Contains("locked")
+
+    let isFileLocked (path: string) =
+        try
+            use _stream = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None)
+            false
+        with
+        | :? IOException -> true
+        | _ -> false
+
+    /// Polls `out/` for any locked .pptx and waits up to `timeoutSeconds` for them to
+    /// release. Returns true if everything is unlocked, false if the timeout elapsed.
+    let waitForOutputUnlock (timeoutSeconds: float) =
+        let outDir = paths.OutDir
+
+        let lockedFiles () =
+            if not (Directory.Exists outDir) then []
+            else
+                Directory.GetFiles(outDir, "*.pptx", SearchOption.AllDirectories)
+                |> Array.filter isFileLocked
+                |> Array.toList
+
+        let started = DateTime.UtcNow
+        let rec loop announced =
+            let locked = lockedFiles ()
+            if List.isEmpty locked then
+                true
+            elif (DateTime.UtcNow - started).TotalSeconds >= timeoutSeconds then
+                false
+            else
+                let displayList = locked |> List.map Path.GetFileName |> String.concat ", "
+                if not announced then
+                    log true $"Waiting for PowerPoint to release: {displayList} (close the deck to continue)"
+                Thread.Sleep 1000
+                loop true
+
+        loop false
+
+    /// Single rebuild attempt with one retry if the failure looks like a PowerPoint lock.
+    let tryRebuildOnce () : (string * Deck) array =
+        try
+            runIncrementalBuild ()
+        with ex when isOutputLockedMessage ex.Message ->
+            if waitForOutputUnlock 30.0 then
+                runIncrementalBuild ()
+            else
+                log true "Output still locked after 30s; will retry on next change."
+                [||]
+
+    let watchReport (msg: string) = log true msg
+
+    /// Capture+close on Windows. On other platforms PowerPoint isn't COM-driven, so
+    /// nothing to capture; macOS uses the `viewProps.xml` round-trip + OS opener for now.
+    let captureAndCloseOpenInOutDir () : (string * int) list =
+        if isWindowsPlatform () then
+            try PptFigureRendering.captureAndCloseOpenPresentationsUnder watchReport paths.OutDir
+            with ex ->
+                watchReport $"Could not query PowerPoint for open presentations: {ex.Message}"
+                []
+        else
+            []
+
+    let normalizeFullPath (p: string) =
+        try Path.GetFullPath(p).ToLowerInvariant()
+        with _ -> p.ToLowerInvariant()
+
+    /// Reopens the captured presentations at their saved slides, then ensures the
+    /// single rebuilt deck is open (in case it wasn't previously open). When
+    /// `editedSlideOverride` is `Some (path, slideIndex)`, that slide replaces the
+    /// captured slide for the matching deck (and is used for the open of the single
+    /// rebuilt deck if it wasn't already in the captured set). On macOS/Linux the
+    /// captured list is empty and we just shell-open the rebuilt deck.
+    let restoreAndOpenRebuilt
+        (captured: (string * int) list)
+        (rebuilt: string array)
+        (editedSlideOverride: (string * int) option)
+        =
+        if noOpen then
+            log logEnabled "Skipping automatic presentation opening because --noopen was specified."
+        else
+            let overrideKey =
+                editedSlideOverride
+                |> Option.map (fun (p, _) -> normalizeFullPath p)
+            let overrideSlideFor (key: string) =
+                match editedSlideOverride with
+                | Some (overridePath, slideIndex) when normalizeFullPath overridePath = key ->
+                    Some slideIndex
+                | _ -> None
+
+            let reopenedKeys = System.Collections.Generic.HashSet<string>()
+
+            for (path, capturedSlide) in captured do
+                if isWindowsPlatform () then
+                    try
+                        let key = normalizeFullPath path
+                        let slideToUse =
+                            overrideSlideFor key |> Option.defaultValue capturedSlide
+                        PptFigureRendering.openPresentationAtSlide watchReport path (Some slideToUse)
+                        reopenedKeys.Add key |> ignore
+                    with ex ->
+                        watchReport $"Could not reopen {path}: {ex.Message}"
+
+            match rebuilt with
+            | [| presentation |] ->
+                let key = normalizeFullPath presentation
+                if not (reopenedKeys.Contains key) then
+                    match overrideSlideFor key with
+                    | Some slideIndex when isWindowsPlatform () ->
+                        try
+                            PptFigureRendering.openPresentationAtSlide watchReport presentation (Some slideIndex)
+                        with ex ->
+                            watchReport $"Could not open {presentation} at slide {slideIndex}: {ex.Message}"
+                            openRebuiltPresentation presentation
+                    | _ ->
+                        openRebuiltPresentation presentation
+            | _ -> ()
+
+    let enterWatchLoop () =
+        let watchDirs =
+            [ paths.LecturesDir
+              paths.TemplateDir
+              paths.PictureDir ]
+            |> List.filter Directory.Exists
+
+        if List.isEmpty watchDirs then
+            log true "Watch: no directories to watch (lectures/, template/, treeDir/ all missing)."
+        else
+            log true (sprintf "Watch: monitoring %s. Press Ctrl-C to stop." (String.concat ", " watchDirs))
+
+            use cts = new CancellationTokenSource()
+            Console.CancelKeyPress.Add(fun e ->
+                e.Cancel <- true
+                cts.Cancel())
+
+            let stateLock = obj()
+            let mutable hasPending = false
+            let mutable lastEventTick = DateTime.UtcNow
+
+            // Cache of the most recently opened presentation's Deck. When the next
+            // rebuild emits exactly one deck at the same path, we diff against this
+            // cached version: a single ParsedSlide difference triggers a jump to that
+            // slide instead of reopening at the captured (last-viewed) slide.
+            let mutable lastOpenedDeck : Map<string,Deck>  = Map.empty
+
+            let onEvent (path: string) =
+                if isWatchableExtension path then
+                    lock stateLock (fun () ->
+                        hasPending <- true
+                        lastEventTick <- DateTime.UtcNow)
+
+            let watchers =
+                watchDirs
+                |> List.map (fun dir ->
+                    let w = new FileSystemWatcher(dir)
+                    w.IncludeSubdirectories <- true
+                    w.NotifyFilter <- NotifyFilters.LastWrite ||| NotifyFilters.FileName ||| NotifyFilters.Size
+                    w.Changed.Add(fun e -> onEvent e.FullPath)
+                    w.Created.Add(fun e -> onEvent e.FullPath)
+                    w.Renamed.Add(fun e -> onEvent e.FullPath)
+                    w.Deleted.Add(fun e -> onEvent e.FullPath)
+                    w.EnableRaisingEvents <- true
+                    w)
+
+            try
+                let debounceMs = 250.0
+                while not cts.IsCancellationRequested do
+                    Thread.Sleep 100
+                    let shouldTrigger =
+                        lock stateLock (fun () ->
+                            if not hasPending then false
+                            elif (DateTime.UtcNow - lastEventTick).TotalMilliseconds >= debounceMs then
+                                hasPending <- false
+                                true
+                            else false)
+                    if shouldTrigger then
+                        try
+                            // On Windows, ask PowerPoint which decks under out/ are
+                            // open and on which slide; close them so the rebuild can
+                            // proceed without lock contention.
+                            let captured = captureAndCloseOpenInOutDir ()
+                            let snapshot = lastOpenedDeck
+                            let rebuilt = tryRebuildOnce ()
+
+                            let editedSlideOverride =
+                                match rebuilt with
+                                | [| (path, newDeck) |]  ->
+                                    match Map.tryFind (normalizeFullPath path) snapshot with
+                                    | Some oldDeck ->
+                                        findSingleEditedSlide oldDeck newDeck
+                                        |> Option.map (fun slide ->
+                                            let outputIndex = logicalToOutputSlideIndex newDeck slide.SlideNumber
+                                            watchReport (sprintf "Watch: detected single edit on logical slide %d → output slide %d" slide.SlideNumber outputIndex)
+                                            path, outputIndex)
+                                    | _ -> None
+                                | _ -> None
+
+                            let rebuiltPaths = rebuilt |> Array.map fst
+                            restoreAndOpenRebuilt captured rebuiltPaths editedSlideOverride
+
+                            // Update the cache to the deck we just opened (if exactly
+                            // one was rebuilt). Other cases leave the cache as-is so
+                            // the next single-deck rebuild still has something to diff.
+                            match rebuilt with
+                            | [| (path, deck) |] -> lastOpenedDeck <- Map.add (normalizeFullPath path) deck lastOpenedDeck
+                            | _ -> ()
+                        with ex ->
+                            eprintfn "Build failed: %s" ex.Message
+            finally
+                watchers |> List.iter (fun w -> w.Dispose())
+
+    Target.create "Watch" (fun _ -> enterWatchLoop ())
 
     Target.create "PublishCliApp" (fun _ ->
         ensureDir paths.DistDir
@@ -789,6 +1082,8 @@ let configureTargets outputTempMd debugMeta logEnabled treeDirOverride testFilte
         "BuildPresentations" ==>
         "Default"
         |> ignore
+
+    "BuildPresentations" ==> "Watch" |> ignore
 
     "Restore" ==> "CompileApp" |> ignore
     "Restore" ==> "CompileTests" |> ignore

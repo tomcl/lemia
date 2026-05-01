@@ -8,6 +8,7 @@ module TransformSlides
 
 open System
 open System.IO
+open System.IO.Compression
 open AppTypes
 open DeckQualityDetect
 open DeckQualityHelpers
@@ -52,6 +53,35 @@ let private normalizeMarkdownSelection (lecturesDir: string) (selection: string)
         failwithf "Selected markdown file must be inside lectures directory: %s" lecturesDir
 
     selectedPath
+
+
+/// PowerPoint persists the active slide and zoom/scroll position inside
+/// `ppt/viewProps.xml`. Capturing the file from the existing `.pptx` before Pandoc
+/// regenerates it (and restoring it into the new package before zipping) makes the
+/// next PowerPoint open land on the slide the user was last viewing. If the slide
+/// IDs have changed (added/removed slides), PowerPoint falls back to slide 1.
+let private viewPropsEntry = "ppt/viewProps.xml"
+
+let private capturePreservedViewPropsXml (outPptx: string) : string option =
+    if not (File.Exists outPptx) then
+        None
+    else
+        try
+            use zip = ZipFile.OpenRead outPptx
+            zip.Entries
+            |> Seq.tryFind (fun entry -> entry.FullName = viewPropsEntry)
+            |> Option.map (fun entry ->
+                use stream = entry.Open()
+                use reader = new StreamReader(stream)
+                reader.ReadToEnd())
+        with _ ->
+            None
+
+let private writePreservedViewPropsXml (xml: string) (unzipDir: string) =
+    let target = Path.Combine(unzipDir, "ppt", "viewProps.xml")
+    let parent = Path.GetDirectoryName target
+    if Directory.Exists parent then
+        File.WriteAllText(target, xml)
 
 
 /// Recognized platform suffixes for lecture filename overrides.
@@ -154,8 +184,8 @@ let rebuildOnePresentation
     (debugMeta: bool)
     (logEnabled: bool)
     (treeDirOverride: string option)
-    ((state, rebuilt): BuildState * string list)
-    (md: string) : Result<BuildState * string list, PresentationBuildError> =
+    ((state, rebuilt): BuildState * (string * Deck) list)
+    (md: string) : Result<BuildState * (string * Deck) list, PresentationBuildError> =
 
     try
         let print = log logEnabled
@@ -263,6 +293,11 @@ let rebuildOnePresentation
         if needsRebuild outPptx inputs then
             printAlways $"Presentation: {relMd}"
 
+            // Capture the user's last-viewed slide / zoom state before Pandoc overwrites
+            // the existing pptx; restored just before re-zipping so the next PowerPoint
+            // open lands on the same slide.
+            let preservedViewProps = capturePreservedViewPropsXml outPptx
+
             let srcData, pictureFiles, unzipDir =
                 md
                 |> validateMd
@@ -289,9 +324,10 @@ let rebuildOnePresentation
                 |> DeckQualityCorrect.applyFontSizesInAllSlides
                 |> DeckQualityCorrect.assertNoUnreplacedUserSpacingMarkers
                 |> (fun state ->
+                    preservedViewProps |> Option.iter (fun xml -> writePreservedViewPropsXml xml state.UnzipDir)
                     PptxEditing.zipPptx outPptx state.UnzipDir
                     PptxEditing.validatePptx outPptx
-                    state.SlideImageState, outPptx :: rebuilt)
+                    state.SlideImageState, (outPptx, srcData.Deck) :: rebuilt)
                 |> Ok
             with _ ->
                 PptxEditing.discardExpandedPptx unzipDir
@@ -348,9 +384,9 @@ let createPresentationFiles
             (logEnabled: bool)
             (treeDirOverride: string option)
 
-    let rebuilt =
+    let rebuilt : (string * Deck) list =
         (Ok (BuildState.empty, []), mdFiles)
-        ||> Array.fold (fun state md -> state |> Result.bind (fun slideState -> rebuild slideState md)) 
+        ||> Array.fold (fun state md -> state |> Result.bind (fun slideState -> rebuild slideState md))
         |> function
             | Ok (_, rebuilt) -> rebuilt
             | Error error ->

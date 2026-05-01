@@ -25,7 +25,10 @@
       "Bash(curl -fL --retry 2 -sS -o Carlito-OFL.txt https://github.com/googlefonts/carlito/raw/main/OFL.txt)",
       "Bash(where pandoc.exe mmdc.cmd)",
       "Bash(where pandoc *)",
-      "Bash(where mmdc *)"
+      "Bash(where mmdc *)",
+      "Bash(taskkill /F /PID 23544)",
+      "Bash(powershell -Command \"Get-Process lemia -ErrorAction SilentlyContinue | Stop-Process -Force\")",
+      "PowerShell(Get-Process *)"
     ]
   }
 }
