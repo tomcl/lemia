@@ -39,6 +39,20 @@ let parseMetaLineTests =
             Expect.throws
                 (fun () -> parseMetaLine "tree tree treewidth=40" |> ignore)
                 "repeated metadata keys should fail"
+
+        testCase "parses lhsbig and rhsbig as boolean flags" <| fun _ ->
+            let lhs = parseMetaLine "lhsbig"
+            Expect.isTrue lhs.LhsBig "lhsbig should set LhsBig"
+            Expect.isFalse lhs.RhsBig "lhsbig alone should not set RhsBig"
+
+            let rhs = parseMetaLine "rhsbig"
+            Expect.isTrue rhs.RhsBig "rhsbig should set RhsBig"
+            Expect.isFalse rhs.LhsBig "rhsbig alone should not set LhsBig"
+
+        testCase "rejects lhsbig and rhsbig together" <| fun _ ->
+            Expect.throws
+                (fun () -> parseMetaLine "lhsbig rhsbig" |> ignore)
+                "specifying both lhsbig and rhsbig should fail"
     ]
 
 [<Tests>]
@@ -199,7 +213,7 @@ print_endline \"leave me alone\"
                       SharedAssetDir = Some sharedAssetDir
                       AssetCacheDir = paths.AssetCacheDir }
 
-                let result = preprocessMarkdown (fun _ _ -> ()) "mmdc" mermaidPaths mdPath
+                let result = preprocessMarkdown (fun _ _ -> ()) "mmdc" mermaidPaths None mdPath
                 let expectedPlaceholder = codeBlockPlaceholderText "fsharp" [ "let x = 1"; "printfn \"%d\" x" ]
 
                 Expect.equal expectedPlaceholder.IsSome true "supported F# code fences should produce placeholders"
@@ -264,7 +278,7 @@ Second paragraph.
                       SharedAssetDir = Some sharedAssetDir
                       AssetCacheDir = paths.AssetCacheDir }
 
-                let result = preprocessMarkdown (fun _ _ -> ()) "mmdc" mermaidPaths mdPath
+                let result = preprocessMarkdown (fun _ _ -> ()) "mmdc" mermaidPaths None mdPath
                 let introSlide = result.Deck.Slides |> List.find (fun slide -> slide.SlideNumber = 2)
                 let slidePositions = result.Deck |> deckSlidePositionsMap |> Map.toList
 
@@ -321,7 +335,7 @@ Second paragraph.
                       SharedAssetDir = Some sharedAssetDir
                       AssetCacheDir = paths.AssetCacheDir }
 
-                let result = preprocessMarkdown (fun _ _ -> ()) "mmdc" mermaidPaths mdPath
+                let result = preprocessMarkdown (fun _ _ -> ()) "mmdc" mermaidPaths None mdPath
                 let expectedPath = Path.GetFullPath(imagePath).Replace('\\', '/')
 
                 Expect.stringContains result.Markdown expectedPath "rendered markdown should rewrite image references to absolute asset paths")
@@ -345,7 +359,8 @@ Second paragraph.
                       MermaidCmd = "mmdc"
                       MermaidCacheDir = cacheDir
                       LectureName = Some "lecture1"
-                      DeckMeta = None }
+                      DeckMeta = None
+                      TemplateLayoutGeometry = None }
 
                 let svgPath = addSVGToCacheIfNeeded info "graph TD\nA --> B" 40 1.00 1.00
 
@@ -398,7 +413,7 @@ graph TD
                     Directory.CreateDirectory(Path.GetDirectoryName svgPath) |> ignore
                     writeAllText svgPath "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1922\" height=\"760\" viewBox=\"0 0 1922 760\"></svg>"
 
-                let result = preprocessMarkdown run "mmdc" mermaidPaths mdPath
+                let result = preprocessMarkdown run "mmdc" mermaidPaths None mdPath
 
                 Expect.equal runCount 2 "pre-caching plus markdown generation should render the raw Mermaid SVG once and one final cached SVG variant"
                 Expect.isTrue (seenArgs |> List.forall (fun args -> not (args.Contains "-w ") && not (args.Contains "-H "))) "Mermaid SVG renders should not pass geometry to Mermaid CLI"

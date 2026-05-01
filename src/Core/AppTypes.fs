@@ -46,6 +46,36 @@ type PresentationPaths =
 type XYSize = { X: float; Y: float }
     with static member toXYSize (x: float, y: float) = { X = x; Y = y }
 
+/// Rectangular bounds in EMU (English Metric Units, 914400 per inch / 360000 per cm).
+/// Used for placeholder/pic target bounds in pure layout calculations.
+type TargetBounds =
+    { X: int64
+      Y: int64
+      Cx: int64
+      Cy: int64 }
+
+/// Layout-inherited bounds for a slide's title and main content placeholders, read once
+/// from `inheritedTransformSources`. Feeds the unified placeholder layout pass.
+type LayoutInheritedBounds =
+    { TitleBounds: TargetBounds option
+      /// Left main content (`idx=1`) for two-column layouts.
+      LeftMainBounds: TargetBounds option
+      /// Right main content (`idx=2`) for two-column layouts.
+      RightMainBounds: TargetBounds option
+      /// Sole main content (e.g., `idx=1` of "Title and Content") for one-column layouts.
+      SoleMainBounds: TargetBounds option }
+
+/// Output of the unified placeholder layout pass. Each field is the post-metadata target
+/// bounds for the corresponding shape; `None` means the slide has no such shape (e.g., a
+/// `Section` slide returns all-None).
+type PlaceholderTargets =
+    { TitleTarget: TargetBounds option
+      LeftMainTarget: TargetBounds option
+      RightMainTarget: TargetBounds option
+      SoleMainTarget: TargetBounds option
+      /// Bounds for the left-edge tree-panel pic when `tree` metadata is set.
+      TreePanelArea: TargetBounds option }
+
 
 type FigureRenderPaths =
     { PptxPath: string
@@ -112,6 +142,12 @@ type SlideMeta = {
     MermaidMaxFontSize: int option
     TableWidthAdjust: TableWidth list
     TableColAdjust: TableCol list
+    /// Two-column slide only: expand the left main placeholder upward to align with
+    /// the title's top, and shrink the title to align with the right main placeholder.
+    LhsBig: bool
+    /// Two-column slide only: expand the right main placeholder upward to align with
+    /// the title's top, and shrink the title to align with the left main placeholder.
+    RhsBig: bool
     }
 
 module SlideMeta =
@@ -132,7 +168,9 @@ module SlideMeta =
           MermaidMinFontSize = None
           MermaidMaxFontSize = None
           TableWidthAdjust = []
-          TableColAdjust = [] }
+          TableColAdjust = []
+          LhsBig = false
+          RhsBig = false }
 
     let isEmpty (md: SlideMeta) = md = empty
 
@@ -204,6 +242,9 @@ module SlideMeta =
 
                     for col in cols do
                         yield sprintf "  - table %d, column %d: %d%%" col.TableIndex col.ColIndex col.ColAdjust
+
+                if md.LhsBig then yield "lhs big: enabled"
+                if md.RhsBig then yield "rhs big: enabled"
             ]
 
         String.concat Environment.NewLine lines
@@ -451,19 +492,28 @@ module DeckMetaData =
 
         stringEntries @ intEntries @ floatEntries @ boolEntries
 
+/// Title and main-placeholder vertical geometry, in EMU, read once from the reference
+/// template's "Two Content" slide layout. Used to size Mermaid figures for `lhsbig`/`rhsbig`
+/// slides in preprocessing and to drive the post-processing big-placeholder pass.
+type TemplateLayoutGeometry =
+    { TitleY: int64
+      TitleCy: int64
+      MainTopY: int64 }
+    /// EMU added above the main placeholder when expanded upward to the title's top.
+    member this.UpwardExpansionEmu = this.MainTopY - this.TitleY
+
 /// derived and computed metadata information about the deck, used for processing
 type DeckInfo =
     {
-      Dummy: unit
-      //SourceMdPath: string
-     // OutputPptxPath: string
-      //ReferenceTemplate: string
-      //ToolPaths: ToolPaths
+      /// Geometry of the reference template's two-content layout, populated once per
+      /// presentation. `None` when the template could not be parsed (e.g., empty test
+      /// stub) — downstream code falls back to default behaviour in that case.
+      TemplateLayoutGeometry: TemplateLayoutGeometry option
     }
 
 module DeckInfo =
     let empty: DeckInfo =
-        { Dummy = () }
+        { TemplateLayoutGeometry = None }
 
 type Deck =
     {
@@ -492,7 +542,8 @@ type MermaidMarkdownInfo =
       MermaidCmd: string
       MermaidCacheDir: string
       LectureName: string option
-      DeckMeta: DeckMetaData option }
+      DeckMeta: DeckMetaData option
+      TemplateLayoutGeometry: TemplateLayoutGeometry option }
 
 
 type SourceData =

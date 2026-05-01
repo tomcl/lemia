@@ -220,6 +220,7 @@ Common keys:
 - `table<i>width=<n>` — scale table `i` width by `n/100`
 - `table<i>col<j>=<n>` — column width percentage for table `i`, column `j`
 - `colwidth=<pct>` — left column width percentage on two-column slides
+- `lhsbig` / `rhsbig` — on two-column slides, expand the chosen main placeholder upward to align with the title's top edge; the title shrinks horizontally to span only the other (non-big) placeholder. Mutually exclusive.
 
 Advanced Keys:
 
@@ -247,6 +248,8 @@ Examples:
 %% colwidth=45
 %% table1width=80
 %% table1col1=20 table1col2=50 table1col3=30
+%% lhsbig
+%% rhsbig
 ```
 
 ## Columns

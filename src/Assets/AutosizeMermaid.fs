@@ -48,6 +48,8 @@ let private twoColumnGeometry =
     { WidthCm = defaultScreenSizes.TwoColHolderSize.X
       HeightCm = defaultScreenSizes.TwoColHolderSize.Y }
 
+let private emuPerCm = 360000.0
+
 let private scaleGeometry (pct: int) (geometry: MermaidGeometry) =
     let scale = float pct / 50.0
 
@@ -72,8 +74,26 @@ let private colAdjustedGeometry (slideMetaOpt: SlideMeta option) (pctSelector: i
     |> Option.map (fun pct -> if pct = 50 then geometry else scaleGeometry pct geometry)
     |> Option.defaultValue geometry
 
-let private geometryForPlacement (slide: ParsedSlide) placement =
+/// When `lhsbig`/`rhsbig` applies on this side, extend the geometry's height by the
+/// title-row vertical so Mermaid figures get sized for the upward-expanded placeholder.
+let private bigExpandedGeometry
+    (templateGeometry: TemplateLayoutGeometry option)
+    (isBigSide: bool)
+    (geometry: MermaidGeometry) =
+    match templateGeometry, isBigSide with
+    | Some tg, true ->
+        let extraCm = float tg.UpwardExpansionEmu / emuPerCm
+        { geometry with HeightCm = geometry.HeightCm + extraCm }
+    | _ ->
+        geometry
+
+let private geometryForPlacement
+    (templateGeometry: TemplateLayoutGeometry option)
+    (slide: ParsedSlide)
+    placement =
     let slideMeta = slide.SlideMeta
+    let lhsBig = slideMeta |> Option.exists _.LhsBig
+    let rhsBig = slideMeta |> Option.exists _.RhsBig
 
     match placement with
     | NoMermaidGeometry -> None
@@ -85,11 +105,13 @@ let private geometryForPlacement (slide: ParsedSlide) placement =
         twoColumnGeometry
         |> colAdjustedGeometry slideMeta id
         |> treeReducedGeometry slideMeta
+        |> bigExpandedGeometry templateGeometry lhsBig
         |> Some
     | RightColumnPlacement ->
         twoColumnGeometry
         |> colAdjustedGeometry slideMeta (fun pct -> 100 - pct)
         |> treeReducedGeometry slideMeta
+        |> bigExpandedGeometry templateGeometry rhsBig
         |> Some
 
 let private clampFontSize (minFont: int) (maxFont: int) (fontSize: int) =
@@ -106,22 +128,6 @@ let private formatScale2 (scale: MermaidScale) =
     $"{formatScale scale.X}x{formatScale scale.Y}"
 
 let private unitScale = { X = 1.0; Y = 1.0 }
-
-let private fitToAspectScale (target: MermaidGeometry) (actual: XYSize) =
-    let targetAspect = target.WidthCm / target.HeightCm
-    let actualAspect = actual.X / actual.Y
-
-    if actualAspect < targetAspect then
-        { X = quantizeScale (targetAspect / actualAspect)
-          Y = 1.0 }
-    elif actualAspect > targetAspect then
-        { X = 1.0
-          Y = quantizeScale (actualAspect / targetAspect) }
-    else
-        unitScale
-
-let private aspectPaddedSize (actual: XYSize) (scale: MermaidScale) =
-    XYSize.toXYSize(actual.X * scale.X, actual.Y * scale.Y)
 
 let private mergeScale (left: MermaidScale) (right: MermaidScale) =
     { X = left.X * right.X |> quantizeScale
@@ -206,17 +212,19 @@ let renderMermaidSvg
         | None, Some meta -> meta.GlobalMermaidFontSize
         | None, None -> DefaultParameters.deckDefaults.GlobalMermaidFontSize
 
-    let geometryOpt = slide |> Option.bind (fun s -> geometryForPlacement s placement)
-    let requestedScale = { X = (mmd.ScaleOpt |> Option.defaultValue 1.0 |> quantizeScale); Y = 1.0 }
+    let geometryOpt = slide |> Option.bind (fun s -> geometryForPlacement info.TemplateLayoutGeometry s placement)
+    let requestedScale =
+        let s = mmd.ScaleOpt |> Option.defaultValue 1.0 |> quantizeScale
+        { X = s; Y = s }
     let rawBase = addSvgVariantToCache info slide mmd.MermaidText targetFontSize 1.0 1.0
     let rawSize = viewportSize rawBase.Path
-    let aspectScale =
-        geometryOpt
-        |> Option.map (fun target -> fitToAspectScale target rawSize)
-        |> Option.defaultValue unitScale
+    // Aspect-fit padding is no longer applied here — mermaid SVGs are cached at their
+    // natural aspect and `PptxLayout.applyTargetBoundsInAllSlides` aspect-fits the pic
+    // shape at insertion time. We still drive font auto-sizing from the target geometry
+    // so the rendered text-per-cm matches the placeholder area.
     let fitScale =
         geometryOpt
-        |> Option.map (fun target -> apparentFontSize targetFontSize target (aspectPaddedSize rawSize aspectScale) / float targetFontSize)
+        |> Option.map (fun target -> apparentFontSize targetFontSize target rawSize / float targetFontSize)
         |> Option.defaultValue 1.0
     let autoScale =
         if fitScale > 1.0 then
@@ -224,7 +232,7 @@ let renderMermaidSvg
               Y = quantizeScale fitScale }
         else
             unitScale
-    let baseScale = mergeScale requestedScale (mergeScale aspectScale autoScale)
+    let baseScale = mergeScale requestedScale autoScale
     let baseResult = addSvgVariantToCache info slide mmd.MermaidText targetFontSize baseScale.X baseScale.Y
 
     let mkResult path created iteration inputFont scale errOpt =

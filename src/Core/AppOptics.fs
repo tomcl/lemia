@@ -123,7 +123,7 @@ let globalMermaidMaxFontSize_ = mkLens (fun x -> x.GlobalMermaidMaxInputFontSize
 let autoCorrectWarnings_ = mkLens (fun x -> x.AutoCorrectWarnings) (fun autoCorrectWarnings x -> { x with AutoCorrectWarnings = autoCorrectWarnings })
 let autosizeEnabled_ = mkLens (fun x -> x.AutosizeEnabled) (fun autosizeEnabled x -> { x with AutosizeEnabled = autosizeEnabled })
 
-let dummy_ = mkLens (fun x -> x.Dummy) (fun dummy x -> { x with Dummy = dummy })
+let templateLayoutGeometry_ = mkLens (fun (x: DeckInfo) -> x.TemplateLayoutGeometry) (fun templateLayoutGeometry x -> { x with DeckInfo.TemplateLayoutGeometry = templateLayoutGeometry })
 
 let slides_ = mkLens (fun x -> x.Slides) (fun slides x -> { x with Slides = slides })
 let hasTitleSlide_ = mkLens (fun x -> x.HasTitleSlide) (fun hasTitleSlide x -> { x with HasTitleSlide = hasTitleSlide })
@@ -136,6 +136,7 @@ let mermaidCmd_ = mkLens (fun x -> x.MermaidCmd) (fun mermaidCmd x -> { x with M
 let mermaidCacheDir_ = mkLens (fun x -> x.MermaidCacheDir) (fun mermaidCacheDir x -> { x with MermaidCacheDir = mermaidCacheDir })
 let mermaidLectureName_ = mkLens (fun x -> x.LectureName) (fun lectureName x -> { x with LectureName = lectureName })
 let mermaidDeckMeta_ = mkLens (fun x -> x.DeckMeta) (fun deckMeta x -> { x with DeckMeta = deckMeta })
+let mermaidTemplateLayoutGeometry_ = mkLens (fun (x: MermaidMarkdownInfo) -> x.TemplateLayoutGeometry) (fun templateLayoutGeometry x -> { x with MermaidMarkdownInfo.TemplateLayoutGeometry = templateLayoutGeometry })
 
 let deck_ = mkLens (fun x -> x.Deck) (fun deck x -> { x with Deck = deck })
 let markdown_ = mkLens (fun x -> x.Markdown) (fun markdown x -> { x with Markdown = markdown })

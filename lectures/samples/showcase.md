@@ -18,6 +18,7 @@ It demonstrates:
 
 - normal text slides
 - two-column slides using a single `---` rule
+- two-column slides with `lhsbig` / `rhsbig` upward expansion
 - Mermaid blocks rendered during preprocessing
 - images backed by lecture-local `.mmd` and `.pptx` sources
 - tree / left-panel decoration metadata
@@ -66,6 +67,41 @@ The left column is ordinary markdown content.
 ---
 
 ![](datapath.svg){width=88%}
+
+## Two-column slide with rhsbig
+
+%% rhsbig
+
+The title shrinks to span only the left column. The right placeholder
+expands upward to align with the top of the title row, so a tall image
+or diagram has more vertical room.
+
+- mutually exclusive with `lhsbig`
+- only valid on two-column slides
+
+---
+
+![](datapath.svg){width=92%}
+
+## Two-column slide with lhsbig
+
+%% lhsbig
+
+```mermaid{fontSize=18}
+flowchart TB
+    A[Source markdown] --> B[Preprocess]
+    B --> C[Mermaid SVG cache]
+    B --> D[Pandoc]
+    D --> E[PPTX post-processing]
+    E --> F[Final .pptx]
+```
+
+---
+
+The right column is the title-aligned column when `lhsbig` is set.
+
+- the left column gets the upward expansion
+- mermaid sized for the taller box during preprocessing
 
 ## Tree panel slide
 

@@ -114,20 +114,40 @@ let private slideMetadataEntriesFromParsed (parsed: ParseOutput list) =
     |> List.choose (fun (slideNumber, slideMeta) ->
         if slideNumber > 0 then Some(slideNumber, slideMeta) else None)
 
+let private validateBigPlaceholderMeta (slideNumber: int) (slideMetaOpt: SlideMeta option) (layout: PlaceHolderLayout) =
+    match slideMetaOpt with
+    | Some md when md.LhsBig || md.RhsBig ->
+        match layout with
+        | TwoColumn _ -> ()
+        | _ ->
+            let key = if md.LhsBig then "lhsbig" else "rhsbig"
+            let message = $"Slide {slideNumber}: '{key}' metadata is only valid on two-column slides."
+            raiseStandardErrorSameMessage MarkdownParsingError message
+    | _ -> ()
+
 let private buildSlide
     (slideMetaMap: Map<int, SlideMeta>)
     (slidePositionMap: Map<int, SlidePosition>)
     (slideNumber, items)
     : ParsedSlide =
+    let layout = slideLayoutFromItems slideNumber items
+    let slideMeta = slideMetaMap |> Map.tryFind slideNumber
+    validateBigPlaceholderMeta slideNumber slideMeta layout
     { SlideNumber = slideNumber
-      SlideMeta = slideMetaMap |> Map.tryFind slideNumber
+      SlideMeta = slideMeta
       SlideTitle = tryGetSlideTitleFromItems items
       SlideInfo =
         { SlidePosition = slidePositionMap |> Map.tryFind slideNumber |> Option.defaultValue ResolvedOutputSlideData.emptyPosition }
-      Layout = slideLayoutFromItems slideNumber items }
+      Layout = layout }
 
 /// Builds the semantic `Deck` model from parsed markdown, YAML metadata, and derived preprocessing summaries.
-let buildDeck (inputMdPath: string) (yaml: Map<string, string>) (parsed: ParseOutput list) (assetSummaries: (string * int) list) : Deck =
+let buildDeck
+        (templateGeometry: TemplateLayoutGeometry option)
+        (inputMdPath: string)
+        (yaml: Map<string, string>)
+        (parsed: ParseOutput list)
+        (assetSummaries: (string * int) list)
+    : Deck =
     let slideMetaMap =
         parsed
         |> mapSlideEntries slideMetadataEntriesFromParsed
@@ -153,7 +173,7 @@ let buildDeck (inputMdPath: string) (yaml: Map<string, string>) (parsed: ParseOu
     { Slides = slides
       HasTitleSlide = hasTitleSlide
       DeckMeta = deckMeta
-      DeckInfo = DeckInfo.empty
+      DeckInfo = { DeckInfo.empty with TemplateLayoutGeometry = templateGeometry }
       AssetSummaries = assetSummaries }
 
 let private tryGetMarkdownText = function

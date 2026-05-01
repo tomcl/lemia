@@ -20,6 +20,8 @@
     <Compile Include="..\..\src\Assets\AutosizeMermaid.fs" Link="Assets\AutosizeMermaid.fs" />
     <Compile Include="..\..\src\Pptx\PptxHelpers.fs" Link="Pptx\PptxHelpers.fs" />
     <Compile Include="..\..\src\Pptx\XmlHelpers.fs" Link="Pptx\XmlHelpers.fs" />
+    <Compile Include="..\..\src\Pptx\PptxTables.fs" Link="Pptx\PptxTables.fs" />
+    <Compile Include="..\..\src\Pptx\PptxLayout.fs" Link="Pptx\PptxLayout.fs" />
     <Compile Include="..\..\src\Preprocess\PreprocessMetadata.fs" Link="Preprocess\PreprocessMetadata.fs" />
     <Compile Include="..\..\src\Preprocess\PreprocessParsing.fs" Link="Preprocess\PreprocessParsing.fs" />
     <Compile Include="..\..\src\Preprocess\PreprocessDeck.fs" Link="Preprocess\PreprocessDeck.fs" />
@@ -49,6 +51,7 @@
     <Compile Include="HandleCodeBlocksTests.fs" />
     <Compile Include="TextPlaceholderMeasurementTests.fs" />
     <Compile Include="SyntaxClassifierTests.fs" />
+    <Compile Include="PptxLayoutTests.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
   <ItemGroup>

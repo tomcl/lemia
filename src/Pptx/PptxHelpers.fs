@@ -411,6 +411,62 @@ let private nextShapeId (slideDoc: XDocument) =
     let nextNum = if ids.Length = 0 then 1u else Array.max ids + 1u
     nextNum
 
+/// Reads the title and main-placeholder vertical bounds from the reference template's
+/// "Two Content" slide layout. Used once per presentation to drive `lhsbig`/`rhsbig`
+/// upward expansion in both Mermaid sizing and PPTX post-processing. Returns `None`
+/// when the template cannot be opened or the expected layout/placeholders are missing.
+let tryReadTemplateLayoutGeometry (templatePath: string) : TemplateLayoutGeometry option =
+    if not (File.Exists templatePath) then None
+    else
+        try
+            use zip = ZipFile.OpenRead templatePath
+            let isTwoContentLayout (entry: ZipArchiveEntry) =
+                if not (entry.FullName.StartsWith("ppt/slideLayouts/slideLayout", StringComparison.Ordinal)) then false
+                elif not (entry.FullName.EndsWith(".xml", StringComparison.Ordinal)) then false
+                else
+                    use s = entry.Open()
+                    let doc = XDocument.Load s
+                    let cSld = doc.Root.Element(xname pNs "cSld")
+                    if isNull cSld then false
+                    else
+                        let nameAttr = cSld.Attribute(XName.Get "name")
+                        not (isNull nameAttr) && nameAttr.Value = "Two Content"
+
+            let layoutEntry =
+                zip.Entries
+                |> Seq.tryFind isTwoContentLayout
+
+            match layoutEntry with
+            | None -> None
+            | Some entry ->
+                use stream = entry.Open()
+                let doc = XDocument.Load stream
+                let shapes = doc.Descendants(xname pNs "sp") |> Seq.toList
+                let titleBoundsOpt =
+                    shapes
+                    |> List.tryPick (fun sp ->
+                        match tryGetPlaceholderInfo sp with
+                        | Some { Type = Some "title" } -> tryGetShapeBounds sp
+                        | _ -> None)
+                let mainTopYOpt =
+                    shapes
+                    |> List.choose (fun sp ->
+                        match tryGetPlaceholderInfo sp with
+                        | Some info when isMainContentPlaceholder (Some info) -> tryGetShapeBounds sp
+                        | _ -> None)
+                    |> List.map _.Y
+                    |> function
+                        | [] -> None
+                        | ys -> Some (List.min ys)
+                match titleBoundsOpt, mainTopYOpt with
+                | Some title, Some mainTopY when mainTopY > title.Y ->
+                    Some
+                        { TitleY = title.Y
+                          TitleCy = title.Cy
+                          MainTopY = mainTopY }
+                | _ -> None
+        with _ -> None
+
 let getSlideSizeEmu (rootDir: string) =
     let presPath = getPresentationXmlPath rootDir
     let doc = XDocument.Load presPath

@@ -245,8 +245,10 @@ let rebuildOnePresentation
             validateMarkdownAssets paths mdPath
             mdPath
 
+        let templateGeometry = PptxHelpers.tryReadTemplateLayoutGeometry paths.ReferenceTemplate
+
         let preprocessMd mdPath =
-            Preprocess.preprocessMarkdown runQuiet toolPaths.MmdcCmd mermaidAssetPaths mdPath
+            Preprocess.preprocessMarkdown runQuiet toolPaths.MmdcCmd mermaidAssetPaths templateGeometry mdPath
 
         let logPreprocess parseOutput =
             parseOutput.Deck.AssetSummaries
@@ -319,6 +321,7 @@ let rebuildOnePresentation
                 |> PptxAlign.alignImagesWithAdjacentTextInAllSlides
                 |> DeckQualityDetect.checkAndResolveOutputSlideMetadata (Some relMd)
                 |> DeckQualityCorrect.replaceUserSpacingMarkersInAllSlides
+                |> PptxLayout.applyTargetBoundsInAllSlides
                 |> PptxEditing.addSlideImagesInPlace slideImagePaths pictureFiles outPptx
                 |> PptxCodeBlocks.applyCodeBlocksInAllSlides
                 |> DeckQualityCorrect.applyFontSizesInAllSlides

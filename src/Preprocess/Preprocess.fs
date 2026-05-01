@@ -48,13 +48,15 @@ let private getMermaidInfo
         (run: string -> string -> unit)
         (mmdcCmd: string)
         (paths: MermaidAssetPaths)
+        (templateGeometry: TemplateLayoutGeometry option)
         (inputMdPath: string) =
     let mermaidInfo : MermaidMarkdownInfo =
         { RunMermaid = run
           MermaidCmd = mmdcCmd
           MermaidCacheDir = paths.AssetCacheDir
           LectureName = Some (Path.GetFileNameWithoutExtension inputMdPath)
-          DeckMeta = None }
+          DeckMeta = None
+          TemplateLayoutGeometry = templateGeometry }
 
     mermaidInfo
 
@@ -63,7 +65,7 @@ let private countEmbeddedMermaidBlocks (parsed: ParseOutput list) =
     |> List.sumBy (function | MermaidBlock _ -> 1 | _ -> 0)
 
 /// Builds transitional `SourceData` from deck-ready parsed markdown, keeping `Markdown` empty until the final render step.
-let buildDeck (inputMdPath: string) (yaml: Map<string, string>) (parsed: ParseOutput list) : SourceData =
+let buildDeck (templateGeometry: TemplateLayoutGeometry option) (inputMdPath: string) (yaml: Map<string, string>) (parsed: ParseOutput list) : SourceData =
     let assetSummaries =
         [
             match countEmbeddedMermaidBlocks parsed with
@@ -71,7 +73,7 @@ let buildDeck (inputMdPath: string) (yaml: Map<string, string>) (parsed: ParseOu
             | mermaidCount -> yield "embedded Mermaid", mermaidCount
         ]
 
-    let deck = PreprocessDeck.buildDeck inputMdPath yaml parsed assetSummaries
+    let deck = PreprocessDeck.buildDeck templateGeometry inputMdPath yaml parsed assetSummaries
 
     { Deck = deck
       Markdown = ""
@@ -95,16 +97,17 @@ let preprocessMarkdown
         (run: string -> string -> unit)
         (mmdcCmd: string)
         (paths: MermaidAssetPaths)
+        (templateGeometry: TemplateLayoutGeometry option)
         (inputMdPath: string)
     : SourceData =
-    let mermaidInfo = getMermaidInfo run mmdcCmd paths inputMdPath
+    let mermaidInfo = getMermaidInfo run mmdcCmd paths templateGeometry inputMdPath
     let src = readMarkdown inputMdPath
     let yaml = extractYaml src
 
     src
     |> parseMarkdown
     |> collectBlocks
-    |> buildDeck inputMdPath yaml
+    |> buildDeck templateGeometry inputMdPath yaml
     |> createMermaidSvgs mermaidInfo
     |> renderMarkdown paths mermaidInfo
 
