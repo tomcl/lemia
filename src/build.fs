@@ -808,7 +808,6 @@ let configureTargets outputTempMd debugMeta logEnabled treeDirOverride testFilte
             | [ slide ] -> Some slide
             | x -> 
                 printfn "Multiple slide differences detected (%d), not jumping to edited slide." (List.length x); None
-            | _ -> None
 
     let watchExtensions =
         Set.ofList [ ".md"; ".mmd"; ".pptx"; ".png"; ".jpg"; ".jpeg"; ".svg" ]

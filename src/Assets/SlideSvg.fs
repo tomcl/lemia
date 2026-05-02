@@ -168,32 +168,70 @@ let private wrapText (maxChars: int) (text: string) =
 
         loop [] 0 words []
 
+/// Walk an element's descendant nodes flattening text content, but treating `<br>`
+/// elements as hard line breaks so that Mermaid `htmlLabels` markup like
+/// `<p><b>State change</b><br/>R3 := R1 + 5</p>` becomes two lines instead of being
+/// concatenated into "State changeR3 := R1 + 5" by XElement.Value.
+/// Returns (lines, hadExplicitBreak). The flag tells callers whether the source
+/// already had hard breaks: when true, Mermaid sized the foreignObject to fit each
+/// line as-is, so further width-based wrapping would be spurious.
+let private splitElementByBreaks (el: XElement) =
+    let lines = ResizeArray<string>()
+    let current = Text.StringBuilder()
+    let mutable hadBreak = false
+    let flush () =
+        let text = current.ToString() |> normalizeWhitespace
+        if not (String.IsNullOrWhiteSpace text) then lines.Add text
+        current.Clear() |> ignore
+
+    let rec walk (node: Xml.Linq.XNode) =
+        match node with
+        | :? XText as t -> current.Append t.Value |> ignore
+        | :? XElement as e when e.Name.LocalName = "br" ->
+            hadBreak <- true
+            flush ()
+        | :? XElement as e -> e.Nodes() |> Seq.iter walk
+        | _ -> ()
+
+    el.Nodes() |> Seq.iter walk
+    flush ()
+    List.ofSeq lines, hadBreak
+
 let private foreignObjectTextLines (fontSizePx: float) (fo: XElement) =
     let paragraphs =
         fo.Descendants()
         |> Seq.filter (fun el -> el.Name.LocalName = "p")
-        |> Seq.map (fun p -> p.Value |> normalizeWhitespace)
-        |> Seq.filter (String.IsNullOrWhiteSpace >> not)
         |> Seq.toList
 
-    let textBlocks =
+    let textBlocks, hadExplicitBreak =
         match paragraphs with
         | [] ->
-            let text = fo.Value |> normalizeWhitespace
-            if String.IsNullOrWhiteSpace text then [] else [ text ]
-        | xs -> xs
+            let lines, hadBreak = splitElementByBreaks fo
+            lines, hadBreak
+        | ps ->
+            let parts = ps |> List.map splitElementByBreaks
+            let allLines = parts |> List.collect fst
+            let anyBreak = parts |> List.exists snd || List.length ps > 1
+            allLines, anyBreak
 
-    let width =
-        match fo.Attribute(XName.Get "width") with
-        | null -> 0.0
-        | attr -> tryParseSvgLength attr.Value |> Option.defaultValue 0.0
+    if hadExplicitBreak then
+        // Mermaid sized the foreignObject to the longest line's natural width
+        // (white-space: nowrap), so the source-supplied breaks are the entire
+        // line layout — re-wrapping by character count would split lines that
+        // already fit.
+        textBlocks
+    else
+        let width =
+            match fo.Attribute(XName.Get "width") with
+            | null -> 0.0
+            | attr -> tryParseSvgLength attr.Value |> Option.defaultValue 0.0
 
-    let maxChars =
-        if width <= 0.0 then Int32.MaxValue
-        else width / (fontSizePx * 0.6) |> Math.Floor |> int
+        let maxChars =
+            if width <= 0.0 then Int32.MaxValue
+            else width / (fontSizePx * 0.6) |> Math.Floor |> int
 
-    textBlocks
-    |> List.collect (wrapText maxChars)
+        textBlocks
+        |> List.collect (wrapText maxChars)
 
 let private centeredTextBlock (className: string) (fontSizePx: float) (width: float) (height: float) (lines: string list) =
     if List.isEmpty lines then

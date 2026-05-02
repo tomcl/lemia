@@ -186,6 +186,112 @@ let private tryAdjustedScale (currentScale: MermaidScale) (targetFontSize: int) 
 
     if desiredScale.X > currentScale.X || desiredScale.Y > currentScale.Y then Some desiredScale else None
 
+/// Pass-2 inputs computed from a pass-1 measurement and effective deck metadata.
+/// `WrappingWidth` is in SVG px; `InputFontSize` in px.
+type private Pass2Plan =
+    { WrappingWidth: float
+      InputFontSize: int
+      PredictedFit: float
+      AspectRatio: float
+      Pass1Fit: float }
+
+/// Decide whether pass 2 should run, and if so what (wrap, font) to use.
+/// Returns None when pass 1 alone is sufficient.
+let private planPass2
+        (target: MermaidGeometry)
+        (pass1Size: XYSize)
+        (targetFontSize: int)
+        (meta: DeckMetaData) =
+    if not meta.GlobalMermaidSizeUp then
+        None
+    else
+        let pPtW = target.WidthCm * 72.0 / 2.54
+        let pPtH = target.HeightCm * 72.0 / 2.54
+        let aspectPl = target.WidthCm / target.HeightCm
+        let aspectSvg = pass1Size.X / pass1Size.Y
+        let aspectRatio = aspectPl / aspectSvg
+        let pass1Fit = svgUnitToPtScale target pass1Size
+        let predFit = sqrt (pPtW * pPtH / (pass1Size.X * pass1Size.Y))
+
+        let wrapMultPct = meta.GlobalMermaidWrapMult
+        let fontMultPct = meta.GlobalMermaidFontMult
+        let aspectTol = mermaidDefaults.AspectTolerance
+        let fitTol = 0.05
+
+        let aspectMismatch = abs (log aspectRatio) > log (1.0 + aspectTol)
+        let fitMismatch = abs (pass1Fit - 1.0) > fitTol
+        let userTweak = wrapMultPct <> 100 || fontMultPct <> 100
+
+        if not (aspectMismatch || fitMismatch || userTweak) then
+            None
+        else
+            let wrapBase = mermaidDefaults.WrappingWidth
+            let wrapHeuristic = wrapBase * sqrt aspectRatio
+            let wrapWithMult = wrapHeuristic * float wrapMultPct / 100.0
+            let wrapMin = wrapBase * mermaidDefaults.MinWrappingWidthFactor
+            let wrapMax = wrapBase * mermaidDefaults.MaxWrappingWidthFactor
+            let wrap2 = wrapWithMult |> max wrapMin |> min wrapMax
+
+            let fontHeuristic = float targetFontSize / predFit
+            let fontWithMult = fontHeuristic * float fontMultPct / 100.0
+            let font2 =
+                fontWithMult
+                |> max (float meta.GlobalMermaidMinScaledFontSize)
+                |> min (float meta.GlobalMermaidMaxInputFontSize)
+                |> Math.Round
+                |> int
+
+            Some
+                { WrappingWidth = wrap2
+                  InputFontSize = font2
+                  PredictedFit = predFit
+                  AspectRatio = aspectRatio
+                  Pass1Fit = pass1Fit }
+
+/// Apply final uniform pad so apparent_pt → target if there's slack, then handle overflow
+/// via the existing shrink-scale fallback. Returns (path, created, scale, errPct).
+let private finaliseRender
+        (info: MermaidMarkdownInfo)
+        (slide: ParsedSlide option)
+        (mmd: MermaidBlockData)
+        (target: MermaidGeometry)
+        (slideText: string)
+        (targetFontSize: int)
+        (inputFontSize: int)
+        (wrappingWidthOpt: float option)
+        (renderedPath: string)
+        (renderedCreated: bool)
+        (requestedScale: MermaidScale) =
+    let renderedSize = viewportSize renderedPath
+    let fitScale = apparentFontSize inputFontSize target renderedSize / float targetFontSize
+    let autoScale =
+        if fitScale > 1.0 then
+            { X = quantizeScale fitScale; Y = quantizeScale fitScale }
+        else
+            unitScale
+    let baseScale = mergeScale requestedScale autoScale
+    let baseResult = addSvgVariantToCache info slide mmd.MermaidText inputFontSize wrappingWidthOpt baseScale.X baseScale.Y
+    let baseSize = viewportSize baseResult.Path
+    let baseErrPct = fontSizeErrorPct targetFontSize inputFontSize target baseSize
+    let tolPct = mermaidDefaults.PositiveSizeErrorTolerance * 100.0
+
+    if baseErrPct > tolPct then
+        match tryAdjustedScale baseScale targetFontSize inputFontSize target baseSize with
+        | Some finalScale ->
+            let final = addSvgVariantToCache info slide mmd.MermaidText inputFontSize wrappingWidthOpt finalScale.X finalScale.Y
+            let finalErrPct = fontSizeErrorPct targetFontSize inputFontSize target (viewportSize final.Path)
+
+            if finalErrPct > tolPct then
+                let message = $"Mermaid autosizing produced an unexpected positive size error of {finalErrPct:F1}%% after scaling on {slideText}. Try simplifying the diagram or adjusting fontSize."
+                raiseStandardErrorSameMessage SvgProcessingError message
+
+            final.Path, final.Created || baseResult.Created, finalScale, Some finalErrPct
+        | None ->
+            let message = $"Mermaid autosizing could not eliminate a size overflow of {baseErrPct:F1}%% on {slideText}. Simplify the diagram content, reduce fontSize, or increase colwidth for this slide."
+            raiseStandardErrorSameMessage SvgProcessingError message
+    else
+        baseResult.Path, baseResult.Created, baseScale, Some baseErrPct
+
 let renderMermaidSvg
         (info: MermaidMarkdownInfo)
         (deckMeta: DeckMetaData option)
@@ -216,24 +322,7 @@ let renderMermaidSvg
     let requestedScale =
         let s = mmd.ScaleOpt |> Option.defaultValue 1.0 |> quantizeScale
         { X = s; Y = s }
-    let rawBase = addSvgVariantToCache info slide mmd.MermaidText targetFontSize 1.0 1.0
-    let rawSize = viewportSize rawBase.Path
-    // Aspect-fit padding is no longer applied here — mermaid SVGs are cached at their
-    // natural aspect and `PptxLayout.applyTargetBoundsInAllSlides` aspect-fits the pic
-    // shape at insertion time. We still drive font auto-sizing from the target geometry
-    // so the rendered text-per-cm matches the placeholder area.
-    let fitScale =
-        geometryOpt
-        |> Option.map (fun target -> apparentFontSize targetFontSize target rawSize / float targetFontSize)
-        |> Option.defaultValue 1.0
-    let autoScale =
-        if fitScale > 1.0 then
-            { X = quantizeScale fitScale
-              Y = quantizeScale fitScale }
-        else
-            unitScale
-    let baseScale = mergeScale requestedScale autoScale
-    let baseResult = addSvgVariantToCache info slide mmd.MermaidText targetFontSize baseScale.X baseScale.Y
+    let pass1 = addSvgVariantToCache info slide mmd.MermaidText targetFontSize None 1.0 1.0
 
     let mkResult path created iteration inputFont scale errOpt =
         { Path = path
@@ -250,61 +339,24 @@ let renderMermaidSvg
         match geometryOpt, deckMeta with
         | None, _
         | _, None ->
-            mkResult baseResult.Path baseResult.Created 1 targetFontSize baseScale None
+            mkResult pass1.Path pass1.Created 1 targetFontSize requestedScale None
         | Some target, Some _ when mmd.FontSizePxOpt.IsSome ->
-            let errPct = fontSizeErrorPct targetFontSize targetFontSize target (viewportSize baseResult.Path)
-            mkResult baseResult.Path baseResult.Created 1 targetFontSize baseScale (Some errPct)
+            let path, created, scale, errPct =
+                finaliseRender info slide mmd target slideText targetFontSize targetFontSize None pass1.Path pass1.Created requestedScale
+            mkResult path created 1 targetFontSize scale errPct
         | Some target, Some meta ->
-            let tolPct = DefaultParameters.mermaidDefaults.PositiveSizeErrorTolerance * 100.0
-            let initialSize = viewportSize baseResult.Path
-            let initialErrPct = fontSizeErrorPct targetFontSize targetFontSize target initialSize
+            let pass1Size = viewportSize pass1.Path
 
-            if initialErrPct > tolPct then
-                match tryAdjustedScale baseScale targetFontSize targetFontSize target initialSize with
-                | Some finalScale ->
-                    let final = addSvgVariantToCache info slide mmd.MermaidText targetFontSize finalScale.X finalScale.Y
-                    let finalErrPct = fontSizeErrorPct targetFontSize targetFontSize target (viewportSize final.Path)
-
-                    if finalErrPct > tolPct then
-                        let message = $"Mermaid autosizing produced an unexpected positive size error of {finalErrPct:F1}%% after scaling on {slideText}. Try simplifying the diagram or adjusting fontSize."
-                        raiseStandardErrorSameMessage SvgProcessingError message
-
-                    mkResult final.Path final.Created 2 targetFontSize finalScale (Some finalErrPct)
-                | None ->
-                    let message = $"Mermaid autosizing could not eliminate a size overflow of {initialErrPct:F1}%% on {slideText}. Simplify the diagram content, reduce fontSize, or increase colwidth for this slide."
-                    raiseStandardErrorSameMessage SvgProcessingError message
-            elif initialErrPct < -5.0 then
-                let fit = svgUnitToPtScale target initialSize
-                let desiredInputFontSize = float targetFontSize / fit |> Math.Ceiling |> int
-                let actualInputFontSize =
-                    desiredInputFontSize
-                    |> clampFontSize meta.GlobalMermaidMinScaledFontSize meta.GlobalMermaidMaxInputFontSize
-
-                if actualInputFontSize > targetFontSize then
-                    let rerendered = addSvgVariantToCache info slide mmd.MermaidText actualInputFontSize baseScale.X baseScale.Y
-                    let rerenderedSize = viewportSize rerendered.Path
-                    let rerenderedErrPct = fontSizeErrorPct targetFontSize actualInputFontSize target rerenderedSize
-
-                    if rerenderedErrPct > tolPct then
-                        match tryAdjustedScale baseScale targetFontSize actualInputFontSize target rerenderedSize with
-                        | Some finalScale ->
-                            let final = addSvgVariantToCache info slide mmd.MermaidText actualInputFontSize finalScale.X finalScale.Y
-                            let finalErrPct = fontSizeErrorPct targetFontSize actualInputFontSize target (viewportSize final.Path)
-
-                            if finalErrPct > tolPct then
-                                let message = $"Mermaid autosizing produced an unexpected positive size error of {finalErrPct:F1}%% after font adjustment on {slideText}. Try simplifying the diagram or adjusting fontSize."
-                                raiseStandardErrorSameMessage SvgProcessingError message
-
-                            mkResult final.Path final.Created 2 actualInputFontSize finalScale (Some finalErrPct)
-                        | None ->
-                            let message = $"Mermaid autosizing could not eliminate a size overflow of {rerenderedErrPct:F1}%% after font adjustment on {slideText}. Simplify the diagram content or increase colwidth for this slide."
-                            raiseStandardErrorSameMessage SvgProcessingError message
-                    else
-                        mkResult rerendered.Path rerendered.Created 2 actualInputFontSize baseScale (Some rerenderedErrPct)
-                else
-                    mkResult baseResult.Path baseResult.Created 1 targetFontSize baseScale (Some initialErrPct)
-            else
-                mkResult baseResult.Path baseResult.Created 1 targetFontSize baseScale (Some initialErrPct)
+            match planPass2 target pass1Size targetFontSize meta with
+            | None ->
+                let path, created, scale, errPct =
+                    finaliseRender info slide mmd target slideText targetFontSize targetFontSize None pass1.Path pass1.Created requestedScale
+                mkResult path created 1 targetFontSize scale errPct
+            | Some plan ->
+                let pass2 = addSvgVariantToCache info slide mmd.MermaidText plan.InputFontSize (Some plan.WrappingWidth) 1.0 1.0
+                let path, created, scale, errPct =
+                    finaliseRender info slide mmd target slideText targetFontSize plan.InputFontSize (Some plan.WrappingWidth) pass2.Path pass2.Created requestedScale
+                mkResult path (created || pass2.Created) 2 plan.InputFontSize scale errPct
 
     if finalResult.Created && mmd.FontSizePxOpt.IsNone && deckMeta.IsSome && geometryOpt.IsSome then
         printMermaidRenderSummary finalResult

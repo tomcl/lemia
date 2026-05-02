@@ -34,6 +34,9 @@ Supported metadata:
 - `mermaidfontsize=<n>` sets the Mermaid font size.
 - `mermaidminfontsize=<n>` sets the Mermaid minimum font size.
 - `mermaidmaxfontsize=<n>` sets the Mermaid maximum font size.
+- `mermaidwrapmult=<n>` percent multiplier on the autosize-chosen Mermaid wrappingWidth (100 = heuristic value, 50 = halved, 200 = doubled).
+- `mermaidfontmult=<n>` percent multiplier on the autosize-chosen pass-2 input font size (100 = heuristic value).
+- `mermaidsizeup` / `mermaidsizeup=no` enables (default) or disables the aspect-aware second Mermaid autosize pass for the slide.
 - `table<tableIndex>col<colIndex>=<n>` sets one table column width percentage, for example `table1col2=30`.
 - `lhsbig` (two-column slides only) expands the left main placeholder upward to align with the title's top, and shrinks the title to span only the right main placeholder.
 - `rhsbig` (two-column slides only) expands the right main placeholder upward to align with the title's top, and shrinks the title to span only the left main placeholder.
@@ -50,6 +53,8 @@ Examples:
 - `<!-- fontadjustlhs=-8 fontadjustrhs=4 -->`
 - `<!-- codefontsize=15 -->`
 - `<!-- mermaidfontsize=20 mermaidminfontsize=14 mermaidmaxfontsize=24 -->`
+- `<!-- mermaidwrapmult=150 -->`
+- `<!-- mermaidfontmult=120 mermaidsizeup=no -->`
 - `<!-- colwidth=45 -->`
 - `<!-- table1col1=20 table1col2=50 table1col3=30 -->`
 - `<!-- table2col1=25 table2col2=75 -->`
@@ -230,6 +235,35 @@ let (|MatchBoolKey|_|) (key: string) (words : string list) : string list option 
     let found, rest = List.partition (fun k -> k = key) words
     if found = [] then None else Some rest
 
+/// Match `key=yes|no|true|false|on|off|1|0` (after the `=` has been split into separate words).
+/// Bare `key` (no value) means true, matching the convention of `MatchBoolKey`.
+let (|ProcessBoolKey|_|) (key: string) (words : string list) : (bool * string list) option =
+    let pairs = List.pairwise words
+    let pairIdx = pairs |> List.tryFindIndex (fun (k, _) -> k = key)
+
+    let valueAfterKey idx =
+        let _, v = pairs.[idx]
+        match v.Trim().ToLowerInvariant() with
+        | "true" | "yes" | "on" | "1" -> Some true
+        | "false" | "no" | "off" | "0" -> Some false
+        | _ -> None
+
+    match pairIdx with
+    | Some idx ->
+        match valueAfterKey idx with
+        | Some b -> Some(b, words[0..idx - 1] @ words[idx + 2..])
+        | None ->
+            // The `key` is followed by something that isn't a bool literal — could be the
+            // start of the next metadata token. Treat as bare presence (true).
+            let i = List.findIndex (fun w -> w = key) words
+            Some(true, words[0..i - 1] @ words[i + 1..])
+    | None ->
+        if List.tryLast words = Some key then
+            let i = List.findIndex (fun w -> w = key) words
+            Some(true, words[0..i - 1])
+        else
+            None
+
 /// Parses one HTML-comment metadata payload into structured slide metadata.
 let parseMetaLine (line: string) : SlideMeta =
     let failIfRepeated (key: string) (words: string list) =
@@ -247,7 +281,7 @@ let parseMetaLine (line: string) : SlideMeta =
             .ToLower()
             .Split([|' '; '\t'|], StringSplitOptions.RemoveEmptyEntries)
             |> Array.toList
-            |> failIfAnyRepeats ["tree";"treeindex"; "treewidth"; "colwidth"; "startindex"; "lineheight"; "paragraphspace"; "bulletspace"; "fontadjust"; "fontadjustlhs"; "fontadjustrhs"; "textfontsize"; "codefontsize"; "tablefontsize"; "mermaidfontsize"; "mermaidminfontsize"; "mermaidmaxfontsize"; "lhsbig"; "rhsbig"]
+            |> failIfAnyRepeats ["tree";"treeindex"; "treewidth"; "colwidth"; "startindex"; "lineheight"; "paragraphspace"; "bulletspace"; "fontadjust"; "fontadjustlhs"; "fontadjustrhs"; "textfontsize"; "codefontsize"; "tablefontsize"; "mermaidfontsize"; "mermaidminfontsize"; "mermaidmaxfontsize"; "mermaidwrapmult"; "mermaidfontmult"; "mermaidsizeup"; "lhsbig"; "rhsbig"]
 
     let rec parse (acc: SlideMeta) (words: string list) =
         match words with
@@ -292,6 +326,12 @@ let parseMetaLine (line: string) : SlideMeta =
             parse { acc with MermaidMinFontSize = Some v } rest
         | ProcessKey false 100 "mermaidmaxfontsize" (Some v, rest) ->
             parse { acc with MermaidMaxFontSize = Some v } rest
+        | ProcessIntRangeKey 10 1000 false "mermaidwrapmult" (Some v, rest) ->
+            parse { acc with MermaidWrapMult = Some v } rest
+        | ProcessIntRangeKey 10 1000 false "mermaidfontmult" (Some v, rest) ->
+            parse { acc with MermaidFontMult = Some v } rest
+        | ProcessBoolKey "mermaidsizeup" (b, rest) ->
+            parse { acc with MermaidSizeUp = Some b } rest
         | ProcessKey false Int32.MaxValue "startindex" (Some v, rest) ->
             parse { acc with StartIndex = Some v } rest
         | ProcessKey false 100 "colwidth" (Some v, rest) ->
@@ -403,6 +443,9 @@ let deckMetaOverridesFromYaml (yaml: Map<string, string>) : DeckMetaOverrides =
         GlobalMermaidFontSizeOverride = tryFindYamlInt yaml "mermaidfontsize"
         GlobalMermaidMinScaledFontSizeOverride = tryFindYamlInt yaml "mermaidminfontsize"
         GlobalMermaidMaxInputFontSizeOverride = tryFindYamlInt yaml "mermaidmaxfontsize"
+        GlobalMermaidWrapMultOverride = tryFindYamlInt yaml "mermaidwrapmult"
+        GlobalMermaidFontMultOverride = tryFindYamlInt yaml "mermaidfontmult"
+        GlobalMermaidSizeUpOverride = tryFindYamlBoolOpt yaml "mermaidsizeup"
         AutoCorrectWarningsOverride = tryFindYamlBoolOpt yaml "autocorrectwarnings"
         AutosizeEnabledOverride = tryFindYamlBoolOpt yaml "autosize" }
 

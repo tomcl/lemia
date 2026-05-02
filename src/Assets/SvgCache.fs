@@ -68,15 +68,11 @@ let private cacheDebugPrefix (info: MermaidMarkdownInfo) (slide: ParsedSlide opt
     | _ ->
         ""
 
-let private addMermaidFrontMatter (fontSize: int) (mermaidText: string) =
-    let fontSizeIncrease = float fontSize / float mermaidDefaults.FontSizePx
-    let wrappingWidth =
-        mermaidDefaults.WrappingWidth
-        * (fontSizeIncrease / (1.0 + (fontSizeIncrease - 1.0) / mermaidDefaults.DynamicWrappingIncreaseDivisor))
+let private addMermaidFrontMatter (wrappingWidthOpt: float option) (fontSize: int) (mermaidText: string) =
     let wrappingWidthText =
-        if mermaidDefaults.DynamicWrappingIncreaseDivisor >= 1.0 then
-            $"""wrappingWidth: {wrappingWidth.ToString("0.###", CultureInfo.InvariantCulture)}"""
-        else ""
+        match wrappingWidthOpt with
+        | Some wrap -> $"""wrappingWidth: {wrap.ToString("0.###", CultureInfo.InvariantCulture)}"""
+        | None -> ""
 
     $"""---
 config:
@@ -101,6 +97,7 @@ let addSvgVariantToCache
         (slide: ParsedSlide option)
         (mermaidText: string)
         (fontSize: int)
+        (wrappingWidthOpt: float option)
         (xScale: float)
         (yScale: float)
     : SvgVariantResult =
@@ -113,7 +110,7 @@ let addSvgVariantToCache
     ensureDir info.MermaidCacheDir
 
     let actualScale = quantizeScale2 scale
-    let configuredText = addMermaidFrontMatter fontSize mermaidText
+    let configuredText = addMermaidFrontMatter wrappingWidthOpt fontSize mermaidText
     let hash = getHash256 configuredText
     let prefix = cacheDebugPrefix info slide
     let baseStem = cacheStem prefix hash fontSize unitScale
@@ -162,5 +159,5 @@ let addSVGToCacheIfNeeded
         (xScale: float)
         (yScale: float)
     : string =
-    addSvgVariantToCache info None mermaidText fontSize xScale yScale
+    addSvgVariantToCache info None mermaidText fontSize None xScale yScale
     |> _.Path

@@ -39,10 +39,16 @@ type MermaidDefaults =
       PositiveSizeErrorTolerance: float
       /// Mermaid layout engine name passed through front matter.
       LayoutType: string
-      /// Base wrapping width used when generating Mermaid front matter.
+      /// Base wrapping width (in SVG px) used as the reference value for the
+      /// aspect-aware autosize heuristic. Pass 1 renders without explicitly setting
+      /// `wrappingWidth`, so this only governs pass-2 wrap calculations.
       WrappingWidth: float
-      /// Reserved divisor for future dynamic wrapping-width adjustment.
-      DynamicWrappingIncreaseDivisor: float }
+      /// Lower bound on the autosize-chosen wrappingWidth, as a fraction of `WrappingWidth`.
+      MinWrappingWidthFactor: float
+      /// Upper bound on the autosize-chosen wrappingWidth, as a fraction of `WrappingWidth`.
+      MaxWrappingWidthFactor: float
+      /// Aspect-ratio mismatch tolerance before pass 2 is triggered (e.g. 0.15 = 15%).
+      AspectTolerance: float }
 
 type MermaidSvgDefaults =
     { /// Approximate line-height multiple used when post-processing wrapped Mermaid SVG text.
@@ -93,7 +99,9 @@ let mermaidDefaults: MermaidDefaults =
       PositiveSizeErrorTolerance = 0.01
       LayoutType = "elk"
       WrappingWidth = 200.0
-      DynamicWrappingIncreaseDivisor = 0.0 }
+      MinWrappingWidthFactor = 0.5
+      MaxWrappingWidthFactor = 4.0
+      AspectTolerance = 0.15 }
 
 let mermaidSvgDefaults: MermaidSvgDefaults =
     { WrappedLineHeight = 1.20
@@ -149,6 +157,9 @@ let deckDefaults: DeckMetaData =
       GlobalMermaidFontSize = 14
       GlobalMermaidMinScaledFontSize = mermaidDefaults.MinScaledFont
       GlobalMermaidMaxInputFontSize = mermaidDefaults.MaxInputFont
+      GlobalMermaidWrapMult = 100
+      GlobalMermaidFontMult = 100
+      GlobalMermaidSizeUp = true
       AutoCorrectWarnings = false
       AutosizeEnabled = true }
 

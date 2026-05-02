@@ -140,6 +140,14 @@ type SlideMeta = {
     MermaidFontSize: int option
     MermaidMinFontSize: int option
     MermaidMaxFontSize: int option
+    /// Multiplier (in percent) applied to the autosize-chosen wrappingWidth.
+    /// 100 = use heuristic value as-is; 50 = halve; 200 = double. Forces pass 2 when ≠ 100.
+    MermaidWrapMult: int option
+    /// Multiplier (in percent) applied to the autosize-chosen pass-2 input font size.
+    /// 100 = heuristic as-is. Forces pass 2 when ≠ 100.
+    MermaidFontMult: int option
+    /// When false, skip pass-2 autosize entirely (pass 1 + uniform fit only).
+    MermaidSizeUp: bool option
     TableWidthAdjust: TableWidth list
     TableColAdjust: TableCol list
     /// Two-column slide only: expand the left main placeholder upward to align with
@@ -167,6 +175,9 @@ module SlideMeta =
           MermaidFontSize = None
           MermaidMinFontSize = None
           MermaidMaxFontSize = None
+          MermaidWrapMult = None
+          MermaidFontMult = None
+          MermaidSizeUp = None
           TableWidthAdjust = []
           TableColAdjust = []
           LhsBig = false
@@ -225,6 +236,18 @@ module SlideMeta =
 
                 match md.MermaidMaxFontSize with
                 | Some size -> yield sprintf "mermaid max font size: %d" size
+                | None -> ()
+
+                match md.MermaidWrapMult with
+                | Some pct -> yield sprintf "mermaid wrap mult: %d%%" pct
+                | None -> ()
+
+                match md.MermaidFontMult with
+                | Some pct -> yield sprintf "mermaid font mult: %d%%" pct
+                | None -> ()
+
+                match md.MermaidSizeUp with
+                | Some sizeUp -> yield sprintf "mermaid size-up: %s" (if sizeUp then "yes" else "no")
                 | None -> ()
 
                 match md.TableWidthAdjust with
@@ -365,6 +388,12 @@ type DeckMetaOverrides =
       GlobalMermaidMinScaledFontSizeOverride: int option
       /// Authored YAML override for global Mermaid maximum font size.
       GlobalMermaidMaxInputFontSizeOverride: int option
+      /// Authored YAML override for global Mermaid wrapping-width multiplier (percent).
+      GlobalMermaidWrapMultOverride: int option
+      /// Authored YAML override for global Mermaid pass-2 font multiplier (percent).
+      GlobalMermaidFontMultOverride: int option
+      /// Authored YAML override for global Mermaid size-up enable flag.
+      GlobalMermaidSizeUpOverride: bool option
       /// Authored YAML override for whether warning auto-correction is enabled.
       AutoCorrectWarningsOverride: bool option
       /// Authored YAML override for whether text placeholder autosizing is enabled.
@@ -386,6 +415,9 @@ module DeckMetaOverrides =
           GlobalMermaidFontSizeOverride = None
           GlobalMermaidMinScaledFontSizeOverride = None
           GlobalMermaidMaxInputFontSizeOverride = None
+          GlobalMermaidWrapMultOverride = None
+          GlobalMermaidFontMultOverride = None
+          GlobalMermaidSizeUpOverride = None
           AutoCorrectWarningsOverride = None
           AutosizeEnabledOverride = None }
 
@@ -410,6 +442,12 @@ type DeckMetaData =
       GlobalMermaidFontSize: int
       GlobalMermaidMinScaledFontSize: int
       GlobalMermaidMaxInputFontSize: int
+      /// Effective deck-level Mermaid wrappingWidth multiplier (percent). Default 100.
+      GlobalMermaidWrapMult: int
+      /// Effective deck-level Mermaid pass-2 font multiplier (percent). Default 100.
+      GlobalMermaidFontMult: int
+      /// When false, the deck disables pass-2 mermaid autosize globally.
+      GlobalMermaidSizeUp: bool
       AutoCorrectWarnings: bool
       AutosizeEnabled: bool
     }
@@ -434,6 +472,9 @@ module DeckMetaData =
             GlobalMermaidFontSize = overrides.GlobalMermaidFontSizeOverride |> Option.defaultValue defaults.GlobalMermaidFontSize
             GlobalMermaidMinScaledFontSize = overrides.GlobalMermaidMinScaledFontSizeOverride |> Option.defaultValue defaults.GlobalMermaidMinScaledFontSize
             GlobalMermaidMaxInputFontSize = overrides.GlobalMermaidMaxInputFontSizeOverride |> Option.defaultValue defaults.GlobalMermaidMaxInputFontSize
+            GlobalMermaidWrapMult = overrides.GlobalMermaidWrapMultOverride |> Option.defaultValue defaults.GlobalMermaidWrapMult
+            GlobalMermaidFontMult = overrides.GlobalMermaidFontMultOverride |> Option.defaultValue defaults.GlobalMermaidFontMult
+            GlobalMermaidSizeUp = overrides.GlobalMermaidSizeUpOverride |> Option.defaultValue defaults.GlobalMermaidSizeUp
             AutoCorrectWarnings = overrides.AutoCorrectWarningsOverride |> Option.defaultValue defaults.AutoCorrectWarnings
             AutosizeEnabled = overrides.AutosizeEnabledOverride |> Option.defaultValue defaults.AutosizeEnabled }
 
@@ -451,7 +492,10 @@ module DeckMetaData =
                 GlobalTextBulletSpacingFraction = slideMeta.BulletSpace |> Option.defaultValue deckMeta.GlobalTextBulletSpacingFraction
                 GlobalMermaidFontSize = slideMeta.MermaidFontSize |> Option.defaultValue deckMeta.GlobalMermaidFontSize
                 GlobalMermaidMinScaledFontSize = slideMeta.MermaidMinFontSize |> Option.defaultValue deckMeta.GlobalMermaidMinScaledFontSize
-                GlobalMermaidMaxInputFontSize = slideMeta.MermaidMaxFontSize |> Option.defaultValue deckMeta.GlobalMermaidMaxInputFontSize }
+                GlobalMermaidMaxInputFontSize = slideMeta.MermaidMaxFontSize |> Option.defaultValue deckMeta.GlobalMermaidMaxInputFontSize
+                GlobalMermaidWrapMult = slideMeta.MermaidWrapMult |> Option.defaultValue deckMeta.GlobalMermaidWrapMult
+                GlobalMermaidFontMult = slideMeta.MermaidFontMult |> Option.defaultValue deckMeta.GlobalMermaidFontMult
+                GlobalMermaidSizeUp = slideMeta.MermaidSizeUp |> Option.defaultValue deckMeta.GlobalMermaidSizeUp }
 
     let pptSlideNumber (logicalSlideNumber: int) (meta: DeckMetaData) =
         if logicalSlideNumber <= 0 then None
@@ -473,7 +517,9 @@ module DeckMetaData =
               "tablefontsize", meta.Overrides.GlobalTableFontSizeOverride
               "mermaidfontsize", meta.Overrides.GlobalMermaidFontSizeOverride
               "mermaidminfontsize", meta.Overrides.GlobalMermaidMinScaledFontSizeOverride
-              "mermaidmaxfontsize", meta.Overrides.GlobalMermaidMaxInputFontSizeOverride ]
+              "mermaidmaxfontsize", meta.Overrides.GlobalMermaidMaxInputFontSizeOverride
+              "mermaidwrapmult", meta.Overrides.GlobalMermaidWrapMultOverride
+              "mermaidfontmult", meta.Overrides.GlobalMermaidFontMultOverride ]
             |> List.choose (fun (key, valueOpt) ->
                 valueOpt |> Option.map (fun value -> ( key, string value )))
 
@@ -486,7 +532,8 @@ module DeckMetaData =
 
         let boolEntries =
             [ "autocorrectwarnings", meta.Overrides.AutoCorrectWarningsOverride
-              "autosize", meta.Overrides.AutosizeEnabledOverride ]
+              "autosize", meta.Overrides.AutosizeEnabledOverride
+              "mermaidsizeup", meta.Overrides.GlobalMermaidSizeUpOverride ]
             |> List.choose (fun (key, valueOpt) ->
                 valueOpt |> Option.map (fun value -> ( key, if value then "true" else "false" )))
 
