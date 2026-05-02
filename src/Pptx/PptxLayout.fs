@@ -445,27 +445,61 @@ let private applyTargetBoundsInSlide
     // identical bounds), then apply targets.
     let classified = classifyMainShapes layout targets mainShapesInOrder
 
-    for (shape, bounds, region) in classified do
-        match mainTargetForRegion targets region with
-        | None -> ()
-        | Some target ->
-            let isBig = isBigForRegion slideMeta region
-            if shape.Name.LocalName = "pic" then
-                let aspectOpt =
-                    picRId shape
-                    |> Option.bind (tryResolveMediaPath slidePath)
-                    |> Option.bind tryReadImageAspect
-                match aspectOpt with
-                | Some imgAspect ->
-                    let fitted = fitPicToTarget target isBig imgAspect
-                    if setBoundsIfChanged shape fitted bounds then changed <- true
-                | None ->
-                    if setBoundsIfChanged shape target bounds then changed <- true
-            else
-                if setBoundsIfChanged shape target bounds then changed <- true
-                if isTableGraphicFrameShape shape && bounds.Cx <> target.Cx then
-                    if PptxTables.scaleTableColumnsForWidthChange shape bounds.Cx target.Cx then
-                        changed <- true
+    // Group by region. When Pandoc emits more than one shape in the same column
+    // (e.g. an RHS column containing a text placeholder above a mermaid pic),
+    // every shape would otherwise receive the full region target and collapse on
+    // top of each other. For multi-shape regions, build a per-shape sub-target:
+    // pick up the metadata-driven X/Cx from `computeTargetBounds`, translate Y
+    // by the region-Y delta, and keep Cy from Pandoc. This preserves Pandoc's
+    // vertical stacking (text gets its natural body height, pic stays at its
+    // aspect-fit height) while applying the new column width and any upward
+    // expansion from lhsbig/rhsbig.
+    let shapesByRegion =
+        classified |> List.groupBy (fun (_, _, region) -> region)
+
+    let shapeWithSubTarget : (XElement * ShapeBounds * TargetBounds * ContentRegion * bool) list =
+        shapesByRegion
+        |> List.collect (fun (region, members) ->
+            match mainTargetForRegion targets region with
+            | None -> []
+            | Some target ->
+                let isMulti = List.length members > 1
+                let pandocTop = members |> List.map (fun (_, b, _) -> b.Y) |> List.min
+                let yDelta = target.Y - pandocTop
+
+                members
+                |> List.map (fun (shape, bounds, _) ->
+                    let subTarget =
+                        if not isMulti then target
+                        else
+                            { X = target.X
+                              Y = bounds.Y + yDelta
+                              Cx = target.Cx
+                              Cy = bounds.Cy }
+                    (shape, bounds, subTarget, region, isMulti)))
+
+    for (shape, bounds, subTarget, region, isMulti) in shapeWithSubTarget do
+        // `isBig` opens the region upward when lhsbig/rhsbig is set. For multi-shape
+        // regions the sub-target already encodes proportional vertical placement, so
+        // disable the big-side centering — otherwise pics would be re-centered inside
+        // their proportional slot and lose the stacking.
+        let isBig = (not isMulti) && isBigForRegion slideMeta region
+        if shape.Name.LocalName = "pic" then
+            let aspectOpt =
+                picRId shape
+                |> Option.bind (tryResolveMediaPath slidePath)
+                |> Option.bind tryReadImageAspect
+            match aspectOpt with
+            | Some imgAspect ->
+                let fitted = fitPicToTarget subTarget isBig imgAspect
+                if setBoundsIfChanged shape fitted bounds then changed <- true
+            | None ->
+                if setBoundsIfChanged shape subTarget bounds then changed <- true
+        else
+            if setBoundsIfChanged shape subTarget bounds then changed <- true
+            if isTableGraphicFrameShape shape && bounds.Cx <> subTarget.Cx then
+                if PptxTables.scaleTableColumnsForWidthChange shape bounds.Cx subTarget.Cx then
+                    changed <- true
 
     if changed then slideDoc.Save slidePath
 
