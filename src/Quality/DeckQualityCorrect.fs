@@ -481,18 +481,25 @@ let applyFontSizesInAllSlides (cache: MeasureCache) (state: PresentationPostProc
     else
         let slideKeyPrefixes = buildSlideKeyPrefixes state
 
-        let additions =
-            (Map.empty<string, PlaceholderMeasurement>, slideFilesByNumber state.UnzipDir)
-            ||> Array.fold (fun additionsAcc (slideNumber, slidePath) ->
+        // Per-slide work is independent: each slide reads/writes its own XML file,
+        // shares only the immutable input `cache`, and produces its own additions
+        // map. Run them in parallel, then merge — additions from different slides
+        // can collide on a key only if their content is identical, in which case
+        // measurement is deterministic and the duplicate computation is harmless.
+        let perSlideAdditions =
+            slideFilesByNumber state.UnzipDir
+            |> Array.Parallel.map (fun (slideNumber, slidePath) ->
                 let slidePaths =
                     { RootDir = state.UnzipDir
                       SlidePath = slidePath }
 
                 let slideKeyOpt = Map.tryFind slideNumber slideKeyPrefixes
-                let cacheView = mergeMeasureCaches cache additionsAcc
                 let _changed, slideAdditions =
-                    applyFontSizingInSlide cacheView slideKeyOpt deckMeta slideMdMap slideNumber slidePaths state.Log
-                mergeMeasureCaches additionsAcc slideAdditions)
+                    applyFontSizingInSlide cache slideKeyOpt deckMeta slideMdMap slideNumber slidePaths state.Log
+                slideAdditions)
+
+        let additions =
+            (Map.empty, perSlideAdditions) ||> Array.fold mergeMeasureCaches
 
         state, mergeMeasureCaches cache additions
 
