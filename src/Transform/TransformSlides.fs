@@ -176,6 +176,9 @@ let discoverToolPaths () =
       MmdcCmd = resolved "DECASLIDES_MMDC" (mmdcCandidates ()) "mmdc" }
 
 /// Rebuilds one markdown presentation when its inputs, assets, or tree-image directory have changed.
+/// `measureCache` is threaded in/out so that watch-mode rebuilds reuse text-placeholder
+/// measurements from prior builds; for unchanged slides this turns the autosize stage into
+/// near-zero work.
 let rebuildOnePresentation
     (sharedDependencies: seq<string>)
     (toolPaths: ToolPaths)
@@ -184,8 +187,8 @@ let rebuildOnePresentation
     (debugMeta: bool)
     (logEnabled: bool)
     (treeDirOverride: string option)
-    ((state, rebuilt): BuildState * (string * Deck) list)
-    (md: string) : Result<BuildState * (string * Deck) list, PresentationBuildError> =
+    ((state, measureCache, rebuilt): BuildState * PptxFonts.MeasureCache * (string * Deck) list)
+    (md: string) : Result<BuildState * PptxFonts.MeasureCache * (string * Deck) list, PresentationBuildError> =
 
     try
         let print = log logEnabled
@@ -310,6 +313,10 @@ let rebuildOnePresentation
                 |> runPandoc
 
             try
+                // The measurement cache is threaded around the pipeline rather than
+                // through each `|>` stage: only `applyFontSizesInAllSlides` reads/writes it.
+                let mutable updatedCache = measureCache
+
                 { SourceData = srcData
                   UnzipDir = unzipDir
                   Log = logEnabled
@@ -324,13 +331,16 @@ let rebuildOnePresentation
                 |> PptxLayout.applyTargetBoundsInAllSlides
                 |> PptxEditing.addSlideImagesInPlace slideImagePaths pictureFiles outPptx
                 |> PptxCodeBlocks.applyCodeBlocksInAllSlides
-                |> DeckQualityCorrect.applyFontSizesInAllSlides
+                |> (fun s ->
+                    let s', newCache = DeckQualityCorrect.applyFontSizesInAllSlides measureCache s
+                    updatedCache <- newCache
+                    s')
                 |> DeckQualityCorrect.assertNoUnreplacedUserSpacingMarkers
                 |> (fun state ->
                     preservedViewProps |> Option.iter (fun xml -> writePreservedViewPropsXml xml state.UnzipDir)
                     PptxEditing.zipPptx outPptx state.UnzipDir
                     PptxEditing.validatePptx outPptx
-                    state.SlideImageState, (outPptx, srcData.Deck) :: rebuilt)
+                    state.SlideImageState, updatedCache, (outPptx, srcData.Deck) :: rebuilt)
                 |> Ok
             with _ ->
                 PptxEditing.discardExpandedPptx unzipDir
@@ -338,7 +348,7 @@ let rebuildOnePresentation
                 reraise ()
         else
             print $"Presentation up-to-date: {relMd}"
-            Ok (state, rebuilt)
+            Ok (state, measureCache, rebuilt)
     with
     | PresentationBuilderException builderError -> Error builderError
     | ex -> Error (UnknownError ex.Message)
@@ -366,6 +376,8 @@ let createPresentationFiles
     (logEnabled: bool)
     (treeDirOverride: string option)
     (lectureSelection: string option)
+    (initialMeasureCache: PptxFonts.MeasureCache)
+    : (string * Deck) array * PptxFonts.MeasureCache
     =
     validateAssetCollisions paths.LecturesDir
 
@@ -387,15 +399,15 @@ let createPresentationFiles
             (logEnabled: bool)
             (treeDirOverride: string option)
 
-    let rebuilt : (string * Deck) list =
-        (Ok (BuildState.empty, []), mdFiles)
+    let rebuilt, finalCache =
+        (Ok (BuildState.empty, initialMeasureCache, []), mdFiles)
         ||> Array.fold (fun state md -> state |> Result.bind (fun slideState -> rebuild slideState md))
         |> function
-            | Ok (_, rebuilt) -> rebuilt
+            | Ok (_, cache, rebuilt) -> rebuilt, cache
             | Error error ->
                 error
                 |> getUserErrorMessage
                 |> Option.iter (printfn "%s")
                 failwithf "%s" (getSystemErrorMessage error)
     printAlways "presentation build complete."
-    rebuilt |> List.rev |> List.toArray
+    rebuilt |> List.rev |> List.toArray, finalCache

@@ -312,7 +312,6 @@ The FSharp syntax highlinghting uses a custom parser to provide slightly nicer r
 Standalone `@@` markers add extra vertical space at paragraph boundaries:
 
 - `@@0.5` — add 0.5 line units at this boundary
-- `@@1.5*` — add 1.5 units and update the running default from here
 
 Rules: marker must be on its own line; ignored around tables and inside fenced blocks; a marker inside a list splits the list into two blocks.
 

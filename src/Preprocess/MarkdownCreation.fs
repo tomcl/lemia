@@ -14,6 +14,16 @@ open OtherLanguageClassify
 open PreprocessParsing
 open Utilities
 
+/// How the markdown generator should serialise content that has
+/// non-deterministic or environment-dependent rendering.
+/// `ForPandoc` emits the random GUID markerText for `VSpace` (so post-Pandoc
+/// replacement can find it) and resolves Mermaid blocks via the asset pipeline.
+/// `ForCacheKey` emits a deterministic `@@<lineUnits>` token and uses the raw
+/// Mermaid source text — stable across rebuilds, suitable as a measurement-cache key.
+type MarkdownMode =
+    | ForPandoc
+    | ForCacheKey
+
 let private codeBlockPlaceholderPrefix = "LEMIA_CODEBLOCK_"
 
 let private isFSharpFenceSuffix (fenceSuffix: string) =
@@ -67,6 +77,7 @@ let private twoColumnMarkdown (col1: string list) (col2: string list) : string l
     @ [ colMark "" ]
 
 let rec parseOutputToPandocMarkdown
+        (vspaceMode: MarkdownMode)
         (paths: MermaidAssetPaths option)
         (mermaidInfo: MermaidMarkdownInfo option)
         (deck: Deck)
@@ -83,21 +94,29 @@ let rec parseOutputToPandocMarkdown
     | MDHeader _ -> []
     | MDSection _ -> []
     | MDRule -> [ "---" ]
-    | VSpace (_lineUnits, markerText) ->
-        [ ""; markerText; "" ]
+    | VSpace (lineUnits, markerText) ->
+        match vspaceMode with
+        | ForPandoc -> [ ""; markerText; "" ]
+        | ForCacheKey -> [ ""; $"@@{lineUnits}"; "" ]
     | MermaidBlock mmd ->
-        match mermaidInfo with
-        | Some info ->
-            let rendered =
-                match slide with
-                | Some slideData -> createMermaidLinkForSlide info deck slideData placement mmd
-                | None -> createMermaidLink info mmd
+        match vspaceMode with
+        | ForCacheKey ->
+            // Cache-key mode: don't drive the SVG pipeline; emit the raw Mermaid source.
+            // It's deterministic and doesn't change autosize-relevant text-placeholder geometry.
+            [ ""; "```mermaid"; mmd.MermaidText; "```"; "" ]
+        | ForPandoc ->
+            match mermaidInfo with
+            | Some info ->
+                let rendered =
+                    match slide with
+                    | Some slideData -> createMermaidLinkForSlide info deck slideData placement mmd
+                    | None -> createMermaidLink info mmd
 
-            match rendered with
-            | MDLine line -> [ line ]
-            | _ -> raisePresentationBuildError (UnknownError "Mermaid link creation should produce a markdown image line.")
-        | None ->
-            raisePresentationBuildError (UnknownError $"Mermaid block on slide {slideNumber} requires Mermaid markdown creation info.")
+                match rendered with
+                | MDLine line -> [ line ]
+                | _ -> raisePresentationBuildError (UnknownError "Mermaid link creation should produce a markdown image line.")
+            | None ->
+                raisePresentationBuildError (UnknownError $"Mermaid block on slide {slideNumber} requires Mermaid markdown creation info.")
     | CodeBlock (fenceSuffix, lines) ->
         match codeBlockPlaceholderText fenceSuffix lines with
         | Some placeholder -> [ placeholder ]
@@ -105,6 +124,7 @@ let rec parseOutputToPandocMarkdown
     | MetaData _ -> []
 
 let mainPlaceHolderContentToPandocMarkdown
+        (vspaceMode: MarkdownMode)
         (paths: MermaidAssetPaths option)
         (mermaidInfo: MermaidMarkdownInfo option)
         (deck: Deck)
@@ -125,9 +145,10 @@ let mainPlaceHolderContentToPandocMarkdown
         | OtherContent po -> po
 
     items
-    |> List.collect (parseOutputToPandocMarkdown paths mermaidInfo deck (Some slide) effectivePlacement slide.SlideNumber)
+    |> List.collect (parseOutputToPandocMarkdown vspaceMode paths mermaidInfo deck (Some slide) effectivePlacement slide.SlideNumber)
 
 let placeHolderLayoutToPandocMarkdown
+        (vspaceMode: MarkdownMode)
         (paths: MermaidAssetPaths option)
         (mermaidInfo: MermaidMarkdownInfo option)
         (deck: Deck)
@@ -136,15 +157,15 @@ let placeHolderLayoutToPandocMarkdown
     : string list =
     match layout with
     | TwoColumn (lhs, rhs) ->
-        let lhsMD = mainPlaceHolderContentToPandocMarkdown paths mermaidInfo deck slide LeftColumnPlacement lhs
-        let rhsMD = mainPlaceHolderContentToPandocMarkdown paths mermaidInfo deck slide RightColumnPlacement rhs
+        let lhsMD = mainPlaceHolderContentToPandocMarkdown vspaceMode paths mermaidInfo deck slide LeftColumnPlacement lhs
+        let rhsMD = mainPlaceHolderContentToPandocMarkdown vspaceMode paths mermaidInfo deck slide RightColumnPlacement rhs
         twoColumnMarkdown lhsMD rhsMD
     | OneColumn content ->
-        mainPlaceHolderContentToPandocMarkdown paths mermaidInfo deck slide OneColumnPlacement content
+        mainPlaceHolderContentToPandocMarkdown vspaceMode paths mermaidInfo deck slide OneColumnPlacement content
     | Section title ->
         [ $"# {title}" ]
 
-let parsedSlideToPandocMarkdown (paths: MermaidAssetPaths option) (mermaidInfo: MermaidMarkdownInfo option) (deck: Deck) (slide: ParsedSlide) : string list =
+let parsedSlideToPandocMarkdown (vspaceMode: MarkdownMode) (paths: MermaidAssetPaths option) (mermaidInfo: MermaidMarkdownInfo option) (deck: Deck) (slide: ParsedSlide) : string list =
     match slide.Layout with
     | Section s ->
         [ ""; $"{s}" ]
@@ -155,16 +176,16 @@ let parsedSlideToPandocMarkdown (paths: MermaidAssetPaths option) (mermaidInfo: 
                 let message = $"Logical slide {slide.SlideNumber} is missing a slide title."
                 raiseStandardErrorSameMessage MarkdownParsingError message)
 
-        "" :: $"## {titleText}" :: placeHolderLayoutToPandocMarkdown paths mermaidInfo deck slide slide.Layout
+        "" :: $"## {titleText}" :: placeHolderLayoutToPandocMarkdown vspaceMode paths mermaidInfo deck slide slide.Layout
 
 let deckToPandocMarkdown (paths: MermaidAssetPaths option) (mermaidInfo: MermaidMarkdownInfo option) (deck: Deck) : string =
     let firstSlide =
         deck.FirstSlide
-        |> List.collect (parseOutputToPandocMarkdown paths mermaidInfo deck None NoMermaidGeometry 0)
+        |> List.collect (parseOutputToPandocMarkdown ForPandoc paths mermaidInfo deck None NoMermaidGeometry 0)
 
     let slides =
         deck.Slides
-        |> List.collect (parsedSlideToPandocMarkdown paths mermaidInfo deck)
+        |> List.collect (parsedSlideToPandocMarkdown ForPandoc paths mermaidInfo deck)
 
     firstSlide @ slides
     |> String.concat "\n"

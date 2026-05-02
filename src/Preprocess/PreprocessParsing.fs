@@ -19,7 +19,7 @@ type MermaidAssetPaths =
       AssetCacheDir: string }
 
 let private imageReferencePattern = Regex("!\[(?<alt>[^\]]*)\]\((?<target>[^)]+)\)", RegexOptions.Compiled)
-let private vSpacePattern = Regex("^@@(?<amount>\d+(?:\.\d+)?)(?<isDefault>\*)?$", RegexOptions.Compiled)
+let private vSpacePattern = Regex(@"^@@(?<amount>\d+(?:\.\d+)?)$", RegexOptions.Compiled)
 
 let private failMarkdownParse userMessage systemMessage =
     raiseStandardError MarkdownParsingError (Some userMessage) systemMessage

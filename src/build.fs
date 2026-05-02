@@ -510,7 +510,7 @@ let displayHelp() =
     printfn "            for changes; on each change, rebuilds stale decks and (when exactly one rebuilt) reopens it"
     printfn "            in PowerPoint at the previously viewed slide."
     printfn ""
-    printfn "Markdown vertical spacing: use standalone @@f or @@f* markers, e.g. @@0.5 or @@1.5*"
+    printfn "Markdown vertical spacing: use standalone @@f markers, e.g. @@0.5"
     printfn ""
     printfn "%s" Preprocess.metaDataSyntax
 
@@ -762,23 +762,25 @@ let configureTargets outputTempMd debugMeta logEnabled treeDirOverride testFilte
             | _ -> ()
 
     Target.create "BuildPresentations" (fun _ ->
-        let rebuilt =
-            TransformSlides.createPresentationFiles toolPaths presentationPaths projectSourceFiles outputTempMd debugMeta logEnabled treeDirOverride lectureSelection
+        // One-shot build: the process exits after this target, so a measurement cache
+        // gives no benefit. Pass empty in, discard the returned cache.
+        let rebuilt, _ =
+            TransformSlides.createPresentationFiles toolPaths presentationPaths projectSourceFiles outputTempMd debugMeta logEnabled treeDirOverride lectureSelection PptxFonts.emptyMeasureCache
 
         maybeOpenSingleRebuilt (rebuilt |> Array.map fst)
     )
 
     // Re-runs the full asset + presentation pipeline. All stages are individually
     // incremental (`needsRebuild` / stamp files), so this is cheap when nothing has
-    // changed. Used by Watch on each debounced file event. Returns
-    // `(outPath, deck) array` so the watch loop can diff decks and jump to the
-    // single edited slide where applicable.
-    let runIncrementalBuild () : (string * Deck) array =
+    // changed. Used by Watch on each debounced file event. Returns the rebuilt
+    // `(outPath, deck) array` plus the updated font-measurement cache so the watch
+    // loop can thread it across rebuilds — unchanged slides then hit on every cycle.
+    let runIncrementalBuild (cache: PptxFonts.MeasureCache) : (string * Deck) array * PptxFonts.MeasureCache =
         if isWindowsPlatform () then
             SlideAssetsPpt.pptxFigureBuild pptFigurePaths logEnabled assetBuildDependencies
         SlideAssetsImages.generateImageAssets imagePaths logEnabled assetBuildDependencies
         SlideAssetsMermaid.generateMermaidSVGs toolPaths mermaidPaths logEnabled (mermaidBuildDependencies toolPaths)
-        TransformSlides.createPresentationFiles toolPaths presentationPaths projectSourceFiles outputTempMd debugMeta logEnabled treeDirOverride None
+        TransformSlides.createPresentationFiles toolPaths presentationPaths projectSourceFiles outputTempMd debugMeta logEnabled treeDirOverride None cache
 
     /// Maps a logical slide number (1-based, in deck.Slides order — counts both
     /// `## header` and `# section` slides) to the 1-based slide index inside the
@@ -856,15 +858,16 @@ let configureTargets outputTempMd debugMeta logEnabled treeDirOverride testFilte
         loop false
 
     /// Single rebuild attempt with one retry if the failure looks like a PowerPoint lock.
-    let tryRebuildOnce () : (string * Deck) array =
+    /// Cache is threaded in/out so the watch loop can keep it across cycles.
+    let tryRebuildOnce (cache: PptxFonts.MeasureCache) : (string * Deck) array * PptxFonts.MeasureCache =
         try
-            runIncrementalBuild ()
+            runIncrementalBuild cache
         with ex when isOutputLockedMessage ex.Message ->
             if waitForOutputUnlock 30.0 then
-                runIncrementalBuild ()
+                runIncrementalBuild cache
             else
                 log true "Output still locked after 30s; will retry on next change."
-                [||]
+                [||], cache
 
     let watchReport (msg: string) = log true msg
 
@@ -955,12 +958,6 @@ let configureTargets outputTempMd debugMeta logEnabled treeDirOverride testFilte
             let mutable hasPending = false
             let mutable lastEventTick = DateTime.UtcNow
 
-            // Cache of the most recently opened presentation's Deck. When the next
-            // rebuild emits exactly one deck at the same path, we diff against this
-            // cached version: a single ParsedSlide difference triggers a jump to that
-            // slide instead of reopening at the captured (last-viewed) slide.
-            let mutable lastOpenedDeck : Map<string,Deck>  = Map.empty
-
             let onEvent (path: string) =
                 if isWatchableExtension path then
                     lock stateLock (fun () ->
@@ -980,50 +977,73 @@ let configureTargets outputTempMd debugMeta logEnabled treeDirOverride testFilte
                     w.EnableRaisingEvents <- true
                     w)
 
-            try
-                let debounceMs = 250.0
-                while not cts.IsCancellationRequested do
+            let debounceMs = 250.0
+
+            // Drains the cross-thread event signal: returns true once the debounce
+            // window has elapsed since the last event, and clears `hasPending`.
+            let shouldTrigger () =
+                lock stateLock (fun () ->
+                    if not hasPending then false
+                    elif (DateTime.UtcNow - lastEventTick).TotalMilliseconds >= debounceMs then
+                        hasPending <- false
+                        true
+                    else false)
+
+            // One iteration: try to rebuild and reopen, returning the next
+            // domain state. On exception, leave state unchanged.
+            let runOneCycle (lastOpenedDeck: Map<string, Deck>) (measureCache: PptxFonts.MeasureCache) =
+                try
+                    // On Windows, ask PowerPoint which decks under out/ are open
+                    // and on which slide; close them so the rebuild can proceed
+                    // without lock contention.
+                    let captured = captureAndCloseOpenInOutDir ()
+                    let rebuilt, newCache = tryRebuildOnce measureCache
+
+                    let editedSlideOverride =
+                        match rebuilt with
+                        | [| (path, newDeck) |]  ->
+                            match Map.tryFind (normalizeFullPath path) lastOpenedDeck with
+                            | Some oldDeck ->
+                                findSingleEditedSlide oldDeck newDeck
+                                |> Option.map (fun slide ->
+                                    let outputIndex = logicalToOutputSlideIndex newDeck slide.SlideNumber
+                                    watchReport (sprintf "Watch: detected single edit on logical slide %d → output slide %d" slide.SlideNumber outputIndex)
+                                    path, outputIndex)
+                            | _ -> None
+                        | _ -> None
+
+                    let rebuiltPaths = rebuilt |> Array.map fst
+                    restoreAndOpenRebuilt captured rebuiltPaths editedSlideOverride
+
+                    // Update the deck snapshot only if exactly one was rebuilt;
+                    // other cases leave it so the next single-deck rebuild still
+                    // has something to diff.
+                    let nextLastOpened =
+                        match rebuilt with
+                        | [| (path, deck) |] -> Map.add (normalizeFullPath path) deck lastOpenedDeck
+                        | _ -> lastOpenedDeck
+
+                    nextLastOpened, newCache
+                with ex ->
+                    eprintfn "Build failed: %s" ex.Message
+                    lastOpenedDeck, measureCache
+
+            // Main loop: tail-recursive so the per-iteration domain state
+            // (`lastOpenedDeck`, `measureCache`) lives in parameters, not mutables.
+            // Cross-thread debounce signal (`hasPending`, `lastEventTick`) stays
+            // mutable — that's its job.
+            let rec loop (lastOpenedDeck: Map<string, Deck>) (measureCache: PptxFonts.MeasureCache) =
+                if cts.IsCancellationRequested then ()
+                else
                     Thread.Sleep 100
-                    let shouldTrigger =
-                        lock stateLock (fun () ->
-                            if not hasPending then false
-                            elif (DateTime.UtcNow - lastEventTick).TotalMilliseconds >= debounceMs then
-                                hasPending <- false
-                                true
-                            else false)
-                    if shouldTrigger then
-                        try
-                            // On Windows, ask PowerPoint which decks under out/ are
-                            // open and on which slide; close them so the rebuild can
-                            // proceed without lock contention.
-                            let captured = captureAndCloseOpenInOutDir ()
-                            let snapshot = lastOpenedDeck
-                            let rebuilt = tryRebuildOnce ()
+                    if not (shouldTrigger ()) then
+                        loop lastOpenedDeck measureCache
+                    else
+                        let nextLastOpened, nextCache = runOneCycle lastOpenedDeck measureCache
+                        loop nextLastOpened nextCache
 
-                            let editedSlideOverride =
-                                match rebuilt with
-                                | [| (path, newDeck) |]  ->
-                                    match Map.tryFind (normalizeFullPath path) snapshot with
-                                    | Some oldDeck ->
-                                        findSingleEditedSlide oldDeck newDeck
-                                        |> Option.map (fun slide ->
-                                            let outputIndex = logicalToOutputSlideIndex newDeck slide.SlideNumber
-                                            watchReport (sprintf "Watch: detected single edit on logical slide %d → output slide %d" slide.SlideNumber outputIndex)
-                                            path, outputIndex)
-                                    | _ -> None
-                                | _ -> None
-
-                            let rebuiltPaths = rebuilt |> Array.map fst
-                            restoreAndOpenRebuilt captured rebuiltPaths editedSlideOverride
-
-                            // Update the cache to the deck we just opened (if exactly
-                            // one was rebuilt). Other cases leave the cache as-is so
-                            // the next single-deck rebuild still has something to diff.
-                            match rebuilt with
-                            | [| (path, deck) |] -> lastOpenedDeck <- Map.add (normalizeFullPath path) deck lastOpenedDeck
-                            | _ -> ()
-                        with ex ->
-                            eprintfn "Build failed: %s" ex.Message
+            try
+                loop Map.empty PptxFonts.emptyMeasureCache
             finally
                 watchers |> List.iter (fun w -> w.Dispose())
 

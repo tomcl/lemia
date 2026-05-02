@@ -41,6 +41,20 @@ type PlaceholderMeasurement =
       ContentHeight: float
       TotalLineCount: int }
 
+/// Memoises text-placeholder layout simulations across the build, keyed by a string
+/// that captures everything affecting the result (slide source, meta, geometry, font
+/// size). Declarative: the merge of two caches is a key-wise union, deterministic
+/// because measurement is a pure function of the key. Threaded through `applyFontSizes`
+/// and out to the watch driver so unchanged slides skip re-measurement on rebuild.
+type MeasureCache = Map<string, PlaceholderMeasurement>
+
+let emptyMeasureCache : MeasureCache = Map.empty
+
+/// Union-merge of two caches. Identical keys must map to identical values
+/// (true given measurement determinism); on disagreement the right operand wins.
+let mergeMeasureCaches (a: MeasureCache) (b: MeasureCache) : MeasureCache =
+    (a, b) ||> Map.fold (fun acc k v -> Map.add k v acc)
+
 type BinarySearchBounds =
     { Lower: float
       Upper: float }

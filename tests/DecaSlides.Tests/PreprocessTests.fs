@@ -438,7 +438,11 @@ let pandocMarkdownTests =
                     DeckMeta = { emptyPreprocessResult.Deck.DeckMeta with GlobalTextFontSize = 18 }
                     Slides = [ slide ] }
 
-            let rendered = parseOutputToPandocMarkdown None None deck None NoMermaidGeometry 1 (VSpace(1m, "LEMIA_VSPACE_marker"))
+            let rendered = parseOutputToPandocMarkdown ForPandoc None None deck None NoMermaidGeometry 1 (VSpace(1m, "LEMIA_VSPACE_marker"))
 
             Expect.equal rendered [ ""; "LEMIA_VSPACE_marker"; "" ] "vspace should become a standalone marker paragraph in Pandoc markdown so postprocessing can replace it exactly"
+
+            let renderedKey = parseOutputToPandocMarkdown ForCacheKey None None deck None NoMermaidGeometry 1 (VSpace(1.5m, "LEMIA_VSPACE_marker"))
+
+            Expect.equal renderedKey [ ""; "@@1.5"; "" ] "vspace should become a deterministic @@<n> token in cache-key markdown"
     ]

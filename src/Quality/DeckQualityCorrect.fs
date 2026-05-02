@@ -20,7 +20,31 @@ open DefaultParameters
 open TextPlaceholderMeasurement
 
 /// Determines precision of binary searches for fitting font sizes.
-let private autosizeTolerancePts = 0.05
+/// 0.25 pt is well below the smallest user-perceptible step at typical body-text sizes,
+/// and saves ~2 search iterations × 2 searches per placeholder vs 0.05.
+let private autosizeTolerancePts = 0.25
+
+/// Quantises a length in points to 0.1 pt with stable rounding so the same
+/// geometry hashes to the same key across rebuilds.
+let private quantisePt (value: float) =
+    Math.Round(value, 1, MidpointRounding.AwayFromZero)
+
+let private formatPtForKey (value: float) =
+    (quantisePt value).ToString("F1", CultureInfo.InvariantCulture)
+
+let private formatTextPtsForKey (value: float) =
+    Math.Round(value, 2, MidpointRounding.AwayFromZero).ToString("F2", CultureInfo.InvariantCulture)
+
+/// Cache-key prefix common to all measurements within one slide-placeholder pair.
+/// The full key adds `|tp=<textPts>` per individual measurement.
+let private buildPlaceholderKeyPrefix
+        (slideKeyPrefix: string)
+        (placeholder: TextPlaceholderRef) =
+    let idStr = string placeholder.Id
+    sprintf "%s|ph=%s|sz=%sx%s" slideKeyPrefix idStr (formatPtForKey placeholder.Size.X) (formatPtForKey placeholder.Size.Y)
+
+let private buildMeasureKey (placeholderKeyPrefix: string) (textPts: float) =
+    sprintf "%s|tp=%s" placeholderKeyPrefix (formatTextPtsForKey textPts)
 
 /// Distance below line wrapping "cliff" that a chosen autosize bound must respect.
 /// This is intended to ensure that when autosizing selects a font size very close to the point at which text would wrap, 
@@ -165,10 +189,41 @@ let private applyPlaceholderFontAdjustments (slideMetaOpt: SlideMeta option) (fo
 
 /// Represents the result of attempting to autosize text within a single placeholder, 
 /// including details about the original and final measurements, chosen font size, and whether any corrections were made.
-let private autosizeSinglePlaceholder (fontSizing: SlideFontSizing) (placeholder: TextPlaceholderRef) (model: SlideTextModel) =
-    let originalMeasurement = measureTextPlaceholder fontSizing placeholder.Id model
+/// Memoised single-placeholder autosize. `cache` is the shared (read-only) build cache;
+/// any new measurements computed here are accumulated in a local additions map and
+/// returned to the caller, who merges them into the next-rebuild cache.
+/// Returning `None` for `placeholderKeyPrefixOpt` disables caching entirely (escape hatch).
+let private autosizeSinglePlaceholder
+        (cache: MeasureCache)
+        (placeholderKeyPrefixOpt: string option)
+        (fontSizing: SlideFontSizing)
+        (placeholder: TextPlaceholderRef)
+        (model: SlideTextModel)
+    : PlaceholderFontSearchResult * MeasureCache =
+
+    let mutable additions: MeasureCache = Map.empty
+
+    let measureAt textPts =
+        let lookupKey = placeholderKeyPrefixOpt |> Option.map (fun p -> buildMeasureKey p textPts)
+
+        let fromCache =
+            lookupKey
+            |> Option.bind (fun k ->
+                match Map.tryFind k cache with
+                | Some m -> Some m
+                | None -> Map.tryFind k additions)
+
+        match fromCache with
+        | Some m -> m
+        | None ->
+            let fontSizes = fontSizesAtTextPts fontSizing.FontSizes textPts
+            let m = measureTextPlaceholderAtFontSize fontSizing placeholder.Id fontSizes model
+            lookupKey |> Option.iter (fun k -> additions <- Map.add k m additions)
+            m
+
     let maxTextPts = fontSizing.FontSizes.TextPts
     let minTextPts = min textPlaceholderAutosizeDefaults.MinFontPts maxTextPts
+    let originalMeasurement = measureAt maxTextPts
 
     if (fontSizing.ExplicitSlideTextFont && textPlaceholderAutosizeDefaults.AllowExplicitFontSizes) || fitsHeight originalMeasurement then
         { Placeholder = placeholder
@@ -178,13 +233,11 @@ let private autosizeSinglePlaceholder (fontSizing: SlideFontSizing) (placeholder
           ChosenFontSize = fontSizing.FontSizes
           FinalMeasurement = originalMeasurement
           UsedExplicitUserFont = fontSizing.ExplicitSlideTextFont
-          Corrected = false }
+          Corrected = false }, additions
     else
-        let fittingBounds =
-            let fitsAt textPts =
-                measureTextPlaceholderAtFontSize fontSizing placeholder.Id (fontSizesAtTextPts fontSizing.FontSizes textPts) model
-                |> fitsHeight
+        let fitsAt textPts = measureAt textPts |> fitsHeight
 
+        let fittingBounds =
             if not (fitsAt minTextPts) then
                 { Lower = minTextPts; Upper = minTextPts }
             elif fitsAt maxTextPts then
@@ -194,25 +247,19 @@ let private autosizeSinglePlaceholder (fontSizing: SlideFontSizing) (placeholder
 
         let fittingTextPts = fittingBounds.Lower
         let sameLineBounds =
-            let baselineLineCount =
-                measureTextPlaceholderAtFontSize fontSizing placeholder.Id (fontSizesAtTextPts fontSizing.FontSizes fittingTextPts) model
-                |> _.TotalLineCount
-
-            let maxLineCount =
-                measureTextPlaceholderAtFontSize fontSizing placeholder.Id (fontSizesAtTextPts fontSizing.FontSizes maxTextPts) model
-                |> _.TotalLineCount
+            let baselineLineCount = (measureAt fittingTextPts).TotalLineCount
+            let maxLineCount = (measureAt maxTextPts).TotalLineCount
 
             if maxLineCount <= baselineLineCount || maxTextPts <= fittingTextPts then
                 None
             else
-                Some(binarySearchLastSameInt autosizeTolerancePts fittingTextPts maxTextPts (fun textPts ->
-                    measureTextPlaceholderAtFontSize fontSizing placeholder.Id (fontSizesAtTextPts fontSizing.FontSizes textPts) model
-                    |> _.TotalLineCount) baselineLineCount)
+                Some(binarySearchLastSameInt autosizeTolerancePts fittingTextPts maxTextPts
+                        (fun textPts -> (measureAt textPts).TotalLineCount) baselineLineCount)
 
         let wrapSafeTextPtsOpt = findWrapSafeTextPts minTextPts sameLineBounds
         let chosenTextPts = wrapSafeTextPtsOpt |> Option.map (min fittingTextPts) |> Option.defaultValue fittingTextPts
         let chosenFontSize = fontSizesAtTextPts fontSizing.FontSizes chosenTextPts
-        let finalMeasurement = measureTextPlaceholderAtFontSize fontSizing placeholder.Id chosenFontSize model
+        let finalMeasurement = measureAt chosenTextPts
 
         { Placeholder = placeholder
           OriginalMeasurement = originalMeasurement
@@ -221,18 +268,28 @@ let private autosizeSinglePlaceholder (fontSizing: SlideFontSizing) (placeholder
           ChosenFontSize = chosenFontSize
           FinalMeasurement = finalMeasurement
           UsedExplicitUserFont = false
-          Corrected = fitsHeight finalMeasurement }
+          Corrected = fitsHeight finalMeasurement }, additions
 
-/// Autosizes text within eligible placeholders on a slide according to the provided font sizing parameters, 
+/// Autosizes text within eligible placeholders on a slide according to the provided font sizing parameters,
 /// returning details about the autosizing results and whether any changes were made to the slide model.
-let private autosizeSlideTextPlaceholders (fontSizing: SlideFontSizing) (model: SlideTextModel) =
+/// `slideKeyPrefixOpt = None` disables caching for this slide (escape hatch).
+let private autosizeSlideTextPlaceholders
+        (cache: MeasureCache)
+        (slideKeyPrefixOpt: string option)
+        (fontSizing: SlideFontSizing)
+        (model: SlideTextModel)
+    : SlideAutosizeResult * MeasureCache =
     let eligiblePlaceholders =
         getTextPlaceholders model
         |> List.filter isAutosizeEligibleTextPlaceholder
 
-    let placeholderResults =
-        eligiblePlaceholders
-        |> List.map (fun placeholder -> autosizeSinglePlaceholder fontSizing placeholder model)
+    let placeholderResults, additions =
+        ((List.empty<PlaceholderFontSearchResult>, Map.empty<string, PlaceholderMeasurement>), eligiblePlaceholders)
+        ||> List.fold (fun (results, additionsAcc) placeholder ->
+            let placeholderKeyOpt = slideKeyPrefixOpt |> Option.map (fun s -> buildPlaceholderKeyPrefix s placeholder)
+            let cacheView = mergeMeasureCaches cache additionsAcc
+            let result, newAdditions = autosizeSinglePlaceholder cacheView placeholderKeyOpt fontSizing placeholder model
+            results @ [ result ], mergeMeasureCaches additionsAcc newAdditions)
 
     let chosenUniformFontSize = chooseUniformAutosizeFontSize placeholderResults
 
@@ -273,7 +330,7 @@ let private autosizeSlideTextPlaceholders (fontSizing: SlideFontSizing) (model: 
     { EligiblePlaceholders = eligiblePlaceholders
       PlaceholderResults = finalResults
       ChosenUniformFontSize = chosenUniformFontSize
-      Changed = changed }
+      Changed = changed }, additions
 
 let private formatFontPts (fontPts: float) =
     fontPts.ToString("0.0", CultureInfo.InvariantCulture)
@@ -290,9 +347,19 @@ let private formatBoundsPtsOpt (boundsOpt: BinarySearchBounds option) =
     | None -> "n/a"
 
 /// Applies deck-level and per-slide font-size overrides to content of a single PPTX slide.
-/// This includes both applying explicit font sizes specified by the user and autosizing text to fit within 
-/// placeholders when possible and necessary.
-let applyFontSizingInSlide (deckMeta: DeckMetaData) (slideMdMap: Map<int, ResolvedOutputSlideData>) (slideNumber: int) (paths: SlidePaths) (logEnabled: bool) =
+/// Also runs the autosize binary search and writes back any chosen font sizes.
+/// `slideKeyPrefixOpt` keys the measurement cache for this slide (None disables caching).
+/// Returns `(changed, additions)` — `additions` are the new measurements computed during
+/// this call, to be merged into the deck-level cache by the caller.
+let applyFontSizingInSlide
+        (cache: MeasureCache)
+        (slideKeyPrefixOpt: string option)
+        (deckMeta: DeckMetaData)
+        (slideMdMap: Map<int, ResolvedOutputSlideData>)
+        (slideNumber: int)
+        (paths: SlidePaths)
+        (logEnabled: bool)
+    : bool * MeasureCache =
     let slideDataOpt = slideMdMap |> Map.tryFind slideNumber
     let slideMetaOpt = slideDataOpt |> Option.bind _.SlideMeta
     let fontSizing =
@@ -309,11 +376,12 @@ let applyFontSizingInSlide (deckMeta: DeckMetaData) (slideMdMap: Map<int, Resolv
         ||> List.fold (fun changed placeholderId -> applyFontSizesToPlaceholder placeholderId fontSizing model || changed)
 
     let baseTableChanged = applyTableFontSizes model fontSizing.FontSizes
-    let autosizeResultOpt =
+    let autosizeResultOpt, additions =
         if deckMeta.AutosizeEnabled then
-            Some(autosizeSlideTextPlaceholders fontSizing model)
+            let result, adds = autosizeSlideTextPlaceholders cache slideKeyPrefixOpt fontSizing model
+            Some result, adds
         else
-            None
+            None, Map.empty
 
     let adjustedChanged, adjustedResults = applyPlaceholderFontAdjustments slideMetaOpt fontSizing model autosizeResultOpt
     let autosizeChanged = autosizeResultOpt |> Option.exists _.Changed
@@ -342,7 +410,7 @@ let applyFontSizingInSlide (deckMeta: DeckMetaData) (slideMdMap: Map<int, Resolv
     if changed then
         log logEnabled $"Applied font sizing on slide {slideNumber}"
 
-    changed
+    changed, additions
 
 /// Checks whether deck-level or slide-level font sizing is configured.
 let private hasAnyFontSizing (deckMeta: DeckMetaData) (slideMdMap: Map<int, ResolvedOutputSlideData>) =
@@ -355,10 +423,53 @@ let private hasAnyFontSizing (deckMeta: DeckMetaData) (slideMdMap: Map<int, Reso
             slideData.SlideMeta
             |> Option.exists (fun md -> md.TextFontSize.IsSome || md.CodeFontSize.IsSome || md.TableFontSize.IsSome)))
 
+/// Stable string capturing all per-deck inputs that affect text-placeholder layout.
+/// `string` on records gives a deterministic, parameterised representation.
+let private deckCacheString (deckMeta: DeckMetaData) =
+    sprintf "tFS=%d|cFS=%d|sFS=%d|tabFS=%d|lh=%s|ps=%s|bs=%s|asEn=%b"
+        deckMeta.GlobalTextFontSize
+        deckMeta.GlobalCodeFontSize
+        deckMeta.GlobalTextSubListFontSize
+        deckMeta.GlobalTableFontSize
+        (deckMeta.GlobalTextLineHeight.ToString("F4", CultureInfo.InvariantCulture))
+        (deckMeta.GlobalTextParagraphSpacing.ToString("F4", CultureInfo.InvariantCulture))
+        (deckMeta.GlobalTextBulletSpacingFraction.ToString("F4", CultureInfo.InvariantCulture))
+        deckMeta.AutosizeEnabled
+
+/// Builds a `Map<outputSlideNumber, slideKeyPrefix>` from the parsed deck.
+/// The prefix encodes deckMeta + per-slide source markdown (cache-key form, with
+/// deterministic VSpace + Mermaid serialisation) + slide metadata. Entries missing
+/// from the map signal "don't cache this slide" — the autosize layer handles that.
+let private buildSlideKeyPrefixes (state: PresentationPostProcessState) : Map<int, string> =
+    let deck = state.SourceData.Deck
+    let deckStr = deckCacheString deck.DeckMeta
+
+    deck.Slides
+    |> List.choose (fun slide ->
+        match DeckMetaData.pptSlideNumber slide.SlideNumber deck.DeckMeta with
+        | None -> None
+        | Some outputNumber ->
+            let slideMd =
+                MarkdownCreation.parsedSlideToPandocMarkdown
+                    MarkdownCreation.ForCacheKey
+                    None
+                    None
+                    deck
+                    slide
+                |> String.concat "\n"
+            let slideMetaStr =
+                slide.SlideMeta
+                |> Option.map SlideMeta.getMetaDebugging
+                |> Option.defaultValue "(no slide meta)"
+            let prefix = sprintf "deck=[%s]|slide=[%s]|md=[%s]" deckStr slideMetaStr slideMd
+            Some(outputNumber, prefix))
+    |> Map.ofList
+
 /// Applies deck-level and per-slide font-size overrides to PPTX slide content.
-/// This includes both applying explicit font sizes specified by the user and autosizing text to fit within
-/// placeholders when possible and necessary.
-let applyFontSizesInAllSlides (state: PresentationPostProcessState) =
+/// Threads a `MeasureCache` through every slide's autosize call so unchanged slides
+/// hit on subsequent rebuilds (notably under watch mode). Returns the state plus the
+/// cache extended with all newly-computed measurements.
+let applyFontSizesInAllSlides (cache: MeasureCache) (state: PresentationPostProcessState) : PresentationPostProcessState * MeasureCache =
     let deckMeta = state.SourceData.Deck.DeckMeta
 
     let slideMdMap =
@@ -366,18 +477,24 @@ let applyFontSizesInAllSlides (state: PresentationPostProcessState) =
         |> Map.ofList
 
     if not (hasAnyFontSizing deckMeta slideMdMap) then
-        state
+        state, cache
     else
-        slideFilesByNumber state.UnzipDir
-        |> Array.iter (fun (slideNumber, slidePath) ->
-            let slidePaths =
-                { RootDir = state.UnzipDir
-                  SlidePath = slidePath }
+        let slideKeyPrefixes = buildSlideKeyPrefixes state
 
-            applyFontSizingInSlide deckMeta slideMdMap slideNumber slidePaths state.Log
-            |> ignore)
+        let additions =
+            (Map.empty<string, PlaceholderMeasurement>, slideFilesByNumber state.UnzipDir)
+            ||> Array.fold (fun additionsAcc (slideNumber, slidePath) ->
+                let slidePaths =
+                    { RootDir = state.UnzipDir
+                      SlidePath = slidePath }
 
-        state
+                let slideKeyOpt = Map.tryFind slideNumber slideKeyPrefixes
+                let cacheView = mergeMeasureCaches cache additionsAcc
+                let _changed, slideAdditions =
+                    applyFontSizingInSlide cacheView slideKeyOpt deckMeta slideMdMap slideNumber slidePaths state.Log
+                mergeMeasureCaches additionsAcc slideAdditions)
+
+        state, mergeMeasureCaches cache additions
 
 let private userSpacingMarkersFromLayout (layout: PlaceHolderLayout) =
     let fromContent = function
