@@ -5,6 +5,10 @@ temp/**/*
 
 dist/**/*
 
+# Ignore everything under lectures, but keep lectures/samples tracked
+lectures/**
+!lectures/samples/
+!lectures/samples/**
 
 
 ##################################################
