@@ -237,7 +237,7 @@ let addMermaidAttributes (openingLine: string) (mermaidText: string) : {| Scale:
     {| Scale = scaleOpt; Font = fontSize; Text = mermaidText |}
 
 /// Collapses supported fenced blocks and their body lines into structured `ParseOutput` entries.
-let collectBlocks (metaL: ParseOutput list) : ParseOutput list =
+let collectBlocks (parsed: ParseOutput list) : ParseOutput list =
     let rec loop acc remaining =
         match remaining with
         | [] -> List.rev acc
@@ -248,21 +248,21 @@ let collectBlocks (metaL: ParseOutput list) : ParseOutput list =
                 | MDLine _ -> true
                 | b -> raisePresentationBuildError (UnknownError $"Unexpected line in mermaid block content: {b}")
 
-            let afterMMD = List.skipWhile isBlockBodyLine rest
-            let mmdBlockText =
+            let afterFence = List.skipWhile isBlockBodyLine rest
+            let bodyText =
                 List.takeWhile isBlockBodyLine rest
                 |> List.collect (function | MDLine s -> [ s ] | l -> raisePresentationBuildError (UnknownError $"Unexpected line in mermaid block content: {l}"))
                 |> String.concat "\n"
 
-            match afterMMD with
+            match afterFence with
             | [] -> raiseStandardErrorSameMessage MarkdownParsingError "Unterminated ```mermaid block in markdown."
             | _ :: rs ->
-                let mm = addMermaidAttributes openingLine mmdBlockText
-                let mmDetails =
-                    { MermaidText = mm.Text
-                      ScaleOpt = mm.Scale
-                      FontSizePxOpt = mm.Font }
-                loop (MermaidBlock mmDetails :: acc) rs
+                let attrs = addMermaidAttributes openingLine bodyText
+                let block =
+                    { MermaidText = attrs.Text
+                      ScaleOpt = attrs.Scale
+                      FontSizePxOpt = attrs.Font }
+                loop (MermaidBlock block :: acc) rs
         | CodeBlock (fenceSuffix, []) :: rest ->
             let isBlockBodyLine l =
                 match l with
@@ -270,19 +270,19 @@ let collectBlocks (metaL: ParseOutput list) : ParseOutput list =
                 | MDLine _ -> true
                 | b -> raisePresentationBuildError (UnknownError $"Unexpected line in code block content: {b}")
 
-            let afterCode = List.skipWhile isBlockBodyLine rest
+            let afterFence = List.skipWhile isBlockBodyLine rest
             let codeLines =
                 List.takeWhile isBlockBodyLine rest
                 |> List.collect (function | MDLine s -> [ s ] | l -> raisePresentationBuildError (UnknownError $"Unexpected line in code block content: {l}"))
 
-            match afterCode with
+            match afterFence with
             | [] -> raiseStandardErrorSameMessage MarkdownParsingError "Unterminated ``` block in markdown."
             | _ :: rs ->
                 loop (CodeBlock (fenceSuffix, codeLines) :: acc) rs
         | line :: rest ->
             loop (line :: acc) rest
 
-    loop [] metaL
+    loop [] parsed
 
 /// Parses markdown source into raw `ParseOutput`, recognizing headers, metadata comments, spacing markers, and Mermaid fences.
 /// Supported fenced blocks are left expanded in the returned line-oriented output and can be collapsed later via `collectBlocks`.

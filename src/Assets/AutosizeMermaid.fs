@@ -205,13 +205,13 @@ let private planPass2
     if not meta.GlobalMermaidSizeUp then
         None
     else
-        let pPtW = target.WidthCm * 72.0 / 2.54
-        let pPtH = target.HeightCm * 72.0 / 2.54
-        let aspectPl = target.WidthCm / target.HeightCm
-        let aspectSvg = pass1Size.X / pass1Size.Y
-        let aspectRatio = aspectPl / aspectSvg
+        let targetWidthPt = target.WidthCm * 72.0 / 2.54
+        let targetHeightPt = target.HeightCm * 72.0 / 2.54
+        let targetAspect = target.WidthCm / target.HeightCm
+        let svgAspect = pass1Size.X / pass1Size.Y
+        let aspectRatio = targetAspect / svgAspect
         let pass1Fit = svgUnitToPtScale target pass1Size
-        let predFit = sqrt (pPtW * pPtH / (pass1Size.X * pass1Size.Y))
+        let predFit = sqrt (targetWidthPt * targetHeightPt / (pass1Size.X * pass1Size.Y))
 
         let wrapMultPct = meta.GlobalMermaidWrapMult
         let fontMultPct = meta.GlobalMermaidFontMult

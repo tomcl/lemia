@@ -29,7 +29,7 @@ let private layoutHasUserSpacingMarker (layout: PlaceHolderLayout) =
 let deckResolvedOutputSlideDataMap (deck: Deck) : Map<int, ResolvedOutputSlideData> =
     deck.Slides
     |> List.choose (fun slide ->
-        let resolvedSlideData =
+        let data =
             { SlideMeta = slide.SlideMeta
               SlideInfo = slide.SlideInfo
               Layout = slide.Layout }
@@ -37,7 +37,7 @@ let deckResolvedOutputSlideDataMap (deck: Deck) : Map<int, ResolvedOutputSlideDa
         let hasAuthoredMeta = slide.SlideMeta |> Option.exists (not << SlideMeta.isEmpty)
         let hasDerivedInfo = layoutHasUserSpacingMarker slide.Layout
 
-        if hasAuthoredMeta || hasDerivedInfo then Some(slide.SlideNumber, resolvedSlideData)
+        if hasAuthoredMeta || hasDerivedInfo then Some(slide.SlideNumber, data)
         else None)
     |> Map.ofList
 

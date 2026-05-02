@@ -38,6 +38,7 @@ type MermaidDefaults =
       /// Acceptable positive Mermaid font-size error tolerance.
       PositiveSizeErrorTolerance: float
       /// Mermaid layout engine name passed through front matter.
+      /// "dagre" or "elk" are common choices.
       LayoutType: string
       /// Base wrapping width (in SVG px) used as the reference value for the
       /// aspect-aware autosize heuristic. Pass 1 renders without explicitly setting

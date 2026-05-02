@@ -213,7 +213,7 @@ let rebuildOnePresentation
         let cacheSubdir = getSubDir (Path.Combine(paths.AssetCacheDir, "presentation"))
 
         let outPptx = Path.Combine(outSubdir, name + ".pptx")
-        let out1md = Path.Combine(outSubdir, name + "tmp" + ".md")
+        let outDebugMd = Path.Combine(outSubdir, name + "tmp" + ".md")
         let tempMd = Path.Combine(tempSubdir, name + ".md")
 
         let lectureAssetDir = assetDirFor paths.AssetsDir paths.LecturesDir md
@@ -278,9 +278,9 @@ let rebuildOnePresentation
             writeUtf8NoBom tempMd parseOutput.Markdown
 
             if outputTempMd then
-                writeUtf8NoBom out1md parseOutput.Markdown
-            elif File.Exists out1md then
-                File.Delete out1md
+                writeUtf8NoBom outDebugMd parseOutput.Markdown
+            elif File.Exists outDebugMd then
+                File.Delete outDebugMd
 
             parseOutput, pictureFiles
 

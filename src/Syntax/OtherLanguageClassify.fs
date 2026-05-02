@@ -213,10 +213,10 @@ let tryHighlight (languageName: string) (code: string) : (RunStyle * string) lis
             None
         else
             let normalizedCode = code.Replace("\r\n", "\n")
-            let inputLines = normalizedCode.Split('\n') |> Array.toList
+            let lines = normalizedCode.Split('\n') |> Array.toList
             let mutable ruleStack = null
 
-            inputLines
+            lines
             |> List.map (fun line ->
                 let result = grammar.TokenizeLine(LineText line, ruleStack, TimeSpan.FromSeconds 1.0)
                 ruleStack <- result.RuleStack
