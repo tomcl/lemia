@@ -1,8 +1,6 @@
 # Auto Refactor — Folds, Delayering, Pipelines
 
-Apply three readability transformations to this F# code. The codebase is pure with no
-laziness and no side effects outside clearly marked top-level pipelines, so order-of-effects
-concerns do not apply.
+Apply three readability transformations to this F# code. 
 
 This prompt runs unattended. Do the work, verify it, and report only build/test results.
 Do not print refactor tables, classification lists, or rationale.

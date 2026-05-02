@@ -103,10 +103,7 @@ module List =
     let tryMax (values: 'a list) =
         match values with
         | [] -> None
-        | x :: xs ->
-            (x, xs)
-            ||> List.fold max
-            |> Some
+        | _ -> Some(List.max values)
 
 /// Split a list into chunks at a delimiter, returning the delimiter as the first element of every chunk except possibly the first one. 
 /// empty lists in the output are not allowed.

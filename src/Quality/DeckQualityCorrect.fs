@@ -80,14 +80,13 @@ let private findWrapSafeTextPts (minTextPts: float) (sameLineBoundsOpt: BinarySe
         Some(max minTextPts (min sameLineBounds.Lower wrapSafeTextPts))
 
 let private chooseUniformAutosizeFontSize (results: PlaceholderFontSearchResult list) =
-    results
-    |> List.map _.ChosenFontSize
-    |> function
-        | [] -> None
-        | fontSizes :: rest ->
-            (fontSizes, rest)
-            ||> List.fold (fun chosen candidate -> if candidate.TextPts < chosen.TextPts then candidate else chosen)
-            |> Some
+    match results with
+    | [] -> None
+    | _ ->
+        results
+        |> List.map _.ChosenFontSize
+        |> List.minBy _.TextPts
+        |> Some
 
 let private placeholderFontAdjustments (slideMetaOpt: SlideMeta option) (eligiblePlaceholders: TextPlaceholderRef list) =
     let generalAdjustment = slideMetaOpt |> Option.bind _.FontAdjustPct |> Option.defaultValue 0
