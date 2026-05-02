@@ -188,6 +188,7 @@ We need a way to invert B and a way to add 1. Both are easy.
 
 ## Control signals: INVERT and CARRYIN
 
+Two control signals — derived from the opcode — produce two operations from one circuit.
 
 ```mermaid
 graph LR
@@ -200,6 +201,7 @@ graph LR
     ADDER --> COUT["carry-out"]
 ```
 
+
 ---
 
 | operation | INVERT | CARRYIN |
@@ -207,7 +209,7 @@ graph LR
 | ADD | 0 | 0 |
 | SUB | 1 | 1 |
 
-Two control signals — derived from the opcode — produce two operations from one circuit.
+
 
 ## Output and FlagC
 
@@ -255,6 +257,8 @@ Think first.
 
 # Part 3c — Bits with multiple roles
 
+%% tree
+
 ## Register-only is limiting
 
 So far every instruction has the form:
@@ -272,13 +276,13 @@ Two instructions for what should be one.
 
 ## Immediate operands
 
-%% colwidth=55
+%% colwidth=28  tablefontsize=14 table1col3=20 table1col1=30
 
 A new instruction shape:
 
-```text
-ADD R3, R1, #5
-```
+
+`ADD R3, R1, #5`
+
 
 The last operand is a **literal value**, not a register name.
 
@@ -310,7 +314,7 @@ We need a block that looks at the instruction and decides where the bits go.
 
 
 ```mermaid
-graph TB
+graph LR
     INSTR["Instruction word"] --> DECODE["Decode"]
     DECODE --> ALU_CTRL["ALU control"]
     DECODE --> RF_ADDRS["RF read/write addresses"]
@@ -328,7 +332,7 @@ Decode is what makes mode-dependent field meanings possible.
 
 ## The operand mux
 
-%% colwidth=40
+%% colwidth=50
 
 ```mermaid
 graph LR
@@ -342,8 +346,8 @@ graph LR
 
 To support both register and immediate operands, the ALU's B input needs a multiplexer:
 
-* register-mode: select = 0, ALU sees register data
-* immediate-mode: select = 1, ALU sees the immediate
+* **register-mode**: select = 0, ALU sees register data
+* **immediate-mode**: select = 1, ALU sees the immediate
 
 Decode produces the select signal from the opcode.
 
@@ -401,20 +405,20 @@ The first ADD's overflow flows into the second ADC. Together they perform a 32-b
 
 ## Shifts and FlagC
 
-%% colwidth=55
+%% colwidth=65 textfontsize=16
 
 A logical left shift moves every bit one position higher. The top bit falls out.
 
-```text
-LSL R3, R1         ; R3 := R1 << 1
-                   ; FlagC := old top bit of R1
+```
+LSL R3, R1 ; R3 := R1 << 1
+           ; FlagC := old top bit of R1
 ```
 
 A complementary instruction reads FlagC into the shift:
 
 ```text
-XSR R3, R1         ; R3 := (FlagC :: R1) >> 1
-                   ; FlagC := old bottom bit of R1
+XSR R3, R1 ; R3 := (FlagC :: R1) >> 1
+           ; FlagC := old bottom bit of R1
 ```
 
 ---
