@@ -26,7 +26,7 @@ A table with controlled column widths:
 
 ![Inline and dispaly latx math](docs/images/screenshot-math.PNG)
 
-The authoring loop is fast: edit a `.md` file, run lemia, and the updated deck opens in PowerPoint. Typical rebuilds take a few seconds. Only changed slides are re-rendered.
+The authoring loop is fast: run `lemia` (or `dotnet run`) once and it stays running in watch mode — edit a `.md` file and the updated deck reopens in PowerPoint at the slide you changed. Typical rebuilds take a few seconds. Only changed slides are re-rendered. Pass `--nowatch` for a one-shot build that exits when done.
 
 ## Is this for you?
 
@@ -72,10 +72,13 @@ There is no pre-built macOS release yet. Until there is, macOS users follow the 
    .\setup.ps1
    ```
    This checks every requirement and prints a pass/fail with download links for anything missing.
-3. Once all checks pass, build the sample decks:
+3. Once all checks pass, build the sample decks and enter watch mode:
    ```
    dotnet run
    ```
+   This does an initial build, then watches `lectures/`, `template/`, and `treeDir/`.
+   Edit any markdown and the relevant deck rebuilds and reopens automatically. Pass
+   `--nowatch` to do a one-shot build and exit.
 4. Find generated presentations under `out/`.
 
 ### First run — macOS
@@ -93,10 +96,12 @@ There is no pre-built macOS release yet. Until there is, macOS users follow the 
    ```
    ./setup.sh
    ```
-4. Build the sample decks:
+4. Build the sample decks and enter watch mode:
    ```
    dotnet run
    ```
+   Watch mode does an initial build, then keeps running and rebuilds any deck whose
+   markdown you edit. Add `--nowatch` for a one-shot build that exits when done.
 5. Find generated presentations under `out/`. Open them in macOS Keynote or Microsoft PowerPoint for Mac.
 
 `BuildFiguresFromPptx` is skipped automatically on macOS (it requires PowerPoint COM); the rest of the pipeline runs unchanged.
@@ -127,13 +132,14 @@ Sample decks included:
 
 ### Build targets
 
-- `dotnet run` — default build (recommended)
+- `dotnet run` — initial build, then watch mode (the default)
+- `dotnet run --project build.fsproj -- --nowatch` — initial build, then exit (the previous default; use this in CI/scripts)
 - `dotnet run --project build.fsproj -- --target <Target>`
 - `dotnet run --project build.fsproj -- --help`
 
 Available targets: `ListTargets`, `Restore`, `CompileApp`, `CompileTests`, `Compile`, `Test`, `VerifyFast`, `Verify`, `Setup`, `BuildFiguresFromPptx`, `BuildMermaidSVGs`, `BuildPresentations`, `Watch`, `Default`, `Rebuild`, `Clean`, `CleanCache`, `PublishCliApp`, `PrepareWorkspaceSkeleton`, `WriteLaunchers`, `AssembleDistribution`, `ZipDistribution`, `Publish`, `CountLines`
 
-Useful flags: `--log`, `--savetmp`, `--debugmeta`, `--backtrace`, `--noopen`, `--lecture <path>`
+Useful flags: `--log`, `--savetmp`, `--debugmeta`, `--backtrace`, `--noopen`, `--nowatch`, `--lecture <path>`
 
 ### Agent quick commands
 
@@ -143,9 +149,9 @@ Useful flags: `--log`, `--savetmp`, `--debugmeta`, `--backtrace`, `--noopen`, `-
 - `dotnet run --project build.fsproj -- --target Test --testfilter "FullyQualifiedName~DeckQuality"` — run a filtered subset of tests
 - `dotnet run --project build.fsproj -- --target VerifyFast` — compile plus tests
 - `dotnet run --project build.fsproj -- --target Verify` — alias target that depends on `VerifyFast`
-- `dotnet run --project build.fsproj -- --target BuildPresentations --noopen` — build presentations without auto-opening PowerPoint
-- `dotnet run --project build.fsproj -- --target BuildPresentations --lecture "samples/my-first-lecture.md" --noopen` — build exactly one markdown lecture file
-- `dotnet run --project build.fsproj -- --target Watch` — initial full build, then watch `lectures/`, `template/`, and `treeDir/`; on each save rebuilds stale decks and (when exactly one rebuilt) reopens it in PowerPoint at the last-viewed slide
+- `dotnet run --project build.fsproj -- --nowatch --target BuildPresentations --noopen` — one-shot build of all presentations without auto-opening PowerPoint
+- `dotnet run --project build.fsproj -- --nowatch --target BuildPresentations --lecture "samples/my-first-lecture.md" --noopen` — build exactly one markdown lecture file (no watch loop)
+- `dotnet run --project build.fsproj` — initial full build, then watches `lectures/`, `template/`, and `treeDir/`. Lecture markdown is parsed once at startup so the *first* edit can detect a single-slide change. On each save rebuilds stale decks and (when exactly one rebuilt and a single slide changed) reopens it in PowerPoint at the changed slide.
 
 ## How authoring works
 

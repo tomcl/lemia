@@ -14,6 +14,7 @@
     <Compile Include="..\..\src\Core\DefaultParameters.fs" Link="Core\DefaultParameters.fs" />
     <Compile Include="..\..\src\Core\AppHelpers.fs" Link="Core\AppHelpers.fs" />
     <Compile Include="..\..\src\Core\Utilities.fs" Link="Core\Utilities.fs" />
+    <Compile Include="..\..\src\Core\BuildArgs.fs" Link="Core\BuildArgs.fs" />
     <Compile Include="..\..\src\Assets\SlideSvg.fs" Link="Assets\SlideSvg.fs" />
     <Compile Include="..\..\src\Assets\SlideImageRendering.fs" Link="Assets\SlideImageRendering.fs" />
     <Compile Include="..\..\src\Assets\SvgCache.fs" Link="Assets\SvgCache.fs" />
@@ -52,6 +53,7 @@
     <Compile Include="TextPlaceholderMeasurementTests.fs" />
     <Compile Include="SyntaxClassifierTests.fs" />
     <Compile Include="PptxLayoutTests.fs" />
+    <Compile Include="BuildArgsTests.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
   <ItemGroup>

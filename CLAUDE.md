@@ -9,20 +9,24 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```bash
-# Build everything (Setup → Figures → Mermaid → Presentations)
+# Default: initial build, then enter watch mode (rebuild + reopen on file save)
 dotnet run
+
+# One-shot build, exit when done (the previous default — use this in CI/scripts/tests)
+dotnet run -- --nowatch
 
 # Specific build target
 dotnet run --project build.fsproj -- --target <Target>
 
 # Available targets: Setup, BuildFiguresFromPptx, BuildMermaidSVGs, BuildPresentations,
-#                    Default, Rebuild, Clean, CleanCache
+#                    Default, Watch, Rebuild, Clean, CleanCache
 
 # Useful build flags
 dotnet run -- --log          # Print full processing log
 dotnet run -- --savetmp      # Save intermediate markdown for debugging
 dotnet run -- --debugmeta    # Print per-slide metadata
 dotnet run -- --backtrace    # Full stack traces on errors
+dotnet run -- --nowatch      # Skip the watch loop (one-shot build then exit)
 
 # Run tests
 dotnet test tests/DecaSlides.Tests

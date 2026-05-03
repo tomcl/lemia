@@ -165,33 +165,7 @@ let presentationPaths: PresentationPaths =
       OutDir = paths.OutDir
       ReferenceTemplate = paths.Template }
 
-let knownTargets =
-    [
-        "ListTargets"
-        "Restore"
-        "CompileApp"
-        "CompileTests"
-        "Compile"
-        "Test"
-        "VerifyFast"
-        "Verify"
-        "Clean"
-        "CleanCache"
-        "Setup"
-        "BuildFiguresFromPptx"
-        "BuildMermaidSVGs"
-        "BuildPresentations"
-        "Watch"
-        "PublishCliApp"
-        "Publish"
-        "PrepareWorkspaceSkeleton"
-        "WriteLaunchers"
-        "AssembleDistribution"
-        "ZipDistribution"
-        "Rebuild"
-        "Default"
-        "CountLines"
-    ]
+let knownTargets = BuildArgs.knownTargets
 
 let projectSourceFiles =
     !! "src/**/*.fs"
@@ -358,10 +332,14 @@ let private distributionReadmeText =
           ""
           "Quick start"
           "-----------"
-          $"1. Double-click {launcherFileName} to build the sample workspace."
+          $"1. Double-click {launcherFileName}. {appName} performs an initial build of the sample workspace"
+          "   and then enters watch mode: it stays running and rebuilds any deck whose markdown"
+          "   you edit, reopening the deck in PowerPoint at the slide you changed."
           "2. Start with workspace\\lectures\\samples\\my-first-lecture.md for the annotated beginner sample."
           "3. Generated presentations are written to workspace\\out\\."
           "4. After that, explore workspace\\lectures\\samples\\showcase.md for a broader feature tour."
+          $"5. Press Ctrl-C in the {appName} window to exit watch mode. To do a one-shot build (no"
+          $"   watch loop), run {appExeName} with --nowatch, or use `{appExeName} build` directly."
           ""
           "Package layout"
           "--------------"
@@ -380,8 +358,9 @@ let private distributionReadmeText =
           "- textfontsize"
           "- lineheight"
           "- paragraphspace"
+          "- captionfontsize  (small text strip above tables in two-column \"comparison\" slides)"
           ""
-          "Most other metadata options are advanced fine-tuning." 
+          "Most other metadata options are advanced fine-tuning."
           ""
           "Requirements"
           "------------"
@@ -402,7 +381,10 @@ let private launcherText (paths: BuildPaths) =
           "setlocal"
           "pushd \"%~dp0workspace\""
           "if \"%~1\"==\"\" ("
-          $"  \"{appExePath}\" build"
+          "  rem No args: launch the watch loop. Edit a markdown file under workspace\\lectures and"
+          "  rem the deck rebuilds and reopens automatically. Pass --nowatch (or `build`) for the"
+          "  rem old one-shot behaviour."
+          $"  \"{appExePath}\""
           ") else ("
           "  \"" + appExePath + "\" %*"
           ")"
@@ -422,62 +404,11 @@ let setupAndCheck (paths: BuildPaths) (toolPaths: ToolPaths) =
     checkPowerPointExists ()
     checkTemplateExists paths
 
-let resolveTargetName (args: string[]) =
-    let rec findRequested index =
-        if index >= args.Length then
-            None
-        else
-            let arg = args.[index]
-            if equalsIgnoreCase arg "--target"
-               || equalsIgnoreCase arg "-t" then
-                if index + 1 < args.Length then Some args.[index + 1] else None
-            elif equalsIgnoreCase arg "--treedir"
-                 || equalsIgnoreCase arg "-td" then
-                if index + 1 < args.Length then findRequested (index + 2) else None
-            elif equalsIgnoreCase arg "--lecture"
-                 || equalsIgnoreCase arg "-md" then
-                if index + 1 < args.Length then findRequested (index + 2) else None
-            elif equalsIgnoreCase arg "--testfilter"
-                 || equalsIgnoreCase arg "-tf" then
-                if index + 1 < args.Length then findRequested (index + 2) else None
-            elif arg.StartsWith("-") then
-                findRequested (index + 1)
-            else
-                Some arg
+let inArgs = BuildArgs.inArgs
 
-    match findRequested 0 with
-    | None -> Ok "Default"
-    | Some requested ->
-        match knownTargets |> List.tryFind (fun target -> equalsIgnoreCase target requested) with
-        | Some target -> Ok target
-        | None ->
-            Error (
-                sprintf
-                    "Unknown target '%s'. Available targets: %s"
-                    requested
-                    (knownTargets |> String.concat ", ")
-            )
+let resolveTargetName = BuildArgs.resolveTargetName
 
-let inArgs (optionNames: string list) (args: string[])  =
-    args
-    |> Array.exists (fun arg -> optionNames |> List.exists (fun name -> equalsIgnoreCase arg name))
-
-let tryGetArgValue (optionNames: string list) (args: string[]) =
-    let rec loop index =
-        if index >= args.Length then
-            None
-        else
-            let arg = args.[index]
-
-            if optionNames |> List.exists (fun name -> equalsIgnoreCase arg name) then
-                if index + 1 >= args.Length then
-                    failwithf "Missing value for option '%s'." arg
-                else
-                    Some args.[index + 1]
-            else
-                loop (index + 1)
-
-    loop 0
+let tryGetArgValue = BuildArgs.tryGetArgValue
 
 let shouldShowBacktrace (args: string[]) = inArgs ["--backtrace"; "-b" ] args
 
@@ -495,7 +426,8 @@ let displayHelp() =
     printfn "Targets:"
     knownTargets |> List.iter (fun target -> printfn "  %s" target)
     printfn "Options:"
-    printfn "  --target, -t <target>   Specify the target to run (default: Default)"
+    printfn "  --target, -t <target>   Specify the target to run (default: Watch; Default with --nowatch)"
+    printfn "  --nowatch               One-shot build then exit (the previous default)"
     printfn "  --lecture, -md <path>   Build only one markdown file (relative to lectures/ or absolute path)"
     printfn "  --noopen                Do not open PowerPoint when one presentation is rebuilt (also applies in Watch mode)"
     printfn "  --testfilter, -tf <expr>  Apply test filter expression for the Test target"
@@ -506,9 +438,10 @@ let displayHelp() =
     printfn "  --debugmeta, -dm        Print readable per-slide metadata for slides that have metadata"
     printfn "  --help, -h              Display this help message"
     printfn ""
-    printfn "Watch mode: --target Watch performs the full build once, then watches lectures/, template/, and treeDir/"
-    printfn "            for changes; on each change, rebuilds stale decks and (when exactly one rebuilt) reopens it"
-    printfn "            in PowerPoint at the previously viewed slide."
+    printfn "Watch mode (default): performs the full build once, parses every lecture markdown to seed an"
+    printfn "            in-memory deck snapshot, then watches lectures/, template/, and treeDir/ for"
+    printfn "            changes. On each change rebuilds stale decks and (when exactly one rebuilt and a"
+    printfn "            single slide changed) reopens it in PowerPoint at the changed slide."
     printfn ""
     printfn "Markdown vertical spacing: use standalone @@f markers, e.g. @@0.5"
     printfn ""
@@ -560,27 +493,7 @@ let private tryGetStandaloneCommand (args: string[]) =
 
     loop 0
 
-let private tryGetPositionalArg (args: string[]) =
-    let rec loop index =
-        if index >= args.Length then
-            None
-        else
-            let arg = args.[index]
-
-            if equalsIgnoreCase arg "--workspace" || equalsIgnoreCase arg "--src" || equalsIgnoreCase arg "--dest" || equalsIgnoreCase arg "--treedir" || equalsIgnoreCase arg "-td" || equalsIgnoreCase arg "--target" || equalsIgnoreCase arg "-t" || equalsIgnoreCase arg "--testfilter" || equalsIgnoreCase arg "-tf" || equalsIgnoreCase arg "--lecture" || equalsIgnoreCase arg "-md" then
-                if index + 1 < args.Length then loop (index + 2) else None
-            elif arg.StartsWith("-", StringComparison.Ordinal) then
-                loop (index + 1)
-            else
-                Some arg
-
-    loop 0
-
-let private isFakeInvocation (args: string[]) =
-    inArgs ["--target"; "-t"] args
-    || (match tryGetPositionalArg args with
-        | Some arg -> knownTargets |> List.exists (fun target -> equalsIgnoreCase target arg)
-        | None -> false)
+let private isFakeInvocation = BuildArgs.isFakeInvocation
 
 let private runStandaloneBuild (paths: StandalonePaths) outputTempMd debugMeta logEnabled treeDirOverride lectureSelection =
     standaloneWorkspaceSubdirectories paths |> List.iter ensureDir
@@ -944,6 +857,18 @@ let configureTargets outputTempMd debugMeta logEnabled treeDirOverride testFilte
               paths.PictureDir ]
             |> List.filter Directory.Exists
 
+        // Parse every lecture markdown once at startup so the *first* file edit can be
+        // diffed against this snapshot — without it, the first single-slide edit after
+        // startup looks like "no previous state" and we don't jump PowerPoint to it.
+        let initialDeckSnapshot =
+            try TransformSlides.preloadDeckSnapshots presentationPaths
+            with ex ->
+                log true $"Watch: deck preload failed ({ex.Message}); first single-edit detection may be skipped."
+                Map.empty
+
+        if not (Map.isEmpty initialDeckSnapshot) then
+            log true (sprintf "Watch: preloaded %d lecture deck(s) for change detection." (Map.count initialDeckSnapshot))
+
         if List.isEmpty watchDirs then
             log true "Watch: no directories to watch (lectures/, template/, treeDir/ all missing)."
         else
@@ -1043,7 +968,7 @@ let configureTargets outputTempMd debugMeta logEnabled treeDirOverride testFilte
                         loop nextLastOpened nextCache
 
             try
-                loop Map.empty PptxFonts.emptyMeasureCache
+                loop initialDeckSnapshot PptxFonts.emptyMeasureCache
             finally
                 watchers |> List.iter (fun w -> w.Dispose())
 

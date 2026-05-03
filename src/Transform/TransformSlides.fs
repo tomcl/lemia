@@ -411,3 +411,44 @@ let createPresentationFiles
                 failwithf "%s" (getSystemErrorMessage error)
     printAlways "presentation build complete."
     rebuilt |> List.rev |> List.toArray, finalCache
+
+/// Parses every lecture markdown under `paths.LecturesDir` into a `Deck`, without running
+/// mermaid rendering or Pandoc-markdown emission, and returns a Map keyed by the
+/// normalised output `.pptx` path. Used by the Watch target on startup to seed the
+/// last-opened-deck snapshot — this lets the *first* file edit after startup detect a
+/// single-slide change and reopen PowerPoint at that slide. Failures on individual
+/// markdown files are swallowed (the file probably has a syntax error and will be
+/// rebuilt from scratch on its next event), so a single bad deck doesn't block startup.
+let preloadDeckSnapshots (paths: PresentationPaths) : Map<string, Deck> =
+    let templateGeometry = PptxHelpers.tryReadTemplateLayoutGeometry paths.ReferenceTemplate
+
+    let outPathFor (md: string) =
+        let relMd = relToLectures paths.LecturesDir md
+        let relDir = Path.GetDirectoryName relMd
+        let name = stripPlatformSuffixFromStem (Path.GetFileNameWithoutExtension md)
+        let outSubdir =
+            if String.IsNullOrWhiteSpace relDir then paths.OutDir
+            else Path.Combine(paths.OutDir, relDir)
+        Path.Combine(outSubdir, name + ".pptx")
+
+    let normalizeOutPath (p: string) =
+        try Path.GetFullPath(p).ToLowerInvariant()
+        with _ -> p.ToLowerInvariant()
+
+    if not (Directory.Exists paths.LecturesDir) then
+        Map.empty
+    else
+        Directory.GetFiles(paths.LecturesDir, "*.md", SearchOption.AllDirectories)
+        |> filterPlatformVariants
+        |> Array.choose (fun md ->
+            try
+                let src = Preprocess.readMarkdown md
+                let yaml = Preprocess.extractYaml src
+                let sourceData =
+                    src
+                    |> Preprocess.parseMarkdown
+                    |> Preprocess.collectBlocks
+                    |> Preprocess.buildDeck templateGeometry md yaml
+                Some (normalizeOutPath (outPathFor md), sourceData.Deck)
+            with _ -> None)
+        |> Map.ofArray
