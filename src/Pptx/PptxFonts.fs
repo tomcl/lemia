@@ -26,7 +26,12 @@ type FontSizeSet =
     { TextPts: float
       CodePts: float
       SubListPts: float
-      TablePts: float }
+      TablePts: float
+      /// Font size used in caption placeholders (top-of-column text strips above
+      /// tables in two-column "comparison" slides). Independent of the surrounding
+      /// body sizing — when applying caption sizing, we scale the other sizes in
+      /// proportion to `CaptionPts / TextPts`.
+      CaptionPts: float }
 
 type SlideFontSizing =
     { FontSizes: FontSizeSet
@@ -118,11 +123,18 @@ let effectiveFontSizes (deckMeta: DeckMetaData) (slideDataOpt: ResolvedOutputSli
         |> Option.orElseWith (fun () -> deckFontSizeOpt deckMeta.GlobalTableFontSize)
         |> Option.defaultValue (float deckDefaults.GlobalTableFontSize)
 
+    let captionPts =
+        slideMetaOpt
+        |> Option.bind (_.CaptionFontSize >> Option.map float)
+        |> Option.orElseWith (fun () -> deckFontSizeOpt deckMeta.GlobalCaptionFontSize)
+        |> Option.defaultValue (float deckDefaults.GlobalCaptionFontSize)
+
     { FontSizes =
         { TextPts = textPts
           CodePts = codePts
           SubListPts = subListPts
-          TablePts = tablePts }
+          TablePts = tablePts
+          CaptionPts = captionPts }
       LineHeightMultiple = slideMetaOpt |> Option.bind _.LineHeight |> Option.defaultValue deckMeta.GlobalTextLineHeight
       ParagraphSpacingLines = slideMetaOpt |> Option.bind _.ParagraphSpace |> Option.defaultValue deckMeta.GlobalTextParagraphSpacing
       BulletSpacingFraction = slideMetaOpt |> Option.bind _.BulletSpace |> Option.defaultValue deckMeta.GlobalTextBulletSpacingFraction
@@ -132,7 +144,8 @@ let private scaleFontSizeSet (scale: float) (fontSizes: FontSizeSet) =
     { TextPts = fontSizes.TextPts * scale
       CodePts = fontSizes.CodePts * scale
       SubListPts = fontSizes.SubListPts * scale
-      TablePts = fontSizes.TablePts * scale }
+      TablePts = fontSizes.TablePts * scale
+      CaptionPts = fontSizes.CaptionPts * scale }
 
 let fontSizesAtTextPts (baseFontSizes: FontSizeSet) (textPts: float) =
     if baseFontSizes.TextPts <= 0.0 then
@@ -155,6 +168,13 @@ let fontSizingWithFontSizes (baseFontSizing: SlideFontSizing) (fontSizes: FontSi
 let fontSizingAtTextPts (baseFontSizing: SlideFontSizing) (textPts: float) =
     fontSizesAtTextPts baseFontSizing.FontSizes textPts
     |> fontSizingWithFontSizes baseFontSizing
+
+/// Sizing record to apply to a caption placeholder. The base body sizing's `TextPts`
+/// is replaced by `CaptionPts`, and every other size scales by the same `caption/text`
+/// ratio so the proportional relationship between text/code/sublist/table is preserved
+/// at the caption's smaller scale (#5 in the caption layout spec).
+let captionFontSizing (baseFontSizing: SlideFontSizing) =
+    fontSizingAtTextPts baseFontSizing baseFontSizing.FontSizes.CaptionPts
 
 let private roundFontPtsForWriteback (points: float) =
     Math.Round(points, 1, MidpointRounding.AwayFromZero)

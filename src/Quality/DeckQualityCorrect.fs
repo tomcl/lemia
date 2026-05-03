@@ -139,8 +139,10 @@ let private adjustedFontSizes (adjustPct: int) (fontSizes: FontSizeSet) =
     let adjustedTextPts = max 0.1 (fontSizes.TextPts * (1.0 + float adjustPct / 100.0))
     fontSizesAtTextPts fontSizes adjustedTextPts
 
-let private applyPlaceholderFontAdjustments (slideMetaOpt: SlideMeta option) (fontSizing: SlideFontSizing) (model: SlideTextModel) (autosizeResultOpt: SlideAutosizeResult option) =
-    let eligiblePlaceholders = getOrderedAutosizeEligibleTextPlaceholders model
+let private applyPlaceholderFontAdjustments (skipIds: Set<TextPlaceholderId>) (slideMetaOpt: SlideMeta option) (fontSizing: SlideFontSizing) (model: SlideTextModel) (autosizeResultOpt: SlideAutosizeResult option) =
+    let eligiblePlaceholders =
+        getOrderedAutosizeEligibleTextPlaceholders model
+        |> List.filter (fun p -> not (Set.contains p.Id skipIds))
     let adjustmentByPlaceholder = placeholderFontAdjustments slideMetaOpt eligiblePlaceholders
 
     let changed =
@@ -274,6 +276,7 @@ let private autosizeSinglePlaceholder
 /// returning details about the autosizing results and whether any changes were made to the slide model.
 /// `slideKeyPrefixOpt = None` disables caching for this slide (escape hatch).
 let private autosizeSlideTextPlaceholders
+        (skipIds: Set<TextPlaceholderId>)
         (cache: MeasureCache)
         (slideKeyPrefixOpt: string option)
         (fontSizing: SlideFontSizing)
@@ -282,6 +285,7 @@ let private autosizeSlideTextPlaceholders
     let eligiblePlaceholders =
         getTextPlaceholders model
         |> List.filter isAutosizeEligibleTextPlaceholder
+        |> List.filter (fun p -> not (Set.contains p.Id skipIds))
 
     let placeholderResults, additions =
         ((List.empty<PlaceholderFontSearchResult>, Map.empty<string, PlaceholderMeasurement>), eligiblePlaceholders)
@@ -367,25 +371,69 @@ let applyFontSizingInSlide
 
     let model = readSlideTextModel paths
 
+    // Caption sps (the small text strips above tables in two-column "comparison"
+    // layouts) are styled with a separate font sizing record derived from the
+    // deck/slide `captionfontsize` metadata, and are excluded from autosize and
+    // per-side fontadjust.
+    let captionPlaceholderIds : Set<TextPlaceholderId> =
+        PptxLayout.getCaptionShapes model.SlideDoc model.InheritedTransformSources
+        |> List.choose tryGetTextPlaceholderId
+        |> Set.ofList
+
+    let captionSizing = captionFontSizing fontSizing
+
     let baseTextChanged =
         let placeholderIds =
             getTextPlaceholders model
             |> List.filter isAutosizeEligibleTextPlaceholder
             |> List.map _.Id
         (false, placeholderIds)
-        ||> List.fold (fun changed placeholderId -> applyFontSizesToPlaceholder placeholderId fontSizing model || changed)
+        ||> List.fold (fun changed placeholderId ->
+            let sizingForPlaceholder =
+                if Set.contains placeholderId captionPlaceholderIds then captionSizing
+                else fontSizing
+            applyFontSizesToPlaceholder placeholderId sizingForPlaceholder model || changed)
+
+    // Caption overflow fit: when a caption's text content exceeds the layout-supplied
+    // caption Cy (the "fill the gap to the table top" default from `PptxLayout`), grow
+    // *both* captions to the larger required height and push *both* tables down by the
+    // same delta. Keeps caption tops and table tops aligned across columns. Captions are
+    // not auto-sized — text uses the user's `captionfontsize` and we make the box fit it.
+    let captionFitChanged =
+        let pairs = PptxLayout.getCaptionAndBodyPairs model.SlideDoc model.InheritedTransformSources
+        match pairs with
+        | [] -> false
+        | _ ->
+            let overflowPtsByPair =
+                pairs
+                |> List.map (fun (sp, _, _, _) ->
+                    match tryGetTextPlaceholderId sp with
+                    | Some id ->
+                        let m = measureTextPlaceholder captionSizing id model
+                        max 0.0 (m.ContentHeight - m.AvailableHeight)
+                    | None -> 0.0)
+
+            let maxOverflowPts = overflowPtsByPair |> List.fold max 0.0
+            if maxOverflowPts <= 0.0 then false
+            else
+                let extraEmu = int64 (System.Math.Round(maxOverflowPts * 12700.0))
+                let mutable anyChanged = false
+                for (sp, spBounds, gf, gfBounds) in pairs do
+                    if setShapeVerticalBounds sp spBounds.Y (spBounds.Cy + extraEmu) then anyChanged <- true
+                    if setShapeVerticalBounds gf (gfBounds.Y + extraEmu) gfBounds.Cy then anyChanged <- true
+                anyChanged
 
     let baseTableChanged = applyTableFontSizes model fontSizing.FontSizes
     let autosizeResultOpt, additions =
         if deckMeta.AutosizeEnabled then
-            let result, adds = autosizeSlideTextPlaceholders cache slideKeyPrefixOpt fontSizing model
+            let result, adds = autosizeSlideTextPlaceholders captionPlaceholderIds cache slideKeyPrefixOpt fontSizing model
             Some result, adds
         else
             None, Map.empty
 
-    let adjustedChanged, adjustedResults = applyPlaceholderFontAdjustments slideMetaOpt fontSizing model autosizeResultOpt
+    let adjustedChanged, adjustedResults = applyPlaceholderFontAdjustments captionPlaceholderIds slideMetaOpt fontSizing model autosizeResultOpt
     let autosizeChanged = autosizeResultOpt |> Option.exists _.Changed
-    let changed = baseTextChanged || baseTableChanged || autosizeChanged || adjustedChanged
+    let changed = baseTextChanged || captionFitChanged || baseTableChanged || autosizeChanged || adjustedChanged
 
     if changed then
         saveSlideTextModel paths model

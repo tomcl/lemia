@@ -281,7 +281,7 @@ let parseMetaLine (line: string) : SlideMeta =
             .ToLower()
             .Split([|' '; '\t'|], StringSplitOptions.RemoveEmptyEntries)
             |> Array.toList
-            |> failIfAnyRepeats ["tree";"treeindex"; "treewidth"; "colwidth"; "startindex"; "lineheight"; "paragraphspace"; "bulletspace"; "fontadjust"; "fontadjustlhs"; "fontadjustrhs"; "textfontsize"; "codefontsize"; "tablefontsize"; "mermaidfontsize"; "mermaidminfontsize"; "mermaidmaxfontsize"; "mermaidwrapmult"; "mermaidfontmult"; "mermaidsizeup"; "lhsbig"; "rhsbig"]
+            |> failIfAnyRepeats ["tree";"treeindex"; "treewidth"; "colwidth"; "startindex"; "lineheight"; "paragraphspace"; "bulletspace"; "fontadjust"; "fontadjustlhs"; "fontadjustrhs"; "textfontsize"; "codefontsize"; "tablefontsize"; "captionfontsize"; "mermaidfontsize"; "mermaidminfontsize"; "mermaidmaxfontsize"; "mermaidwrapmult"; "mermaidfontmult"; "mermaidsizeup"; "lhsbig"; "rhsbig"]
 
     let rec parse (acc: SlideMeta) (words: string list) =
         match words with
@@ -304,6 +304,8 @@ let parseMetaLine (line: string) : SlideMeta =
             parse { acc with Tree = Some { Index = index; WidthPct = width } } rest
         | ProcessKey false 100 "tablefontsize" (Some v, rest) ->
             parse { acc with TableFontSize = Some v } rest
+        | ProcessKey false 100 "captionfontsize" (Some v, rest) ->
+            parse { acc with CaptionFontSize = Some v } rest
         | ProcessKey false 100 "textfontsize" (Some v, rest) ->
             parse { acc with TextFontSize = Some v } rest
         | ProcessKey false 100 "codefontsize" (Some v, rest) ->
@@ -437,6 +439,7 @@ let deckMetaOverridesFromYaml (yaml: Map<string, string>) : DeckMetaOverrides =
         GlobalCodeFontSizeOverride = tryFindYamlInt yaml "codefontsize"
         GlobalTextSubListFontSizeOverride = tryFindYamlInt yaml "textsublistfontsize"
         GlobalTableFontSizeOverride = tryFindYamlInt yaml "tablefontsize"
+        GlobalCaptionFontSizeOverride = tryFindYamlInt yaml "captionfontsize"
         GlobalTextLineHeightOverride = tryFindYamlFloat (Some 0.8) (Some 2.0) yaml "lineheight"
         GlobalTextParagraphSpacingOverride = tryFindYamlFloat (Some 0.0) (Some 5.0) yaml "paragraphspace"
         GlobalTextBulletSpacingFractionOverride = tryFindYamlFloat (Some 0.0) (Some 1.0) yaml "bulletspace"

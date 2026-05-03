@@ -31,12 +31,16 @@ let private twoColumnInherited : LayoutInheritedBounds =
     { TitleBounds = Some titleBounds
       LeftMainBounds = Some col1Bounds
       RightMainBounds = Some col2Bounds
+      LeftCaptionBounds = None
+      RightCaptionBounds = None
       SoleMainBounds = None }
 
 let private oneColumnInherited : LayoutInheritedBounds =
     { TitleBounds = Some titleBounds
       LeftMainBounds = None
       RightMainBounds = None
+      LeftCaptionBounds = None
+      RightCaptionBounds = None
       SoleMainBounds = Some soleBounds }
 
 let private twoCol = TwoColumn (TextHolder [], TextHolder [])
@@ -321,6 +325,8 @@ let computeTargetBoundsTests =
                 { TitleBounds = None
                   LeftMainBounds = None
                   RightMainBounds = None
+                  LeftCaptionBounds = None
+                  RightCaptionBounds = None
                   SoleMainBounds = None }
             let r = compute twoCol SlideMeta.empty empty
             Expect.equal r.TitleTarget None "title None"
@@ -335,4 +341,28 @@ let computeTargetBoundsTests =
                 Expect.equal tp.Cx (slideW * 40L / 100L) "treewidth=40 honoured"
                 Expect.equal tp.Cy slideH "tree panel full height"
             | None -> failtest "tree panel expected"
+
+        testCase "two-column with caption strips: caption tops align across columns" <| fun _ ->
+            // Comparison-style layout: caption strip above each body. Layout caption Y
+            // is the same on both sides (491_488 EMU below title); body Y is below the
+            // caption strip. Caption width matches body width per column.
+            let leftCaption : TargetBounds =
+                { X = col1Bounds.X; Y = 1_151_335L; Cx = col1Bounds.Cx; Cy = 479_822L }
+            let rightCaption : TargetBounds =
+                { X = col2Bounds.X; Y = 1_151_335L; Cx = col2Bounds.Cx; Cy = 479_822L }
+            let inherited =
+                { twoColumnInherited with
+                    LeftCaptionBounds = Some leftCaption
+                    RightCaptionBounds = Some rightCaption }
+            let r = compute twoCol SlideMeta.empty inherited
+
+            let lc = Option.get r.LeftCaptionTarget
+            let rc = Option.get r.RightCaptionTarget
+            Expect.equal lc.Y rc.Y "caption Y aligned across columns"
+            Expect.equal lc.Y leftCaption.Y "caption Y from layout"
+            // Caption X/Cx come from the body column so colwidth/tree shrinks propagate.
+            Expect.equal lc.X col1Bounds.X "left caption X matches left body"
+            Expect.equal lc.Cx col1Bounds.Cx "left caption Cx matches left body"
+            Expect.equal rc.X col2Bounds.X "right caption X matches right body"
+            Expect.equal rc.Cx col2Bounds.Cx "right caption Cx matches right body"
     ]

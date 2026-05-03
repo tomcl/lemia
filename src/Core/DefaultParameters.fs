@@ -152,6 +152,7 @@ let deckDefaults: DeckMetaData =
       GlobalCodeFontSize = typographyDefaults.CodeFontSize
       GlobalTextSubListFontSize = fontSizeDecrement typographyDefaults.BodyFontSize
       GlobalTableFontSize = 16
+      GlobalCaptionFontSize = 15
       GlobalTextLineHeight = typographyDefaults.LineSpacingMultiple
       GlobalTextParagraphSpacing = typographyDefaults.ParagraphSpacingLines
       GlobalTextBulletSpacingFraction = typographyDefaults.BulletSpacingFraction

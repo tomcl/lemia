@@ -58,10 +58,15 @@ type TargetBounds =
 /// from `inheritedTransformSources`. Feeds the unified placeholder layout pass.
 type LayoutInheritedBounds =
     { TitleBounds: TargetBounds option
-      /// Left main content (`idx=1`) for two-column layouts.
+      /// Left main content body (the tall placeholder) for two-column layouts.
       LeftMainBounds: TargetBounds option
-      /// Right main content (`idx=2`) for two-column layouts.
+      /// Right main content body (the tall placeholder) for two-column layouts.
       RightMainBounds: TargetBounds option
+      /// Left top-of-column caption strip (small placeholder above `LeftMainBounds`),
+      /// only present in Comparison-style layouts that ship two body slots per column.
+      LeftCaptionBounds: TargetBounds option
+      /// Right top-of-column caption strip, paired with `RightMainBounds`.
+      RightCaptionBounds: TargetBounds option
       /// Sole main content (e.g., `idx=1` of "Title and Content") for one-column layouts.
       SoleMainBounds: TargetBounds option }
 
@@ -72,9 +77,21 @@ type PlaceholderTargets =
     { TitleTarget: TargetBounds option
       LeftMainTarget: TargetBounds option
       RightMainTarget: TargetBounds option
+      /// Caption strip target above the left body, present when the slide uses a
+      /// caption + body pattern in its left column.
+      LeftCaptionTarget: TargetBounds option
+      /// Caption strip target above the right body.
+      RightCaptionTarget: TargetBounds option
       SoleMainTarget: TargetBounds option
       /// Bounds for the left-edge tree-panel pic when `tree` metadata is set.
       TreePanelArea: TargetBounds option }
+
+/// Within a column, distinguishes the small caption-strip slot from the main body slot.
+/// Used by the placeholder-layout XML pass when a column has both a caption sp and a
+/// table/body shape.
+type ContentSlot =
+    | MainBody
+    | TopCaption
 
 
 type FigureRenderPaths =
@@ -131,6 +148,9 @@ type SlideMeta = {
     TableFontSize: int option
     TextFontSize: int option
     CodeFontSize: int option
+    /// Per-slide override for the font size used in caption placeholders (small text
+    /// strips above tables in two-column "comparison" slides).
+    CaptionFontSize: int option
     FontAdjustPct: int option
     FontAdjustLHSPct: int option
     FontAdjustRHSPct: int option
@@ -166,6 +186,7 @@ module SlideMeta =
           TableFontSize = None
           TextFontSize = None
           CodeFontSize = None
+          CaptionFontSize = None
           FontAdjustPct = None
           FontAdjustLHSPct = None
           FontAdjustRHSPct = None
@@ -376,6 +397,9 @@ type DeckMetaOverrides =
       GlobalTextSubListFontSizeOverride: int option
       /// Authored YAML override for global table font size.
       GlobalTableFontSizeOverride: int option
+      /// Authored YAML override for global caption font size (small caption strips
+      /// above tables in two-column "comparison" slides).
+      GlobalCaptionFontSizeOverride: int option
       /// Authored YAML override for global text line-height multiple.
       GlobalTextLineHeightOverride: float option
       /// Authored YAML override for global paragraph spacing before non-initial paragraphs, in line units.
@@ -409,6 +433,7 @@ module DeckMetaOverrides =
           GlobalCodeFontSizeOverride = None
           GlobalTextSubListFontSizeOverride = None
           GlobalTableFontSizeOverride = None
+          GlobalCaptionFontSizeOverride = None
           GlobalTextLineHeightOverride = None
           GlobalTextParagraphSpacingOverride = None
           GlobalTextBulletSpacingFractionOverride = None
@@ -436,6 +461,8 @@ type DeckMetaData =
       GlobalCodeFontSize: int
       GlobalTextSubListFontSize: int
       GlobalTableFontSize: int
+      /// Effective deck-level caption font size in points.
+      GlobalCaptionFontSize: int
       GlobalTextLineHeight: float
       GlobalTextParagraphSpacing: float
       GlobalTextBulletSpacingFraction: float
@@ -466,6 +493,7 @@ module DeckMetaData =
             GlobalCodeFontSize = overrides.GlobalCodeFontSizeOverride |> Option.defaultValue defaults.GlobalCodeFontSize
             GlobalTextSubListFontSize = overrides.GlobalTextSubListFontSizeOverride |> Option.defaultValue defaults.GlobalTextSubListFontSize
             GlobalTableFontSize = overrides.GlobalTableFontSizeOverride |> Option.defaultValue defaults.GlobalTableFontSize
+            GlobalCaptionFontSize = overrides.GlobalCaptionFontSizeOverride |> Option.defaultValue defaults.GlobalCaptionFontSize
             GlobalTextLineHeight = overrides.GlobalTextLineHeightOverride |> Option.defaultValue defaults.GlobalTextLineHeight
             GlobalTextParagraphSpacing = overrides.GlobalTextParagraphSpacingOverride |> Option.defaultValue defaults.GlobalTextParagraphSpacing
             GlobalTextBulletSpacingFraction = overrides.GlobalTextBulletSpacingFractionOverride |> Option.defaultValue defaults.GlobalTextBulletSpacingFraction
@@ -487,6 +515,7 @@ module DeckMetaData =
                 GlobalTextFontSize = slideMeta.TextFontSize |> Option.defaultValue deckMeta.GlobalTextFontSize
                 GlobalCodeFontSize = slideMeta.CodeFontSize |> Option.defaultValue deckMeta.GlobalCodeFontSize
                 GlobalTableFontSize = slideMeta.TableFontSize |> Option.defaultValue deckMeta.GlobalTableFontSize
+                GlobalCaptionFontSize = slideMeta.CaptionFontSize |> Option.defaultValue deckMeta.GlobalCaptionFontSize
                 GlobalTextLineHeight = slideMeta.LineHeight |> Option.defaultValue deckMeta.GlobalTextLineHeight
                 GlobalTextParagraphSpacing = slideMeta.ParagraphSpace |> Option.defaultValue deckMeta.GlobalTextParagraphSpacing
                 GlobalTextBulletSpacingFraction = slideMeta.BulletSpace |> Option.defaultValue deckMeta.GlobalTextBulletSpacingFraction
@@ -515,6 +544,7 @@ module DeckMetaData =
               "codefontsize", meta.Overrides.GlobalCodeFontSizeOverride
               "textsublistfontsize", meta.Overrides.GlobalTextSubListFontSizeOverride
               "tablefontsize", meta.Overrides.GlobalTableFontSizeOverride
+              "captionfontsize", meta.Overrides.GlobalCaptionFontSizeOverride
               "mermaidfontsize", meta.Overrides.GlobalMermaidFontSizeOverride
               "mermaidminfontsize", meta.Overrides.GlobalMermaidMinScaledFontSizeOverride
               "mermaidmaxfontsize", meta.Overrides.GlobalMermaidMaxInputFontSizeOverride
