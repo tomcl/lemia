@@ -4,6 +4,7 @@ Builds lecture markdown into polished PowerPoint presentations.
 
 lemia is a tool for university teaching: write slides in Markdown, get a PowerPoint deck. It handles layout, fonts, tables, diagrams, and left-hand decoration panels automatically. The build pipeline runs on Windows and macOS; one optional step (exporting figures from `.pptx` source files) requires Microsoft PowerPoint and is Windows-only.
 
+
 ## What you get
 
 <!-- TODO: replace placeholder paths with real screenshots -->
@@ -358,6 +359,27 @@ Rules: marker must be on its own line; ignored around tables and inside fenced b
 - Some math constructs need visual checking in PowerPoint or Keynote
 - Slide content overrun is detected; major overrun is a hard error
 - Close the deck in PowerPoint before rebuilding it (Windows holds an exclusive lock; on macOS Office uses an advisory companion file and the rebuild may fail with a Pandoc write error instead)
+
+## Dependence on Pandoc Markdown
+
+lemia wraps and extends Pandoc Markdown -> Powerpoint conversion with:
+
+- embedded source mermaid images
+- geometry configuration
+- autosizing of text and mermaid text
+- LHS decorative panels
+- more usable columns syntax
+- latex allowed in tables
+
+On Windows platforms:
+
+- automatic cropping and sizing of embedded pptx slide images
+- File watch & display mode with automatic redisplay of any slide chnaged on save of source
+
+## Roadmap
+
+- Remove Pandoc dependence, use haskel latex -> powerpoint conversion directly
+- Make mixed image + text in one column layouts work nicely
 
 ## Troubleshooting
 
