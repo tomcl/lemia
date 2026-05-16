@@ -168,6 +168,9 @@ type SlideMeta = {
     MermaidFontMult: int option
     /// When false, skip pass-2 autosize entirely (pass 1 + uniform fit only).
     MermaidSizeUp: bool option
+    /// When true, render Mermaid diagrams with the ELK `LINEAR_SEGMENTS` node
+    /// placement strategy instead of the default ELK layout.
+    MermaidLinear: bool
     TableWidthAdjust: TableWidth list
     TableColAdjust: TableCol list
     /// Two-column slide only: expand the left main placeholder upward to align with
@@ -199,6 +202,7 @@ module SlideMeta =
           MermaidWrapMult = None
           MermaidFontMult = None
           MermaidSizeUp = None
+          MermaidLinear = false
           TableWidthAdjust = []
           TableColAdjust = []
           LhsBig = false
@@ -270,6 +274,8 @@ module SlideMeta =
                 match md.MermaidSizeUp with
                 | Some sizeUp -> yield sprintf "mermaid size-up: %s" (if sizeUp then "yes" else "no")
                 | None -> ()
+
+                if md.MermaidLinear then yield "mermaid linear: enabled"
 
                 match md.TableWidthAdjust with
                 | [] -> ()

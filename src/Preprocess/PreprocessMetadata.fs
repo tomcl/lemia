@@ -37,6 +37,7 @@ Supported metadata:
 - `mermaidwrapmult=<n>` percent multiplier on the autosize-chosen Mermaid wrappingWidth (100 = heuristic value, 50 = halved, 200 = doubled).
 - `mermaidfontmult=<n>` percent multiplier on the autosize-chosen pass-2 input font size (100 = heuristic value).
 - `mermaidsizeup` / `mermaidsizeup=no` enables (default) or disables the aspect-aware second Mermaid autosize pass for the slide.
+- `mermaidlinear` renders the slide's Mermaid diagrams with the ELK `LINEAR_SEGMENTS` node placement strategy.
 - `table<tableIndex>col<colIndex>=<n>` sets one table column width percentage, for example `table1col2=30`.
 - `lhsbig` (two-column slides only) expands the left main placeholder upward to align with the title's top, and shrinks the title to span only the right main placeholder.
 - `rhsbig` (two-column slides only) expands the right main placeholder upward to align with the title's top, and shrinks the title to span only the left main placeholder.
@@ -55,6 +56,7 @@ Examples:
 - `<!-- mermaidfontsize=20 mermaidminfontsize=14 mermaidmaxfontsize=24 -->`
 - `<!-- mermaidwrapmult=150 -->`
 - `<!-- mermaidfontmult=120 mermaidsizeup=no -->`
+- `<!-- mermaidlinear -->`
 - `<!-- colwidth=45 -->`
 - `<!-- table1col1=20 table1col2=50 table1col3=30 -->`
 - `<!-- table2col1=25 table2col2=75 -->`
@@ -281,7 +283,7 @@ let parseMetaLine (line: string) : SlideMeta =
             .ToLower()
             .Split([|' '; '\t'|], StringSplitOptions.RemoveEmptyEntries)
             |> Array.toList
-            |> failIfAnyRepeats ["tree";"treeindex"; "treewidth"; "colwidth"; "startindex"; "lineheight"; "paragraphspace"; "bulletspace"; "fontadjust"; "fontadjustlhs"; "fontadjustrhs"; "textfontsize"; "codefontsize"; "tablefontsize"; "captionfontsize"; "mermaidfontsize"; "mermaidminfontsize"; "mermaidmaxfontsize"; "mermaidwrapmult"; "mermaidfontmult"; "mermaidsizeup"; "lhsbig"; "rhsbig"]
+            |> failIfAnyRepeats ["tree";"treeindex"; "treewidth"; "colwidth"; "startindex"; "lineheight"; "paragraphspace"; "bulletspace"; "fontadjust"; "fontadjustlhs"; "fontadjustrhs"; "textfontsize"; "codefontsize"; "tablefontsize"; "captionfontsize"; "mermaidfontsize"; "mermaidminfontsize"; "mermaidmaxfontsize"; "mermaidwrapmult"; "mermaidfontmult"; "mermaidsizeup"; "mermaidlinear"; "lhsbig"; "rhsbig"]
 
     let rec parse (acc: SlideMeta) (words: string list) =
         match words with
@@ -334,6 +336,8 @@ let parseMetaLine (line: string) : SlideMeta =
             parse { acc with MermaidFontMult = Some v } rest
         | ProcessBoolKey "mermaidsizeup" (b, rest) ->
             parse { acc with MermaidSizeUp = Some b } rest
+        | MatchBoolKey "mermaidlinear" rest ->
+            parse { acc with MermaidLinear = true } rest
         | ProcessKey false Int32.MaxValue "startindex" (Some v, rest) ->
             parse { acc with StartIndex = Some v } rest
         | ProcessKey false 100 "colwidth" (Some v, rest) ->

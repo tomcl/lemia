@@ -68,18 +68,32 @@ let private cacheDebugPrefix (info: MermaidMarkdownInfo) (slide: ParsedSlide opt
     | _ ->
         ""
 
-let private addMermaidFrontMatter (wrappingWidthOpt: float option) (fontSize: int) (mermaidText: string) =
+let private addMermaidFrontMatter (mermaidLinear: bool) (wrappingWidthOpt: float option) (fontSize: int) (mermaidText: string) =
     let wrappingWidthText =
         match wrappingWidthOpt with
         | Some wrap -> $"""wrappingWidth: {wrap.ToString("0.###", CultureInfo.InvariantCulture)}"""
         | None -> ""
 
+    let elkText =
+        if mermaidLinear then
+            "\n  elk:\n    nodePlacementStrategy: LINEAR_SEGMENTS"
+        else
+            ""
+
+    let layoutType =
+        if mermaidLinear then
+            printfn "Using linear Mermaid layout for this slide, with elk nodePlacementStrategy: LINEAR_SEGMENTS"
+            "elk"
+        else
+            mermaidDefaults.LayoutType
+
+
     $"""---
 config:
   theme: base
-  layout: {mermaidDefaults.LayoutType}
+  layout: {layoutType}{elkText}
   flowchart:
-    defaultRenderer: {mermaidDefaults.LayoutType}
+    defaultRenderer: {layoutType}
     htmlLabels: true
     useMaxWidth: false
     {wrappingWidthText}
@@ -110,7 +124,12 @@ let addSvgVariantToCache
     ensureDir info.MermaidCacheDir
 
     let actualScale = quantizeScale2 scale
-    let configuredText = addMermaidFrontMatter wrappingWidthOpt fontSize mermaidText
+    let mermaidLinear =
+        slide
+        |> Option.bind (fun s -> s.SlideMeta)
+        |> Option.map (fun m -> m.MermaidLinear)
+        |> Option.defaultValue false
+    let configuredText = addMermaidFrontMatter mermaidLinear wrappingWidthOpt fontSize mermaidText
     let hash = getHash256 configuredText
     let prefix = cacheDebugPrefix info slide
     let baseStem = cacheStem prefix hash fontSize unitScale
