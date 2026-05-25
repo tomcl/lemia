@@ -58,8 +58,6 @@ There is no pre-built macOS release yet. For now, macOS users should follow the 
 
 You do **not** need a Microsoft developer account. 
 
-You will need Apple's Command Line Tools, Homebrew, `.NET`, `pandoc`, `mmdc`, and Chromium.
-
 All other prerequisites can be installed with Homebrew; see [First run: macOS](#first-run-macos).
 
 ## Get started (developers / building from source)
