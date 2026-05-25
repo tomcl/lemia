@@ -52,21 +52,21 @@ Requirements for the release:
 - Pandoc
 - Mermaid CLI (`mmdc`)
 
-## Get started (end users - Macos release)
+## Get started (end users - macOS release)
 
-There is no pre-built macOS release yet. For now, macOS users should following the instructions for [developer first run from source](#First-run:-MacOS).
+There is no pre-built macOS release yet. For now, macOS users should follow the instructions for [developer first run from source](#first-run-macos).
 
 You do **not** need a Microsoft developer account. 
 
 You will need Apple's Command Line Tools, Homebrew, `.NET`, `pandoc`, `mmdc`, and Chromium.
 
-All other prerequisites can be installed simply from homebrew, see *First run - Macos*.
+All other prerequisites can be installed with Homebrew; see [First run: macOS](#first-run-macos).
 
 ## Get started (developers / building from source)
 
 ### Requirements
 
-NB - on Macos these can best all be installed via `brew` as detailed under *First run - Macos*
+NB - on macOS these can all be installed via `brew` as detailed under [First run: macOS](#first-run-macos).
 
 - .NET 10 SDK (Windows or macOS)
 - Pandoc
@@ -115,7 +115,7 @@ NB - on Macos these can best all be installed via `brew` as detailed under *Firs
    brew install --cask dotnet-sdk chromium
    brew install pandoc mermaid-cli
    ```
-   Chromium is installed explicitly so Mermaid can render diagrams without depending on Puppeteer's bundled browser download which can have veriosn mismatch issues.
+   Chromium is installed explicitly so Mermaid can render diagrams without depending on Puppeteer's bundled browser download, which can have version mismatch issues.
 
 5. Clone this repo and move into it:
    ```
@@ -135,7 +135,7 @@ NB - on Macos these can best all be installed via `brew` as detailed under *Firs
 
 `BuildFiguresFromPptx` is skipped automatically on macOS (it requires PowerPoint COM); the rest of the pipeline runs unchanged.
 
-#### Troubleshooting Macos install
+#### Troubleshooting macOS install
 
 If `.\setup.sh` will not execute give it execute permission:
 ```
