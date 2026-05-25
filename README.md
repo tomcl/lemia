@@ -52,17 +52,19 @@ Requirements for the release:
 - Pandoc
 - Mermaid CLI (`mmdc`)
 
-## Get started (end users — macOS)
+## Get started (macOS — first run from source)
 
-There is no pre-built macOS release yet. Until there is, macOS users follow the developer flow below: clone the repo and run with `dotnet`. It is short — the prerequisites are all available via Homebrew. You do **not** need a Microsoft developer account, just `.NET`, `pandoc`, and `mmdc`.
+There is no pre-built macOS release yet. For now, macOS users should do a first run from source: install the prerequisites, clone the repo, run the setup check, then run `dotnet`.
 
-## Get started (developers)
+You do **not** need a Microsoft developer account. You only need Apple's Command Line Tools, Homebrew, `.NET`, `pandoc`, `mmdc`, and Chromium.
+
+## Get started (developers / building from source)
 
 ### Requirements
 
 - .NET 10 SDK (Windows or macOS)
 - Pandoc
-- Mermaid CLI (`mmdc`) — pulls a headless Chromium under the hood; see the macOS note below if the bundled download fails
+- Mermaid CLI (`mmdc`) — on macOS, install Chromium with Homebrew so Mermaid has a local headless browser available
 - **Windows only**: Microsoft PowerPoint (used by `BuildFiguresFromPptx` to export `.pptx → PNG` figures; the rest of the pipeline runs without it)
 
 ### First run — Windows
@@ -84,30 +86,55 @@ There is no pre-built macOS release yet. Until there is, macOS users follow the 
 
 ### First run — macOS
 
-1. Cline the repo, then if you do not have it _install Homebrew_:
-   In Terminal, run: `-- xcode-select --install`  install the Macos command line tools
-   [download & install the homebrew package](https://github.com/Homebrew/brew/releases/latest)
+1. Open Terminal.
 
-2. Install prerequisites (Homebrew):
+2. Install Apple's Command Line Tools:
    ```
-   brew install --cask dotnet-sdk
+   xcode-select --install
+   ```
+   This is a macOS command, not a Homebrew command.
+
+3. Install Homebrew if you do not already have it:
+   ```
+   /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+   ```
+   Then verify it:
+   ```
+   brew --version
+   ```
+
+4. Install the required tools with Homebrew:
+   ```
+   brew install --cask dotnet-sdk chromium
    brew install pandoc mermaid-cli
    ```
-3. Clone this repo, then check prerequisites:
+   Chromium is installed explicitly so Mermaid can render diagrams without depending on Puppeteer's bundled browser download.
+
+5. Clone this repo and move into it:
    ```
+   git clone <repo-url>
+   cd <repo-folder>
+   ```
+
+6. Run the first-run setup check:
+   ```
+   chmod +x ./setup.sh
    ./setup.sh
    ```
-4. Build the sample decks and enter watch mode:
+   If `setup.sh` already has execute permission, the `chmod` command is harmless.
+
+7. Build the sample decks and enter watch mode:
    ```
    dotnet run
    ```
    Watch mode does an initial build, then keeps running and rebuilds any deck whose
    markdown you edit. Add `--nowatch` for a one-shot build that exits when done.
-5. Find generated presentations under `out/`. Open them in macOS Keynote or Microsoft PowerPoint for Mac.
+
+8. Find generated presentations under `out/`. Open them in Keynote or Microsoft PowerPoint for Mac.
 
 `BuildFiguresFromPptx` is skipped automatically on macOS (it requires PowerPoint COM); the rest of the pipeline runs unchanged.
 
-If `mmdc` fails with a Puppeteer / Chromium download error (common on Apple Silicon behind firewalls), install Chromium yourself and point Puppeteer at it:
+If `mmdc` still fails with a Puppeteer / Chromium error, point Puppeteer at the Homebrew-installed Chromium explicitly:
 ```
 brew install --cask chromium
 export PUPPETEER_EXECUTABLE_PATH="/Applications/Chromium.app/Contents/MacOS/Chromium"
