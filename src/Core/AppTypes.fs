@@ -13,7 +13,8 @@ open System.Xml.Linq
 /// Paths to externally installed tools used by the build pipeline.
 type ToolPaths =
     { PandocExe: string
-      MmdcCmd: string }
+      MmdcCmd: string
+      MermaidBrowserExe: string option }
 
 /// Paths used when exporting `.pptx` figure sources into PNG assets.
 type PptFigurePaths =

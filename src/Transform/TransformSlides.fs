@@ -158,6 +158,46 @@ let private mmdcCandidates () =
         [ "/usr/local/bin/mmdc"
           "/usr/bin/mmdc" ]
 
+/// Per-platform candidate browser executables for Mermaid CLI / Puppeteer.
+/// On macOS/Linux we prefer a system-installed Chrome/Chromium over Puppeteer's
+/// bundled browser because first-run downloads can be blocked or revision-pinned.
+let private mermaidBrowserCandidates () =
+    match currentPlatform with
+    | Windows ->
+        [ ]
+    | MacOS ->
+        [ "/Applications/Chromium.app/Contents/MacOS/Chromium"
+          "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+          "/opt/homebrew/bin/chromium"
+          "/opt/homebrew/bin/chromium-browser"
+          "/opt/homebrew/bin/google-chrome"
+          "/usr/local/bin/chromium"
+          "/usr/local/bin/chromium-browser"
+          "/usr/local/bin/google-chrome" ]
+    | Linux ->
+        [ "/usr/bin/chromium"
+          "/usr/bin/chromium-browser"
+          "/usr/bin/google-chrome"
+          "/usr/bin/google-chrome-stable"
+          "/usr/local/bin/chromium"
+          "/usr/local/bin/chromium-browser"
+          "/usr/local/bin/google-chrome"
+          "/usr/local/bin/google-chrome-stable" ]
+
+let private discoverMermaidBrowserPath () =
+    let pathExecutableCandidates =
+        [ "chromium"; "chromium-browser"; "google-chrome"; "google-chrome-stable" ]
+
+    Environment.GetEnvironmentVariable "PUPPETEER_EXECUTABLE_PATH"
+    |> Option.ofObj
+    |> Option.filter (String.IsNullOrWhiteSpace >> not)
+    |> Option.orElseWith (fun () ->
+        mermaidBrowserCandidates ()
+        |> List.tryFind File.Exists)
+    |> Option.orElseWith (fun () ->
+        pathExecutableCandidates
+        |> List.tryPick tryFindOnPath)
+
 /// Discovers the installation paths for Pandoc and Mermaid CLI on the current
 /// (or forced) platform. The returned record may contain paths that do not exist;
 /// `checkBinariesExist` validates them and produces platform-aware install hints.
@@ -173,7 +213,8 @@ let discoverToolPaths () =
             | [] -> pathExecutable)
 
     { PandocExe = resolved "DECASLIDES_PANDOC" (pandocCandidates ()) "pandoc"
-      MmdcCmd = resolved "DECASLIDES_MMDC" (mmdcCandidates ()) "mmdc" }
+      MmdcCmd = resolved "DECASLIDES_MMDC" (mmdcCandidates ()) "mmdc"
+      MermaidBrowserExe = discoverMermaidBrowserPath () }
 
 /// Rebuilds one markdown presentation when its inputs, assets, or tree-image directory have changed.
 /// `measureCache` is threaded in/out so that watch-mode rebuilds reuse text-placeholder
