@@ -54,7 +54,7 @@ Requirements for the release:
 
 ## Get started (end users - Macos release)
 
-There is no pre-built macOS release yet. For now, macOS users should following the instructions for [developer first run from source](#First-run:-Macos).
+There is no pre-built macOS release yet. For now, macOS users should following the instructions for [developer first run from source](#First-run:-MacOS).
 
 You do **not** need a Microsoft developer account. 
 
