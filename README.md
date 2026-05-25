@@ -52,19 +52,26 @@ Requirements for the release:
 - Pandoc
 - Mermaid CLI (`mmdc`)
 
-## Get started (macOS — first run from source)
+## Get started (macOS — end users)
 
-There is no pre-built macOS release yet. For now, macOS users should do a first run from source: install the prerequisites, clone the repo, run the setup check, then run `dotnet`.
+There is no pre-built macOS release yet. For now, macOS users should follow the instructions for a first run from source.
 
-You do **not** need a Microsoft developer account. You only need Apple's Command Line Tools, Homebrew, `.NET`, `pandoc`, `mmdc`, and Chromium.
+You do **not** need a Microsoft developer account. 
+
+You will need Apple's Command Line Tools, Homebrew, `.NET`, `pandoc`, `mmdc`, and Chromium.
+
+All other prerequisites can be installed simply from homebrew, see *First run - Macos*.
 
 ## Get started (developers / building from source)
 
 ### Requirements
 
+NB - on Macos these can best all be installed via `brew` as detailed under *First run - Macos*
+
 - .NET 10 SDK (Windows or macOS)
 - Pandoc
 - Mermaid CLI (`mmdc`) — on macOS, install Chromium with Homebrew so Mermaid has a local headless browser available
+- Chrome
 - **Windows only**: Microsoft PowerPoint (used by `BuildFiguresFromPptx` to export `.pptx → PNG` figures; the rest of the pipeline runs without it)
 
 ### First run — Windows
@@ -108,7 +115,7 @@ You do **not** need a Microsoft developer account. You only need Apple's Command
    brew install --cask dotnet-sdk chromium
    brew install pandoc mermaid-cli
    ```
-   Chromium is installed explicitly so Mermaid can render diagrams without depending on Puppeteer's bundled browser download.
+   Chromium is installed explicitly so Mermaid can render diagrams without depending on Puppeteer's bundled browser download which can have veriosn mismatch issues.
 
 5. Clone this repo and move into it:
    ```
@@ -116,23 +123,24 @@ You do **not** need a Microsoft developer account. You only need Apple's Command
    cd <repo-folder>
    ```
 
-6. Run the first-run setup check:
-   ```
-   chmod +x ./setup.sh
-   ./setup.sh
-   ```
-   If `setup.sh` already has execute permission, the `chmod` command is harmless.
 
-7. Build the sample decks and enter watch mode:
+6. Build the sample decks and enter watch mode:
    ```
    dotnet run
    ```
    Watch mode does an initial build, then keeps running and rebuilds any deck whose
    markdown you edit. Add `--nowatch` for a one-shot build that exits when done.
 
-8. Find generated presentations under `out/`. Open them in Keynote or Microsoft PowerPoint for Mac.
+7. Find generated presentations under `out/`. Open them in Keynote or Microsoft PowerPoint for Mac.
 
 `BuildFiguresFromPptx` is skipped automatically on macOS (it requires PowerPoint COM); the rest of the pipeline runs unchanged.
+
+#### Troubleshooting Macos install
+
+If `.\setup.sh` will not execute give it execute permission:
+```
+chmod +x ./setup.sh
+```
 
 If `mmdc` still fails with a Puppeteer / Chromium error, point Puppeteer at the Homebrew-installed Chromium explicitly:
 ```
