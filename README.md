@@ -54,7 +54,7 @@ Requirements for the release:
 
 ## Get started (end users - Macos release)
 
-There is no pre-built macOS release yet. For now, macOS users should follow the instructions for a first run from source.
+There is no pre-built macOS release yet. For now, macOS users should following the instructions for [developer first run from source](#First-run:-Macos).
 
 You do **not** need a Microsoft developer account. 
 
@@ -74,7 +74,7 @@ NB - on Macos these can best all be installed via `brew` as detailed under *Firs
 - Chrome
 - **Windows only**: Microsoft PowerPoint (used by `BuildFiguresFromPptx` to export `.pptx → PNG` figures; the rest of the pipeline runs without it)
 
-### First run — Windows
+### First run: Windows
 
 1. Clone this repo to a Windows PC.
 2. Run the prerequisite check:
@@ -91,7 +91,7 @@ NB - on Macos these can best all be installed via `brew` as detailed under *Firs
    `--nowatch` to do a one-shot build and exit.
 4. Find generated presentations under `out/`.
 
-### First run — macOS
+### First run: macOS
 
 1. Open Terminal.
 
