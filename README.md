@@ -52,7 +52,7 @@ Requirements for the release:
 - Pandoc
 - Mermaid CLI (`mmdc`)
 
-## Get started (macOS — end users)
+## Get started (end users - Macos release)
 
 There is no pre-built macOS release yet. For now, macOS users should follow the instructions for a first run from source.
 
