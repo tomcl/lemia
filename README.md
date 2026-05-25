@@ -135,7 +135,7 @@ NB - on macOS these can all be installed via `brew` as detailed under [First run
 
 #### Troubleshooting macOS install
 
-If `.\setup.sh` will not execute give it execute permission:
+If `./setup.sh` will not execute give it execute permission:
 ```
 chmod +x ./setup.sh
 ```
