@@ -16,6 +16,7 @@ open SlideAssetsShared
 open TransformSlideHelpers
 open Utilities
 open ErrorHandling
+open System.Diagnostics
 
 let printAlways = log true
 
@@ -291,8 +292,54 @@ let rebuildOnePresentation
 
         let templateGeometry = PptxHelpers.tryReadTemplateLayoutGeometry paths.ReferenceTemplate
 
+        let runMermaid cmd args =
+            let psi = ProcessStartInfo()
+            psi.FileName <- cmd
+            psi.Arguments <- args
+            psi.UseShellExecute <- false
+            psi.RedirectStandardOutput <- true
+            psi.RedirectStandardError <- true
+            psi.CreateNoWindow <- true
+
+            match toolPaths.MermaidBrowserExe with
+            | Some browser when equalsIgnoreCase cmd toolPaths.MmdcCmd && String.IsNullOrWhiteSpace (Environment.GetEnvironmentVariable "PUPPETEER_EXECUTABLE_PATH") ->
+                psi.EnvironmentVariables.["PUPPETEER_EXECUTABLE_PATH"] <- browser
+            | _ -> ()
+
+            use p = new Process()
+            p.StartInfo <- psi
+
+            p.Start() |> ignore
+
+            let stdout = p.StandardOutput.ReadToEnd()
+            let stderr = p.StandardError.ReadToEnd()
+
+            p.WaitForExit()
+
+            if p.ExitCode <> 0 then
+                let output =
+                    [ stdout; stderr ]
+                    |> List.filter (String.IsNullOrWhiteSpace >> not)
+                    |> String.concat Environment.NewLine
+
+                let browserHint =
+                    match toolPaths.MermaidBrowserExe with
+                    | Some browser when equalsIgnoreCase cmd toolPaths.MmdcCmd -> $"Using PUPPETEER_EXECUTABLE_PATH={browser}"
+                    | None when equalsIgnoreCase cmd toolPaths.MmdcCmd && isMacOSPlatform () ->
+                        "No Chrome/Chromium executable was auto-detected. Install Chromium (brew install --cask chromium) or set PUPPETEER_EXECUTABLE_PATH."
+                    | _ -> ""
+
+                let details =
+                    [ output; browserHint ]
+                    |> List.filter (String.IsNullOrWhiteSpace >> not)
+                    |> String.concat Environment.NewLine
+
+                match details with
+                | "" -> raiseStandardErrorSystemMessage ExternalToolError $"Command failed with exit code {p.ExitCode}: {cmd} {args}"
+                | text -> raiseStandardError ExternalToolError (Some text) $"Command failed with exit code {p.ExitCode}: {cmd} {args}{Environment.NewLine}{text}"
+
         let preprocessMd mdPath =
-            Preprocess.preprocessMarkdown runQuiet toolPaths.MmdcCmd mermaidAssetPaths templateGeometry mdPath
+            Preprocess.preprocessMarkdown runMermaid toolPaths.MmdcCmd mermaidAssetPaths templateGeometry mdPath
 
         let logPreprocess parseOutput =
             parseOutput.Deck.AssetSummaries
