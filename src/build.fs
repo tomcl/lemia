@@ -508,7 +508,7 @@ let private runStandaloneBuild (paths: StandalonePaths) outputTempMd debugMeta l
         SlideAssetsPpt.pptxFigureBuild (standalonePptFigurePaths paths) logEnabled assetBuildDependencies
     SlideAssetsImages.generateImageAssets (standaloneImagePaths paths) logEnabled assetBuildDependencies
     SlideAssetsMermaid.generateMermaidSVGs toolPaths (standaloneMermaidPaths paths) logEnabled (mermaidBuildDependencies toolPaths)
-    TransformSlides.createPresentationFiles toolPaths (standalonePresentationPaths paths) Seq.empty outputTempMd debugMeta logEnabled treeDirOverride lectureSelection
+    TransformSlides.createPresentationFiles toolPaths (standalonePresentationPaths paths) Seq.empty outputTempMd debugMeta logEnabled treeDirOverride lectureSelection PptxFonts.emptyMeasureCache
     |> ignore
 
 let private runStandaloneClean (paths: StandalonePaths) =
