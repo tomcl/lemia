@@ -665,6 +665,10 @@ let withPlaceholdersFontSize (placeholderIds: TextPlaceholderId list) (fontSizin
     placeholderIds |> List.iter (fun placeholderId -> withPlaceholderFontSize placeholderId fontSizing model |> ignore)
     model
 
+/// Height and line count of a shape's text when wrapped at the given width.
+let measureShapeText (fontSizing: SlideFontSizing) (widthPts: float) (model: SlideTextModel) (txBody: XElement) =
+    measureTextBodyHeightAndLineCountPts (resolveParagraphFontPts fontSizing) fontSizing.LineHeightMultiple fontSizing.ParagraphSpacingLines fontSizing.BulletSpacingFraction widthPts model.InheritedTransformSources txBody
+
 let measureTextPlaceholder (fontSizing: SlideFontSizing) (placeholderId: TextPlaceholderId) (model: SlideTextModel) =
     match tryFindTextPlaceholder placeholderId model, tryFindTextPlaceholderShapeAndBounds placeholderId model with
     | Some placeholder, Some(shape, bounds) ->
@@ -673,7 +677,7 @@ let measureTextPlaceholder (fontSizing: SlideFontSizing) (placeholderId: TextPla
             | null ->
                 0.0, 0, emuToPt textPlaceholderInsetsEmu.Top + emuToPt textPlaceholderInsetsEmu.Bottom
             | txBody ->
-                let contentHeight, lineCount = measureTextBodyHeightAndLineCountPts (resolveParagraphFontPts fontSizing) fontSizing.LineHeightMultiple fontSizing.ParagraphSpacingLines fontSizing.BulletSpacingFraction (emuToPt bounds.Cx) model.InheritedTransformSources txBody
+                let contentHeight, lineCount = measureShapeText fontSizing (emuToPt bounds.Cx) model txBody
                 contentHeight, lineCount, textBodyVerticalInsetsPts txBody
 
         let availableHeight =

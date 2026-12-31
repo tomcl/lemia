@@ -23,8 +23,8 @@ let private pointsPerInch = 72.0
 let private emuToPt (emu: int64) =
     float emu * pointsPerInch / 914400.0
 
-let private mathSizeAtPts (fontPts: float) (mathEl: XElement) =
-    measureMath fontPts mathEl
+let private mathSizeAtPts (isInline: bool) (fontPts: float) (mathEl: XElement) =
+    measureMath isInline fontPts mathEl
 
 let private debugMathMeasurement message =
     if debugDefaults.MathMeasurement then
@@ -82,12 +82,15 @@ let private measurementRunFromLayoutRun (run: LayoutRun) : MeasurementRun =
 
 let private paragraphMathSizes (paragraph: LayoutParagraph) =
     let fallbackPts = paragraph.EffectiveFontPts
+    let isInline =
+        paragraph.Source.Elements(xname aNs "r")
+        |> Seq.exists (fun run -> run.Value.Trim() <> "")
 
     let mathSizes =
         mathElements paragraph
         |> Seq.collect mathContainerContents
         |> Seq.map (fun mathEl ->
-            let size = mathSizeAtPts fallbackPts mathEl
+            let size = mathSizeAtPts isInline fallbackPts mathEl
             let fallbackText = fallbackPts.ToString("0.0", CultureInfo.InvariantCulture)
             let totalHeightText = size.TotalHeight.ToString("0.0", CultureInfo.InvariantCulture)
             let heightText = size.Height.ToString("0.0", CultureInfo.InvariantCulture)

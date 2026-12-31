@@ -61,7 +61,7 @@ The left column is ordinary markdown content.
 
 ---
 
-![](datapath.svg){width=88%}
+![](datapath.svg)
 
 ## Two-column slide with rhsbig
 
@@ -76,7 +76,7 @@ or diagram has more vertical room.
 
 ---
 
-![](datapath.svg){width=92%}
+![](datapath.svg)
 
 ## Two-column slide with lhsbig
 
@@ -200,7 +200,7 @@ This slide combines tree metadata with a two-column layout.
 
 ---
 
-![](datapath.svg){width=88%}
+![](datapath.svg)
 
 ## Closing slide
 

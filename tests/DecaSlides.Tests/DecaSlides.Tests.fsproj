@@ -42,9 +42,11 @@
     <Compile Include="..\..\src\Quality\TextPlaceholderMeasurement.fs" Link="Quality\TextPlaceholderMeasurement.fs" />
     <Compile Include="..\..\src\Pptx\PptxSlideModel.fs" Link="Pptx\PptxSlideModel.fs" />
     <Compile Include="..\..\src\Pptx\PptxFonts.fs" Link="Pptx\PptxFonts.fs" />
+    <Compile Include="..\..\src\Pptx\PptxIdentity.fs" Link="Pptx\PptxIdentity.fs" />
+    <Compile Include="..\..\src\Pptx\PptxFlow.fs" Link="Pptx\PptxFlow.fs" />
+    <Compile Include="..\..\src\Quality\MissingText.fs" Link="Quality\MissingText.fs" />
     <Compile Include="..\..\src\Quality\DeckQualityDetect.fs" Link="Quality\DeckQualityDetect.fs" />
     <Compile Include="..\..\src\Quality\DeckQualityCorrect.fs" Link="Quality\DeckQualityCorrect.fs" />
-    <Compile Include="..\..\src\Pptx\PptxIdentity.fs" Link="Pptx\PptxIdentity.fs" />
     <Compile Include="..\..\src\Compare\DeckContent.fs" Link="Compare\DeckContent.fs" />
     <Compile Include="..\..\src\Compare\DeckCompare.fs" Link="Compare\DeckCompare.fs" />
     <Compile Include="TestHelpers.fs" />
@@ -56,6 +58,7 @@
     <Compile Include="TextPlaceholderMeasurementTests.fs" />
     <Compile Include="SyntaxClassifierTests.fs" />
     <Compile Include="PptxLayoutTests.fs" />
+    <Compile Include="StackedColumnTests.fs" />
     <Compile Include="BuildArgsTests.fs" />
     <Compile Include="DeckCompareTests.fs" />
     <Compile Include="Program.fs" />

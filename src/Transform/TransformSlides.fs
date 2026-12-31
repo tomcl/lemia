@@ -257,6 +257,7 @@ let rebuildOnePresentation
         let outPptx = Path.Combine(outSubdir, name + ".pptx")
         let outDebugMd = Path.Combine(outSubdir, name + "tmp" + ".md")
         let tempMd = Path.Combine(tempSubdir, name + ".md")
+        let pandocJson = Path.Combine(tempSubdir, name + ".json")
 
         let lectureAssetDir = assetDirFor paths.AssetsDir paths.LecturesDir md
         let sharedAssetDir = sharedAssetDirFor paths.AssetsDir paths.LecturesDir md
@@ -380,6 +381,8 @@ let rebuildOnePresentation
                 $""" "{tempMd}" -o "{outPptx}" --reference-doc="{paths.ReferenceTemplate}" --resource-path="{allAssetPaths}" """
 
             run toolPaths.PandocExe args
+            // what Pandoc read, to check against what it put on the slides
+            run toolPaths.PandocExe $""" "{tempMd}" -t json -o "{pandocJson}" """
 
             parseOutput, pictureFiles, PptxHelpers.unzipPptx outPptx None
 
@@ -415,6 +418,8 @@ let rebuildOnePresentation
                 |> PptxTables.fixAllOverlappingTablePlaceholders
                 |> PptxAlign.alignImagesWithAdjacentTextInAllSlides
                 |> DeckQualityDetect.checkAndResolveOutputSlideMetadata (Some relMd)
+                |> MissingText.failIfContentIsMissing relMd (File.ReadAllText pandocJson)
+                |> PptxFlow.prepareStackedSlidesInAllSlides
                 |> DeckQualityCorrect.replaceUserSpacingMarkersInAllSlides
                 |> PptxLayout.applyTargetBoundsInAllSlides
                 |> PptxEditing.addSlideImagesInPlace slideImagePaths pictureFiles outPptx

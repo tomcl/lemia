@@ -26,6 +26,14 @@ type MarkdownMode =
 
 let private codeBlockPlaceholderPrefix = "LEMIA_CODEBLOCK_"
 
+/// First paragraph of each column on a slide with stacked columns. Text before a table or picture
+/// makes Pandoc use its "Comparison" layout, the only one where it keeps everything in a column.
+/// `PptxFlow` removes it.
+let columnStartMarker = "LEMIA_COLUMN_START"
+
+let private withColumnStart (content: string list) =
+    [ ""; columnStartMarker; "" ] @ content
+
 let private isFSharpFenceSuffix (fenceSuffix: string) =
     let languageName = fenceSuffix.Trim()
     equalsIgnoreCase languageName "fsharp"
@@ -123,6 +131,25 @@ let rec parseOutputToPandocMarkdown
         | None -> [ "```" + fenceSuffix ] @ lines @ [ "```" ]
     | MetaData _ -> []
 
+/// Adds a blank line between text and a table below it, and round a picture on its own line. Without
+/// one, Pandoc makes the table ordinary text, and drops the picture or the text.
+let private separateTablesAndPictures (items: ParseOutput list) : ParseOutput list =
+    let isPictureAlone = function
+        | MDLine line -> System.Text.RegularExpressions.Regex.IsMatch(line, @"^!\[[^\]]*\]\([^)]*\)(\{[^}]*\})?\s*$")
+        | _ -> false
+
+    let needsBlank before after =
+        match before, after, contentLine before, contentLine after with
+        | MDLine _, MDLine line, OtherLine, TableLine -> line.StartsWith "|"
+        | MDLine _, MDLine _, (OtherLine | PictureLine), (OtherLine | PictureLine) -> isPictureAlone before || isPictureAlone after
+        | _ -> false
+
+    match items with
+    | [] -> []
+    | first :: _ ->
+        first :: (List.pairwise items |> List.collect (fun (before, after) ->
+            if needsBlank before after then [ MDLine ""; after ] else [ after ]))
+
 let mainPlaceHolderContentToPandocMarkdown
         (vspaceMode: MarkdownMode)
         (paths: MermaidAssetPaths option)
@@ -145,6 +172,7 @@ let mainPlaceHolderContentToPandocMarkdown
         | OtherContent po -> po
 
     items
+    |> separateTablesAndPictures
     |> List.collect (parseOutputToPandocMarkdown vspaceMode paths mermaidInfo deck (Some slide) effectivePlacement slide.SlideNumber)
 
 let placeHolderLayoutToPandocMarkdown
@@ -155,13 +183,20 @@ let placeHolderLayoutToPandocMarkdown
         (slide: ParsedSlide)
         (layout: PlaceHolderLayout)
     : string list =
+    let isStacked = vspaceMode = ForPandoc && layoutNeedsStacking layout
+
     match layout with
     | TwoColumn (lhs, rhs) ->
         let lhsMD = mainPlaceHolderContentToPandocMarkdown vspaceMode paths mermaidInfo deck slide LeftColumnPlacement lhs
         let rhsMD = mainPlaceHolderContentToPandocMarkdown vspaceMode paths mermaidInfo deck slide RightColumnPlacement rhs
-        twoColumnMarkdown lhsMD rhsMD
+        if isStacked then
+            twoColumnMarkdown (withColumnStart lhsMD) (withColumnStart rhsMD)
+        else
+            twoColumnMarkdown lhsMD rhsMD
     | OneColumn content ->
-        mainPlaceHolderContentToPandocMarkdown vspaceMode paths mermaidInfo deck slide OneColumnPlacement content
+        let md = mainPlaceHolderContentToPandocMarkdown vspaceMode paths mermaidInfo deck slide OneColumnPlacement content
+        // the second column is empty, and `PptxFlow` removes it
+        if isStacked then twoColumnMarkdown (withColumnStart md) (withColumnStart []) else md
     | Section title ->
         [ $"# {title}" ]
 

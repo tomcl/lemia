@@ -617,6 +617,8 @@ let private applyTargetBoundsInSlide
 
 let private needsLayoutPass (layout: PlaceHolderLayout) (slideMeta: SlideMeta) =
     match layout with
+    // pictures still need their aspect ratio
+    | _ when AppHelpers.layoutNeedsStacking layout -> true
     // Always run for two-column slides so caption strips above tables get aligned
     // across columns even when no other layout metadata is set. The pass is a
     // structural identity for plain two-column slides where Pandoc already placed

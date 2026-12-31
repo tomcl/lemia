@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>lemia</AssemblyName>
@@ -51,9 +51,11 @@
     <Compile Include="src\Pptx\PptxEditing.fs" />
     <Compile Include="src\Pptx\PptxSlideModel.fs" />
     <Compile Include="src\Pptx\PptxFonts.fs" />
+    <Compile Include="src\Pptx\PptxIdentity.fs" />
+    <Compile Include="src\Pptx\PptxFlow.fs" />
+    <Compile Include="src\Quality\MissingText.fs" />
     <Compile Include="src\Quality\DeckQualityDetect.fs" />
     <Compile Include="src\Quality\DeckQualityCorrect.fs" />
-    <Compile Include="src\Pptx\PptxIdentity.fs" />
     <Compile Include="src\Compare\DeckContent.fs" />
     <Compile Include="src\Compare\DeckCompare.fs" />
     <Compile Include="src\Transform\TransformSlides.fs" />

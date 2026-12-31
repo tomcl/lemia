@@ -64,12 +64,24 @@ Right column content here (or an image).
 
 ---
 
+## Text with tables and pictures
+
+Text, tables, pictures and diagrams can be in any order, one below the other. This works on a slide without columns, and in each column of a two-column slide.
+
+- Put each picture and table on its own line. The build stops if one is in a sentence, a list or a `:::` block.
+- If a column is too full, pictures are made smaller, then text. The build stops if it still does not fit.
+- For text beside a table or picture, use two columns.
+
+---
+
 ## Images
 
 ```markdown
 ![](myimage.png)
-![](myimage.png){width=80%}
+![A caption below the picture](myimage.png)
 ```
+
+lemia chooses the size of a picture. `{width=80%}` has no effect.
 
 Place the image file alongside your markdown file. Supported sources:
 

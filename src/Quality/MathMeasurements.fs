@@ -33,8 +33,9 @@ let private radicalExtra      = 0.15   // extra height for the radical sign vaul
 let private matrixRowGap      = 0.15   // gap between matrix rows, as fraction of row height
 let private matrixColGap      = 0.30   // gap between matrix columns, in em
 
-/// Walk an OMML element and estimate its size at the given point size.
-let rec private measure (ptSize: float) (el: XElement) : MathSize =
+/// Walk an OMML element and estimate its size at the given point size. Math inside a line of text
+/// (`isInline`) has smaller fractions, and limits beside its operators.
+let rec private measure (isInline: bool) (ptSize: float) (el: XElement) : MathSize =
     let name = el.Name.LocalName
 
     // Combine two boxes side-by-side (concatenation along the baseline).
@@ -54,7 +55,7 @@ let rec private measure (ptSize: float) (el: XElement) : MathSize =
 
     // Recursively measure all children and concatenate.
     let measureChildren () =
-        let measured = el.Elements() |> Seq.map (measure ptSize)
+        let measured = el.Elements() |> Seq.map (measure isInline ptSize)
         (zero, measured)
         ||> Seq.fold beside
 
@@ -64,15 +65,18 @@ let rec private measure (ptSize: float) (el: XElement) : MathSize =
 
     // Measure a named child or return zero.
     let measureChild localName =
-        child localName |> Option.map (measure ptSize) |> Option.defaultValue zero
+        child localName |> Option.map (measure isInline ptSize) |> Option.defaultValue zero
 
     // Measure at a smaller point size (for scripts).
     let measureScaled localName scale =
         child localName
-        |> Option.map (measure (ptSize * scale))
+        |> Option.map (measure isInline (ptSize * scale))
         |> Option.defaultValue zero
 
     match name with
+
+    // Pandoc writes a missing limit as a zero-width space
+    | "t" when el.Value.Trim([| '\u200b'; ' ' |]) = "" && el.Value.Contains '\u200b' -> zero
 
     // ---- leaves: text runs ----
     | "t" ->
@@ -94,8 +98,9 @@ let rec private measure (ptSize: float) (el: XElement) : MathSize =
 
     // ---- fractions ----
     | "f" ->
-        let num = measureChild "num"
-        let den = measureChild "den"
+        let scale = if isInline then scriptScale else 1.0
+        let num = measureScaled "num" scale
+        let den = measureScaled "den" scale
         let gap = fractionGap * ptSize
         { Width  = max num.Width den.Width
           Height = num.Height + num.Depth + gap * 0.5
@@ -150,7 +155,7 @@ let rec private measure (ptSize: float) (el: XElement) : MathSize =
         let opH = 1.5 * ptSize
         let opW = 0.8 * ptSize
 
-        if limLoc = "undOvr" then
+        if limLoc = "undOvr" && not isInline then
             // Limits stacked above and below.
             let stackedW = max opW (max sub.Width sup.Width)
             { Width  = stackedW + baseB.Width + 0.1 * ptSize
@@ -190,7 +195,7 @@ let rec private measure (ptSize: float) (el: XElement) : MathSize =
                 rows
                 |> List.map (fun row ->
                     row.Elements(m + "e")
-                    |> Seq.map (measure ptSize)
+                    |> Seq.map (measure isInline ptSize)
                     |> Seq.toList)
 
             let nCols = cellGrid |> List.map List.length |> List.max
@@ -256,10 +261,10 @@ let rec private measure (ptSize: float) (el: XElement) : MathSize =
 /// Measure an OMML fragment. Pass the <m:oMath> element and the surrounding
 /// run's font size in points (the sz attribute on a:rPr is in half-points,
 /// so divide by 2 first).
-let measureMath (ptSize: float) (oMath: XElement) : MathSize =
-    measure ptSize oMath
+let measureMath (isInline: bool) (ptSize: float) (oMath: XElement) : MathSize =
+    measure isInline ptSize oMath
 
 /// Convenience: parse an OMML string and measure.
 let measureMathXml (ptSize: float) (xml: string) : MathSize =
     let el = XElement.Parse xml
-    measure ptSize el
+    measure false ptSize el

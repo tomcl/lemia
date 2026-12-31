@@ -65,8 +65,9 @@ lectures/*.md  →  Preprocess.fs  →  asset generation  →  Pandoc  →  PPTX
    - `PptxAlign.fs` — image alignment (runs *after* table-overlap correction)
    - `PptxMath.fs` — LaTeX math
    - `PptxCodeBlocks.fs` — replaces code-block placeholders with highlighted runs
+   - `PptxFlow.fs` — stacked columns: slides where a column has a table or picture and anything else. `MarkdownCreation` starts each column of these with a marker, so that Pandoc uses its Comparison layout and keeps everything; this module removes the markers, then measures and stacks each column. `AppHelpers.layoutNeedsStacking` selects the slides. It replaces autosize for them
    - `PptxIdentity.fs` — last pass: slide tags (`LEMIA_KEY`, `LEMIA_NOPUBLISH`), unique shape ids, no local file paths in picture descriptions
-5. **Quality pipeline** — `DeckQualityDetect.fs` detects issues (overrun, missing assets, placeholder problems); `DeckQualityCorrect.fs` auto-corrects slide contents - e.g. by autosizing.
+5. **Quality pipeline** — `DeckQualityDetect.fs` detects issues (overrun, missing assets, placeholder problems); `DeckQualityCorrect.fs` auto-corrects slide contents - e.g. by autosizing. `MissingText.fs` runs straight after Pandoc and stops the build if any text, table or picture in the markdown (read back as `pandoc -t json`) is not on its slide.
 6. **Deck comparison** (`src/Compare/`, command `lemia compare a.pptx b.pptx`) — separate from the build. `DeckContent.fs` reads a `.pptx` and drops everything PowerPoint changes by itself; `DeckCompare.fs` matches slides and shapes by id and reports the differences.
 
 ### Key Shared Types

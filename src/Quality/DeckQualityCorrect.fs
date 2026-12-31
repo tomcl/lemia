@@ -460,6 +460,43 @@ let applyFontSizingInSlide
 
     changed, additions
 
+/// A stacked column may be this much too high. There is room for it above the footer.
+let private maxStackOverflow = 0.03
+
+/// Sizes the text and positions the shapes of a slide with stacked columns. Returns the
+/// problem if a column does not fit.
+let private applyStackedFontSizingInSlide (deckMeta: DeckMetaData) (data: ResolvedOutputSlideData) (slideNumber: int) (paths: SlidePaths) =
+    let fontSizing = effectiveFontSizes deckMeta (Some data)
+    let model = readSlideTextModel paths
+
+    getTextPlaceholders model
+    |> List.filter isAutosizeEligibleTextPlaceholder
+    |> List.iter (fun placeholder -> applyFontSizesToPlaceholder placeholder.Id fontSizing model |> ignore)
+    applyTableFontSizes model fontSizing.FontSizes |> ignore
+
+    let canShrinkText = deckMeta.AutosizeEnabled && not fontSizing.ExplicitSlideTextFont
+    let result = PptxFlow.stackColumns canShrinkText data fontSizing paths model
+    saveSlideTextModel paths model
+
+    let overflow = result.Fullness - 1.0
+
+    if overflow > maxStackOverflow then
+        let reason = if canShrinkText then "the smallest text size" else "the text size set for it"
+        Some $"  Slide {slideNumber}: a column is {formatSignedPct (overflow * 100.0)} too high at {reason}, {formatFontPts result.TextPts}pt."
+    else
+        if result.TextPts < fontSizing.FontSizes.TextPts then
+            log true $"Text overflow slide {slideNumber}: font={formatFontPts result.TextPts}pt so that the column fits"
+        None
+
+let private failIfColumnsOverflow (problems: string list) =
+    if not problems.IsEmpty then
+        let message =
+            [ "A slide with text and a table or picture is too full."
+              yield! problems
+              "  Reduce content on the slide, or split it into two slides." ]
+            |> String.concat System.Environment.NewLine
+        ErrorHandling.raiseStandardError ErrorHandling.DeckQualityError (Some message) "Presentation build failed due to slide content overflow."
+
 /// Checks whether deck-level or slide-level font sizing is configured.
 let private hasAnyFontSizing (deckMeta: DeckMetaData) (slideMdMap: Map<int, ResolvedOutputSlideData>) =
     deckMeta.GlobalTextFontSize > 0
@@ -534,20 +571,26 @@ let applyFontSizesInAllSlides (cache: MeasureCache) (state: PresentationPostProc
         // map. Run them in parallel, then merge — additions from different slides
         // can collide on a key only if their content is identical, in which case
         // measurement is deterministic and the duplicate computation is harmless.
-        let perSlideAdditions =
+        let perSlideResults =
             slideFilesByNumber state.UnzipDir
             |> Array.Parallel.map (fun (slideNumber, slidePath) ->
                 let slidePaths =
                     { RootDir = state.UnzipDir
                       SlidePath = slidePath }
 
-                let slideKeyOpt = Map.tryFind slideNumber slideKeyPrefixes
-                let _changed, slideAdditions =
-                    applyFontSizingInSlide cache slideKeyOpt deckMeta slideMdMap slideNumber slidePaths state.Log
-                slideAdditions)
+                match Map.tryFind slideNumber slideMdMap with
+                | Some data when AppHelpers.layoutNeedsStacking data.Layout ->
+                    Map.empty, applyStackedFontSizingInSlide deckMeta data slideNumber slidePaths
+                | _ ->
+                    let slideKeyOpt = Map.tryFind slideNumber slideKeyPrefixes
+                    let _changed, slideAdditions =
+                        applyFontSizingInSlide cache slideKeyOpt deckMeta slideMdMap slideNumber slidePaths state.Log
+                    slideAdditions, None)
+
+        perSlideResults |> Array.toList |> List.choose snd |> failIfColumnsOverflow
 
         let additions =
-            (Map.empty, perSlideAdditions) ||> Array.fold mergeMeasureCaches
+            (Map.empty, Array.map fst perSlideResults) ||> Array.fold mergeMeasureCaches
 
         state, mergeMeasureCaches cache additions
 

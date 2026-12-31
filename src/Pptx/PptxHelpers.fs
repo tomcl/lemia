@@ -240,6 +240,24 @@ let getPlaceholderTransformSources (slidePath: string) : XDocument list =
         | _ -> ()
     ]
 
+/// Makes the slide use the first layout of the given type, for example "obj" or "twoObj".
+let setSlideLayout (rootDir: string) (slidePath: string) (layoutType: string) =
+    let layoutFile =
+        Directory.GetFiles(Path.Combine(rootDir, "ppt", "slideLayouts"), "*.xml")
+        |> Array.sort
+        |> Array.tryFind (fun path ->
+            let typeAttr = (XDocument.Load path).Root.Attribute(XName.Get "type")
+            not (isNull typeAttr) && typeAttr.Value = layoutType)
+        |> Option.defaultWith (fun () ->
+            raiseStandardErrorSameMessage PptxFileError $"The template has no slide layout of type '{layoutType}'.")
+
+    let relsPath = getPartRelsPath slidePath
+    let relsDoc = XDocument.Load relsPath
+    relsDoc.Root.Elements(xname relNs "Relationship")
+    |> Seq.filter (fun rel -> rel.Attribute(XName.Get "Type").Value = slideLayoutRelationshipType)
+    |> Seq.iter (fun rel -> rel.SetAttributeValue(XName.Get "Target", $"../slideLayouts/{Path.GetFileName layoutFile}"))
+    relsDoc.Save relsPath
+
 let private tryFindInheritedTransform (sourceDocs: XDocument list) placeholderInfo =
     sourceDocs
     |> List.collect (fun doc ->

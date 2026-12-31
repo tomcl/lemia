@@ -309,6 +309,48 @@ Left column text.
 
 Use `colwidth=<n>` in the slide metadata to control the left column width percentage.
 
+## Text with tables and pictures
+
+A column can hold text, tables, pictures and Mermaid diagrams in any order, one below the other. This is the same on a slide without columns, and in either or both columns of a two-column slide:
+
+```markdown
+## A table with text above and below
+
+Text above the table.
+
+| Instruction | Meaning |
+|---|---|
+| `MOV R0, #1` | R0 := 1 |
+
+Text below the table.
+```
+
+What works:
+
+| In one column | Result |
+|---|---|
+| Text above, below, or above and below a table, picture or diagram | Works |
+| Several tables, pictures or diagrams, with or without text between | Works |
+| Headings (`###`), lists, code blocks and math, above or below | Works |
+| Math and code in table cells | Works |
+| Picture caption (`![caption](file.png)`) or table caption (`Table: caption`) | Works. The caption is below |
+| `tree`, `colwidth`, `lhsbig`, `rhsbig`, table widths, `@@` spacing | Work |
+
+What does not work:
+
+| In one column | Result |
+|---|---|
+| More than fits, when text is at its smallest size (12pt) | The build stops |
+| Text that does not fit at the size set by `textfontsize=<n>` | The build stops |
+| Picture inside a sentence, or two pictures on one line | The build stops |
+| Picture or table inside a list or a `:::` block | The build stops |
+| Picture size, e.g. `![](file.png){width=80%}` | The size is ignored, with a message |
+| Text beside a picture or table in the same column | Use two columns |
+
+If a column is too full, pictures are made smaller first, then all the text on the slide. Table text keeps its size: use `tablefontsize=<n>` to change it.
+
+The build also stops if any other text, table or picture in the markdown is not on its slide. The message gives the slide number and what is missing. This does not check math.
+
 ## Tree panels
 
 Any slide can carry a left-hand decoration panel by adding `tree` to its metadata:
@@ -401,6 +443,7 @@ lemia also stores a key made from the title in each slide, as the tag `LEMIA_KEY
 - The `BuildFiguresFromPptx` step requires Microsoft PowerPoint via COM and runs only on Windows; the rest of the pipeline runs unchanged on macOS
 - Layout is controlled by the PowerPoint template plus post-processing; not by dragging objects
 - Table column widths are set explicitly per column via metadata
+- Pictures and tables must be on their own line, not in a sentence, a list or a `:::` block: see [Text with tables and pictures](#text-with-tables-and-pictures)
 - Tree images must be portrait `.jpg` / `.jpeg`
 - Some math constructs need visual checking in PowerPoint or Keynote
 - Slide content overrun is detected; major overrun is a hard error
@@ -416,6 +459,7 @@ lemia wraps and extends Pandoc Markdown -> Powerpoint conversion with:
 - LHS decorative panels
 - more usable columns syntax
 - latex allowed in tables
+- text, tables and pictures in any order in a column
 
 On Windows platforms:
 
