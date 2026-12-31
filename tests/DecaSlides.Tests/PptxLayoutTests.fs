@@ -67,7 +67,7 @@ let computeTargetBoundsTests =
             Expect.equal r.TreePanelArea None "no tree"
 
         testCase "section with tree shrinks title and sole horizontally" <| fun _ ->
-            let meta = metaWith (fun m -> { m with Tree = Some { Index = None; WidthPct = Some 33 } })
+            let meta = metaWith (fun m -> { m with Tree = Some { Index = None; WidthPct = Some 33; Picture = None; CropPct = None } })
             let r = compute section meta oneColumnInherited
 
             match r.TitleTarget with
@@ -105,7 +105,7 @@ let computeTargetBoundsTests =
             Expect.equal r.TreePanelArea None "no tree"
 
         testCase "tree shrinks one-column title and sole horizontally" <| fun _ ->
-            let meta = metaWith (fun m -> { m with Tree = Some { Index = None; WidthPct = Some 33 } })
+            let meta = metaWith (fun m -> { m with Tree = Some { Index = None; WidthPct = Some 33; Picture = None; CropPct = None } })
             let r = compute oneCol meta oneColumnInherited
 
             // tree=33%, gap=2% of slide width = treeWidth + gap = 35% of 9_144_000 = 3_200_400
@@ -139,7 +139,7 @@ let computeTargetBoundsTests =
             | None -> failtest "tree panel expected"
 
         testCase "tree on two-column shrinks both columns and title" <| fun _ ->
-            let meta = metaWith (fun m -> { m with Tree = Some { Index = None; WidthPct = Some 33 } })
+            let meta = metaWith (fun m -> { m with Tree = Some { Index = None; WidthPct = Some 33; Picture = None; CropPct = None } })
             let r = compute twoCol meta twoColumnInherited
 
             let title = Option.get r.TitleTarget
@@ -222,7 +222,7 @@ let computeTargetBoundsTests =
             let meta =
                 metaWith (fun m ->
                     { m with
-                        Tree = Some { Index = None; WidthPct = Some 33 }
+                        Tree = Some { Index = None; WidthPct = Some 33; Picture = None; CropPct = None }
                         ColAdjustWidthPct = Some 42 })
             let r = compute twoCol meta twoColumnInherited
 
@@ -249,7 +249,7 @@ let computeTargetBoundsTests =
             let meta =
                 metaWith (fun m ->
                     { m with
-                        Tree = Some { Index = None; WidthPct = Some 33 }
+                        Tree = Some { Index = None; WidthPct = Some 33; Picture = None; CropPct = None }
                         LhsBig = true })
             let r = compute twoCol meta twoColumnInherited
 
@@ -292,7 +292,7 @@ let computeTargetBoundsTests =
             let meta =
                 metaWith (fun m ->
                     { m with
-                        Tree = Some { Index = None; WidthPct = Some 30 }
+                        Tree = Some { Index = None; WidthPct = Some 30; Picture = None; CropPct = None }
                         ColAdjustWidthPct = Some 60
                         LhsBig = true })
             let r = compute twoCol meta twoColumnInherited
@@ -334,7 +334,7 @@ let computeTargetBoundsTests =
             Expect.equal r.RightMainTarget None "right None"
 
         testCase "tree on two-column emits TreePanelArea regardless of placement" <| fun _ ->
-            let meta = metaWith (fun m -> { m with Tree = Some { Index = None; WidthPct = Some 40 } })
+            let meta = metaWith (fun m -> { m with Tree = Some { Index = None; WidthPct = Some 40; Picture = None; CropPct = None } })
             let r = compute twoCol meta twoColumnInherited
             match r.TreePanelArea with
             | Some tp ->

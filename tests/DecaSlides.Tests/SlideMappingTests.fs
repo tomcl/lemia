@@ -18,7 +18,7 @@ let slideMappingTests =
 
                 let parseOutput =
                     let slide1Meta = { SlideMeta.empty with StartIndex = Some 3 }
-                    let slide2Meta = { SlideMeta.empty with Tree = Some { Index = Some 2; WidthPct = Some 40 } }
+                    let slide2Meta = { SlideMeta.empty with Tree = Some { Index = Some 2; WidthPct = Some 40; Picture = None; CropPct = None } }
 
                     { emptyPreprocessResult with
                         Deck =

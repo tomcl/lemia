@@ -18,7 +18,7 @@ let parseMetaLineTests =
         testCase "parses tree, sizing, and table-column metadata" <| fun _ ->
             let md = parseMetaLine "tree treeindex=2 treewidth=35 colwidth=45 table1width=80 table1col2=30 textfontsize=24 codefontsize=15 fontadjust=5 fontadjustlhs=-8 fontadjustrhs=4 tablefontsize=18 captionfontsize=13 lineheight=0.9 paragraphspace=0.35 mermaidfontsize=20 mermaidminfontsize=14 mermaidmaxfontsize=28 startindex=4"
 
-            Expect.equal md.Tree (Some { Index = Some 2; WidthPct = Some 35 }) "tree metadata should be parsed"
+            Expect.equal md.Tree (Some { Index = Some 2; WidthPct = Some 35; Picture = None; CropPct = None }) "tree metadata should be parsed"
             Expect.equal md.ColAdjustWidthPct (Some 45) "column width should be parsed"
             Expect.equal md.TextFontSize (Some 24) "text font size should be parsed"
             Expect.equal md.CodeFontSize (Some 15) "code font size should be parsed"
@@ -310,7 +310,7 @@ Second paragraph.
                 Expect.isTrue result.Deck.HasTitleSlide "YAML front matter should mark the deck as having a title slide"
                 Expect.equal result.Deck.DeckMeta.Title (Some "Week 1 lecture") "deck metadata should resolve the title from YAML"
                 Expect.equal (result.Deck.Slides |> List.length) 2 "deck should contain the logical slides from markdown headers"
-                Expect.equal (introSlide.SlideMeta |> Option.bind _.Tree) (Some { Index = Some 2; WidthPct = Some 40 }) "slide metadata should keep tree settings"
+                Expect.equal (introSlide.SlideMeta |> Option.bind _.Tree) (Some { Index = Some 2; WidthPct = Some 40; Picture = None; CropPct = None }) "slide metadata should keep tree settings"
                 Expect.equal (introSlide.SlideMeta |> Option.bind _.MermaidFontSize) None "slide mermaid font size should default to none when not specified"
                 let introContent =
                     match introSlide.Layout with

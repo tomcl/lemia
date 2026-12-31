@@ -25,6 +25,7 @@
     <Compile Include="..\..\src\Pptx\PptxLayout.fs" Link="Pptx\PptxLayout.fs" />
     <Compile Include="..\..\src\Preprocess\PreprocessMetadata.fs" Link="Preprocess\PreprocessMetadata.fs" />
     <Compile Include="..\..\src\Preprocess\PreprocessParsing.fs" Link="Preprocess\PreprocessParsing.fs" />
+    <Compile Include="..\..\src\Preprocess\TreePictures.fs" Link="Preprocess\TreePictures.fs" />
     <Compile Include="..\..\src\Preprocess\PreprocessDeck.fs" Link="Preprocess\PreprocessDeck.fs" />
     <Compile Include="..\..\src\Syntax\FSharpLexer.fs" Link="Syntax\FSharpLexer.fs" />
     <Compile Include="..\..\src\Syntax\FSharpColorStyle.fs" Link="Syntax\FSharpColorStyle.fs" />
@@ -59,6 +60,7 @@
     <Compile Include="SyntaxClassifierTests.fs" />
     <Compile Include="PptxLayoutTests.fs" />
     <Compile Include="StackedColumnTests.fs" />
+    <Compile Include="TreePictureTests.fs" />
     <Compile Include="BuildArgsTests.fs" />
     <Compile Include="DeckCompareTests.fs" />
     <Compile Include="Program.fs" />

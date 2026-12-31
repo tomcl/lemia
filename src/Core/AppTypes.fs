@@ -119,7 +119,11 @@ type ScreenSizes = {
 
 type TreeSpec =
     { Index: int option
-      WidthPct: int option }
+      WidthPct: int option
+      /// File name, without its extension, of the picture for this slide.
+      Picture: string option
+      /// How the picture is made to fit the panel: 0 changes its shape, 100 crops it.
+      CropPct: int option }
 
 
 type TableCol =
@@ -227,6 +231,12 @@ module SlideMeta =
                             | None -> ()
                             match tree.WidthPct with
                             | Some width -> yield sprintf "width=%d%%" width
+                            | None -> ()
+                            match tree.Picture with
+                            | Some picture -> yield sprintf "picture=%s" picture
+                            | None -> ()
+                            match tree.CropPct with
+                            | Some crop -> yield sprintf "crop=%d%%" crop
                             | None -> ()
                         ]
                     let partsText = String.concat ", " parts
@@ -401,6 +411,10 @@ type DeckMetaOverrides =
       SubtitleOverride: string option
       /// Authored YAML override for deck footer text.
       FooterTextOverride: string option
+      /// Authored YAML override for the text before each slide number, for example `L2.`.
+      SlideNumberPrefixOverride: string option
+      /// Authored YAML override for how tree pictures are cropped (percent).
+      GlobalTreeCropOverride: int option
       /// Authored YAML override for global main text font size.
       GlobalTextFontSizeOverride: int option
       /// Authored YAML override for global code and block-quote font size.
@@ -441,6 +455,8 @@ module DeckMetaOverrides =
           TitleOverride = None
           SubtitleOverride = None
           FooterTextOverride = None
+          SlideNumberPrefixOverride = None
+          GlobalTreeCropOverride = None
           GlobalTextFontSizeOverride = None
           GlobalCodeFontSizeOverride = None
           GlobalTextSubListFontSizeOverride = None
@@ -469,6 +485,10 @@ type DeckMetaData =
       Subtitle: string option
       /// Effective resolved deck footer text. No footer is represented as the empty string.
       FooterText: string
+      /// Text before each slide number, for example `L2.` to number slides L2.1, L2.2 and so on.
+      SlideNumberPrefix: string
+      /// Effective deck-level `treecrop`, in percent.
+      GlobalTreeCrop: int
       GlobalTextFontSize: int
       GlobalCodeFontSize: int
       GlobalTextSubListFontSize: int
@@ -501,6 +521,8 @@ module DeckMetaData =
             Title = overrides.TitleOverride |> Option.orElse defaults.Title
             Subtitle = overrides.SubtitleOverride |> Option.orElse defaults.Subtitle
             FooterText = overrides.FooterTextOverride |> Option.defaultValue defaults.FooterText
+            SlideNumberPrefix = overrides.SlideNumberPrefixOverride |> Option.defaultValue defaults.SlideNumberPrefix
+            GlobalTreeCrop = overrides.GlobalTreeCropOverride |> Option.defaultValue defaults.GlobalTreeCrop
             GlobalTextFontSize = overrides.GlobalTextFontSizeOverride |> Option.defaultValue defaults.GlobalTextFontSize
             GlobalCodeFontSize = overrides.GlobalCodeFontSizeOverride |> Option.defaultValue defaults.GlobalCodeFontSize
             GlobalTextSubListFontSize = overrides.GlobalTextSubListFontSizeOverride |> Option.defaultValue defaults.GlobalTextSubListFontSize
@@ -547,12 +569,14 @@ module DeckMetaData =
             [ "author", meta.Overrides.AuthorOverride
               "title", meta.Overrides.TitleOverride
               "subtitle", meta.Overrides.SubtitleOverride
-              "footer", meta.Overrides.FooterTextOverride ]
+              "footer", meta.Overrides.FooterTextOverride
+              "slidenumberprefix", meta.Overrides.SlideNumberPrefixOverride ]
             |> List.choose (fun (key, valueOpt) ->
                 valueOpt |> Option.map (fun value -> ( key, value )))
 
         let intEntries =
-            [ "textfontsize", meta.Overrides.GlobalTextFontSizeOverride
+            [ "treecrop", meta.Overrides.GlobalTreeCropOverride
+              "textfontsize", meta.Overrides.GlobalTextFontSizeOverride
               "codefontsize", meta.Overrides.GlobalCodeFontSizeOverride
               "textsublistfontsize", meta.Overrides.GlobalTextSubListFontSizeOverride
               "tablefontsize", meta.Overrides.GlobalTableFontSizeOverride

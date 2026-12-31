@@ -124,6 +124,8 @@ Add a comment line immediately after the `##` heading:
 |-----|--------|
 | `tree` | Add left-hand image panel |
 | `treewidth=<n>` | Panel width as % of slide (e.g. `38`) |
+| `treepic=<name>` | Which tree image to use, by file name. `lemia pictures treeDir lectures` adds this to slides without one |
+| `treecrop=<n>` | Fit the image by changing its shape (0), cropping (100) or half of each (50, the default) |
 | `treeindex=<n>` | Which tree image to use (by sort order in `treeDir/`) |
 | `startindex=<n>` | Reset running tree image index from this slide |
 | `colwidth=<n>` | Left column width % on a two-column slide |

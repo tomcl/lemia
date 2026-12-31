@@ -415,6 +415,7 @@ let rebuildOnePresentation
                   SlideImageState = state }
                 |> PptxMath.wrapTableMathForPowerPointInAllSlides
                 |> PptxFooter.applyDeckFooterInAllSlides
+                |> PptxFooter.applySlideNumberPrefixInAllSlides
                 |> PptxTables.fixAllOverlappingTablePlaceholders
                 |> PptxAlign.alignImagesWithAdjacentTextInAllSlides
                 |> DeckQualityDetect.checkAndResolveOutputSlideMetadata (Some relMd)

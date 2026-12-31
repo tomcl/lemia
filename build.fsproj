@@ -34,6 +34,7 @@
     <Compile Include="src\Pptx\PptxLayout.fs" />
     <Compile Include="src\Preprocess\PreprocessMetadata.fs" />
     <Compile Include="src\Preprocess\PreprocessParsing.fs" />
+    <Compile Include="src\Preprocess\TreePictures.fs" />
     <Compile Include="src\Preprocess\PreprocessDeck.fs" />
     <Compile Include="src\Syntax\FSharpLexer.fs" />
     <Compile Include="src\Syntax\FSharpColorStyle.fs" />

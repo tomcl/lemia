@@ -238,7 +238,9 @@ Key settings:
 
 - `title`, `subtitle`, `author` — title slide content
 - `footer` — footer text on every slide
+- `slidenumberprefix` — text before each slide number: `L2.` numbers slides L2.1, L2.2 and so on
 - `treedir` — folder of portrait images for left-hand decoration panels
+- `treecrop` — how those images are made to fit, unless a slide has its own `treecrop`
 - `textfontsize`, `textsublistfontsize`, `tablefontsize` , `codefontsize` — global font sizes
 - `lineheight`, `paragraphspace` — global spacing
 - `bulletspace` — fraction (0.0-1.0) of `paragraphspace` applied at text→bullet and bullet→bullet boundaries; bullet→text uses the full `paragraphspace`
@@ -257,6 +259,8 @@ Common keys:
 
 - `tree` — enable left-hand image panel on this slide
 - `treewidth=<n>` — tree panel width as a percentage
+- `treepic=<name>` — which tree image to use, by file name without `.jpg`
+- `treecrop=<n>` — how the image is made to fit the panel: 0 changes its shape, 100 crops it, and 50 (the default) does half of each
 - `table<i>width=<n>` — scale table `i` width by `n/100`
 - `table<i>col<j>=<n>` — column width percentage for table `i`, column `j`
 - `colwidth=<pct>` — left column width percentage on two-column slides
@@ -276,7 +280,7 @@ Advanced Keys:
 - `bulletspace=<f>` — fraction (0.0-1.0) of `paragraphspace` used at text→bullet and bullet→bullet boundaries
 - `fontadjust=<n>` — adjust eligible text placeholders by `n` percent after sizing
 - `fontadjustlhs=<n>` / `fontadjustrhs=<n>` — target left or right placeholder
-- `treeindex=<n>` — which tree image to use
+- `treeindex=<n>` — which tree image to use, by position in the folder. `treepic` is safer, as adding an image can change the positions
 
 
 Examples:
@@ -359,7 +363,17 @@ Any slide can carry a left-hand decoration panel by adding `tree` to its metadat
 %% tree treewidth=35
 ```
 
-Portrait `.jpg` / `.jpeg` images are loaded from the folder specified by `treedir` in the YAML front matter. Images are assigned to slides in filename sort order. Replace the sample images in `treeDir/` with your own before use.
+Portrait `.jpg` / `.jpeg` images are loaded from the folder specified by `treedir` in the YAML front matter. Replace the sample images in `treeDir/` with your own before use.
+
+By default images are given to slides in filename order, so a slide's image can change when slides or images are added, or when only some decks are built. To give each slide an image that it keeps, run:
+
+```
+lemia pictures treeDir lectures
+```
+
+For each `tree` slide that has no `treepic` or `treeindex`, this chooses the image used least in that lecture and then in all the lectures, and writes it into the markdown as `treepic=<name>`. It leaves slides that already have one alone, and reports images used more than once in a lecture. Give markdown files or folders.
+
+`lemia shrink photo.jpg ...` makes photos at most 1600 pixels tall and removes the data stored with them, such as where they were taken. It overwrites the files. Slides show them at 150 pixels per inch.
 
 Tree panels are optional — slides without `tree` in their metadata are unaffected.
 

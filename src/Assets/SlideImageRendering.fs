@@ -76,33 +76,67 @@ module PictureProcessing =
             portrait
 
 
+/// Shrinks a tree picture that is taller than `maxHeight` or has photo data, which can include
+/// where it was taken. Returns false if it was left alone.
+let shrinkPicture (maxHeight: int) (path: string) =
+    use image = Image.Load path
+    let profiles = image.Metadata
+
+    if image.Height <= maxHeight && isNull profiles.ExifProfile && isNull profiles.XmpProfile && isNull profiles.IptcProfile then
+        false
+    else
+        image.Mutate(fun ctx ->
+            ctx.AutoOrient() |> ignore
+            if ctx.GetCurrentSize().Height > maxHeight then ctx.Resize(0, maxHeight) |> ignore)
+        image.Metadata.ExifProfile <- null
+        image.Metadata.XmpProfile <- null
+        image.Metadata.IptcProfile <- null
+        image.SaveAsJpeg(path, JpegEncoder(Quality = 85))
+        true
+
 let getPngSize (path: string) = PictureProcessing.dimensionsOfImage path
 
-let private treeJpegQuality = 90
+/// Quality and height for tree pictures: 150 pixels per inch on the slide, which is enough for
+/// decoration. A deck can have many of them, and they are most of the size of its PDF.
+let private treeJpegQuality = 80
+let private treeSlideHeight = 844
+
+/// The part of a picture to show in a panel of a different shape. `cropPct` is how much of the
+/// difference is made up by cropping, equally from both sides. The rest is made up by stretching.
+let cropToFit (cropPct: int) (width: int, height: int) (panelWidth: int, panelHeight: int) : Rectangle =
+    let aspect = float width / float height
+    let change = float panelWidth / float panelHeight / aspect
+    let croppedAspect = aspect * Math.Pow(change, float cropPct / 100.0)
+
+    if croppedAspect < aspect then
+        let cropped = max 1 (int (Math.Round(float height * croppedAspect)))
+        Rectangle((width - cropped) / 2, 0, cropped, height)
+    else
+        let cropped = max 1 (int (Math.Round(float width / croppedAspect)))
+        Rectangle(0, (height - cropped) / 2, width, cropped)
 
 let makeLeftPanelSlideImage
     (inputPath: string)
     (outputPath: string)
     (leftTreePanelPct: int)
+    (cropPct: int)
     : unit =
 
     if not (File.Exists inputPath) then
         let message = $"Input image not found: {inputPath}"
         raisePresentationBuildError (AssetGenerationFailed (Some message, inputPath, message))
 
-    let slideHeight = 1600
-    let slideWidth = int (Math.Round(float slideHeight * 16.0 / 9.0))   // 2844
+    let slideHeight = treeSlideHeight
+    let slideWidth = int (Math.Round(float slideHeight * 16.0 / 9.0))
     let panelWidth = int (Math.Round(float slideWidth * float leftTreePanelPct / 100.0))
 
     use src = Image.Load<Rgba32>inputPath
     use canvas = new Image<Rgba32>(slideWidth, slideHeight, Color.White)
 
-    // Stretch source image to exactly fill the left panel.
-    // This does NOT preserve aspect ratio, as requested.
-    src.Mutate(fun ctx ->
-        ctx.AutoOrient() |> ignore
-        ctx.Resize(panelWidth, slideHeight) |> ignore
-    )
+    // Crop, then stretch, to exactly fill the left panel.
+    src.Mutate(fun ctx -> ctx.AutoOrient() |> ignore)
+    let shown = cropToFit cropPct (src.Width, src.Height) (panelWidth, slideHeight)
+    src.Mutate(fun ctx -> ctx.Crop(shown).Resize(panelWidth, slideHeight) |> ignore)
 
     // Draw resized image onto white canvas at x=0, y=0
     canvas.Mutate(fun ctx ->
@@ -116,7 +150,7 @@ let makeLeftPanelSlideImage
     canvas.SaveAsJpeg(outputPath, JpegEncoder(Quality = treeJpegQuality))
 
 /// Returns the cached left-panel slide image for a source tree image, rendering it on demand.
-let getCachedLeftPanelSlideImage (paths: TreeImagePaths) (inputPath: string) (leftTreePanelPct: int) =
+let getCachedLeftPanelSlideImage (paths: TreeImagePaths) (inputPath: string) (leftTreePanelPct: int) (cropPct: int) =
     if not (File.Exists inputPath) then
         let message = $"Input image not found: {inputPath}"
         raisePresentationBuildError (AssetGenerationFailed (Some message, inputPath, message))
@@ -124,10 +158,10 @@ let getCachedLeftPanelSlideImage (paths: TreeImagePaths) (inputPath: string) (le
     ensureDir paths.CacheDir
 
     let sourceHash = getFileHash256 inputPath
-    let cacheKey = $"treepanel_{sourceHash}_{leftTreePanelPct}_v2.jpg"
+    let cacheKey = $"treepanel_{sourceHash}_{leftTreePanelPct}_{cropPct}_v4.jpg"
     let cachePath = Path.Combine(paths.CacheDir, cacheKey)
 
     if not (File.Exists cachePath) then
-        makeLeftPanelSlideImage inputPath cachePath leftTreePanelPct
+        makeLeftPanelSlideImage inputPath cachePath leftTreePanelPct cropPct
 
     cachePath

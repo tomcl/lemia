@@ -82,6 +82,39 @@ let private applyDeckFooterInSlide (slidePath: string) (footerText: string) =
 
     changed
 
+/// Writes the prefix before the slide number, which stays a field, so that it is still right if
+/// slides are moved in PowerPoint.
+let private applySlideNumberPrefixInSlide (slidePath: string) (prefix: string) =
+    let slideDoc = XDocument.Load slidePath
+
+    let numberFields =
+        slideShapeElements footerShapeNames slideDoc
+        |> Seq.filter (fun shape ->
+            match tryGetPlaceholderInfo shape with
+            | Some { Type = Some "sldNum" } -> true
+            | _ -> false)
+        |> Seq.collect (fun shape -> shape.Descendants(xname aNs "fld"))
+        |> Seq.toList
+
+    for field in numberFields do
+        let run = XElement(xname aNs "r")
+        field.Element(xname aNs "rPr") |> Option.ofObj |> Option.iter (XElement >> run.Add)
+        run.Add(XElement(xname aNs "t", prefix))
+        field.AddBeforeSelf run
+
+    if not numberFields.IsEmpty then
+        slideDoc.Save slidePath
+
+/// Applies the deck's `slidenumberprefix` to the slide number on all slides.
+let applySlideNumberPrefixInAllSlides (state: PresentationPostProcessState) =
+    match state.SourceData.Deck.DeckMeta.SlideNumberPrefix with
+    | "" -> ()
+    | prefix ->
+        for _, slidePath in slideFilesByNumber state.UnzipDir do
+            applySlideNumberPrefixInSlide slidePath prefix
+
+    state
+
 /// Applies a deck-level footer string to standard PowerPoint footer placeholders on all slides.
 let applyDeckFooterInAllSlides (state: PresentationPostProcessState) =
     let footerText = state.SourceData.Deck.DeckMeta.FooterText

@@ -9,6 +9,7 @@ module PreprocessMetadata
 open System
 open System.IO
 open System.Text
+open System.Text.RegularExpressions
 open AppTypes
 open ErrorHandling
 open Utilities
@@ -21,7 +22,9 @@ let metaDataSyntax =
 Supported metadata:
 - `tree` enables a left tree/image panel on the slide.
 - `treeindex=<n>` selects which source tree image index to use for that slide.
+- `treepic=<name>` selects the tree picture by its file name, without `.jpg`. `lemia pictures` adds this to slides that need it.
 - `treewidth=<n>` sets the tree panel width percentage.
+- `treecrop=<n>` sets how the picture is made to fit the panel: 0 changes its shape, 100 crops it, and 50 (the default) does half of each.
 - `colwidth=<n>` adjusts the main two-column slide split so the left column gets `<n>` percent.
 - `startindex=<n>` resets the running tree image index from this slide onward.
 - `lineheight=<n>` sets the text line-height multiple for the slide.
@@ -43,7 +46,7 @@ Supported metadata:
 - `rhsbig` (two-column slides only) expands the right main placeholder upward to align with the title's top, and shrinks the title to span only the left main placeholder.
 - `lhsbig` and `rhsbig` are mutually exclusive.
 - `nopublish` tags the slide so that it can be left out of a published version of the deck, for example because it has answers.
-- Before the first slide header, metadata is allowed only for the optional untitled first slide, and only `tree`, `treewidth=<n>`, and `startindex=<n>` are supported there.
+- Before the first slide header, metadata is allowed only for the optional untitled first slide, and only `tree`, its `tree...=` settings, and `startindex=<n>` are supported there.
 
 Examples:
 - `<!-- tree -->`
@@ -235,6 +238,15 @@ let (|ProcessFloatKey|_|) (minKeyValue: float option) (maxKeyValue: float option
         let message = $"Metadata key '{key}' found multiple times in: {words}"
         failMetadata message message
 
+/// Match `key=name`, where the name can be any word. Matches with None if the key is not there.
+let (|ProcessNameKey|_|) (key: string) (words : string list) : (string option * string list) option =
+    match List.tryFindIndex ((=) key) words with
+    | None -> Some(None, words)
+    | Some idx when idx + 1 < words.Length -> Some(Some(Regex.Replace(words[idx + 1], @"\.jpe?g$", "")), words[0..idx - 1] @ words[idx + 2..])
+    | Some _ ->
+        let message = $"Metadata key '{key}' found without value in: {words}"
+        failMetadata message message
+
 let (|MatchBoolKey|_|) (key: string) (words : string list) : string list option =
     let found, rest = List.partition (fun k -> k = key) words
     if found = [] then None else Some rest
@@ -285,7 +297,7 @@ let parseMetaLine (line: string) : SlideMeta =
             .ToLower()
             .Split([|' '; '\t'|], StringSplitOptions.RemoveEmptyEntries)
             |> Array.toList
-            |> failIfAnyRepeats ["tree";"treeindex"; "treewidth"; "colwidth"; "startindex"; "lineheight"; "paragraphspace"; "bulletspace"; "fontadjust"; "fontadjustlhs"; "fontadjustrhs"; "textfontsize"; "codefontsize"; "tablefontsize"; "captionfontsize"; "mermaidfontsize"; "mermaidminfontsize"; "mermaidmaxfontsize"; "mermaidwrapmult"; "mermaidfontmult"; "mermaidsizeup"; "mermaidlinear"; "lhsbig"; "rhsbig"; "nopublish"]
+            |> failIfAnyRepeats ["tree";"treeindex"; "treewidth"; "treepic"; "treecrop"; "colwidth"; "startindex"; "lineheight"; "paragraphspace"; "bulletspace"; "fontadjust"; "fontadjustlhs"; "fontadjustrhs"; "textfontsize"; "codefontsize"; "tablefontsize"; "captionfontsize"; "mermaidfontsize"; "mermaidminfontsize"; "mermaidmaxfontsize"; "mermaidwrapmult"; "mermaidfontmult"; "mermaidsizeup"; "mermaidlinear"; "lhsbig"; "rhsbig"; "nopublish"]
 
     let rec parse (acc: SlideMeta) (words: string list) =
         match words with
@@ -304,8 +316,10 @@ let parseMetaLine (line: string) : SlideMeta =
             parse { acc with TableColAdjust = acc.TableColAdjust @ [ tableCol ] } rest
         | MatchBoolKey "tree" (
             ProcessKey true Int32.MaxValue "treeindex" (index,
-                ProcessKey true 100 "treewidth" (width,rest))) ->
-            parse { acc with Tree = Some { Index = index; WidthPct = width } } rest
+                ProcessKey true 100 "treewidth" (width,
+                    ProcessKey true 100 "treecrop" (crop,
+                        ProcessNameKey "treepic" (picture, rest))))) ->
+            parse { acc with Tree = Some { Index = index; WidthPct = width; Picture = picture; CropPct = crop } } rest
         | ProcessKey false 100 "tablefontsize" (Some v, rest) ->
             parse { acc with TableFontSize = Some v } rest
         | ProcessKey false 100 "captionfontsize" (Some v, rest) ->
@@ -443,6 +457,8 @@ let deckMetaOverridesFromYaml (yaml: Map<string, string>) : DeckMetaOverrides =
         TitleOverride = tryFindYamlString yaml "title"
         SubtitleOverride = tryFindYamlString yaml "subtitle"
         FooterTextOverride = tryFindYamlString yaml "footer"
+        SlideNumberPrefixOverride = tryFindYamlString yaml "slidenumberprefix"
+        GlobalTreeCropOverride = tryFindYamlFloat (Some 0.0) (Some 100.0) yaml "treecrop" |> Option.map int
         GlobalTextFontSizeOverride = tryFindYamlInt yaml "textfontsize"
         GlobalCodeFontSizeOverride = tryFindYamlInt yaml "codefontsize"
         GlobalTextSubListFontSizeOverride = tryFindYamlInt yaml "textsublistfontsize"
@@ -469,7 +485,7 @@ let getYamlTreeDir inputMdPath =
 
 let private validateLeadingSlideMetadata (md: SlideMeta) =
    if { md with Tree = None; StartIndex = None } <> SlideMeta.empty then
-        let message = "Metadata before the first slide header only supports 'tree', 'treewidth', and 'startindex'."
+        let message = "Metadata before the first slide header only supports 'tree', its 'tree...=' settings, and 'startindex'."
         raisePresentationBuildError (MetadataError (message, message))
 
 /// Extracts at most one slide metadata comment per slide from parsed markdown, validating the special pre-header case.

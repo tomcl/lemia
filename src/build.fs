@@ -448,7 +448,7 @@ let displayHelp() =
     printfn "%s" Preprocess.metaDataSyntax
 
 let private displayStandaloneHelp() =
-    printfn $"Usage: {appExeName} [build|clean|extractarchive|help] [options]"
+    printfn $"Usage: {appExeName} [build|clean|extractarchive|compare|pictures|shrink|help] [options]"
     printfn ""
     printfn "Standalone commands:"
     printfn "  build                  Build assets and presentations for the workspace (default)"
@@ -456,6 +456,9 @@ let private displayStandaloneHelp() =
     printfn "  extractarchive         Extract a .pptx/.zip archive for inspection"
     printfn "  compare <a> <b>        Report what changed between two versions of a .pptx, ignoring anything PowerPoint"
     printfn "                         changes by itself. Exit code: 0 no changes, 2 changes, 1 error"
+    printfn "  pictures <dir> <md>... Choose a picture from <dir> for each `tree` slide that has none, and write it into"
+    printfn "                         the markdown as `treepic`. Give files, or folders of .md files"
+    printfn "  shrink <jpg>...        Make pictures at most 1600 pixels tall and remove photo data such as location"
     printfn "  help                   Display this standalone help message"
     printfn ""
     printfn "Standalone options:"
@@ -488,7 +491,7 @@ let private tryGetStandaloneCommand (args: string[]) =
                 if index + 1 < args.Length then loop (index + 2) else Some "help"
             elif arg.StartsWith("-", StringComparison.Ordinal) then
                 loop (index + 1)
-            elif equalsIgnoreCase arg "build" || equalsIgnoreCase arg "clean" || equalsIgnoreCase arg "extractarchive" || equalsIgnoreCase arg "compare" || equalsIgnoreCase arg "help" then
+            elif equalsIgnoreCase arg "build" || equalsIgnoreCase arg "clean" || equalsIgnoreCase arg "extractarchive" || equalsIgnoreCase arg "compare" || equalsIgnoreCase arg "pictures" || equalsIgnoreCase arg "shrink" || equalsIgnoreCase arg "help" then
                 Some(arg.ToLowerInvariant())
             else
                 None
@@ -1116,6 +1119,27 @@ let standaloneMain args =
                     DeckCompare.report changes |> List.iter (printfn "%s")
                     2
             | _ -> failwith "Give two files: compare <before.pptx> <after.pptx>"
+        | Some "pictures" ->
+            match args |> Array.skipWhile (fun arg -> not (equalsIgnoreCase arg "pictures")) |> Array.toList with
+            | _ :: pictureDir :: (_ :: _ as sources) ->
+                let mdPaths =
+                    sources
+                    |> List.collect (fun source ->
+                        if Directory.Exists source then
+                            Directory.GetFiles(source, "*.md", SearchOption.AllDirectories) |> Array.sort |> Array.toList
+                        else
+                            [ source ])
+
+                TreePictures.assignPictures pictureDir mdPaths
+                |> TreePictures.report pictureDir
+                |> List.iter (printfn "%s")
+                0
+            | _ -> failwith "Give a picture folder and some markdown: pictures <dir> <file.md or folder>..."
+        | Some "shrink" ->
+            for path in args |> Array.skipWhile (fun arg -> not (equalsIgnoreCase arg "shrink")) |> Array.skip 1 do
+                if SlideImageRendering.shrinkPicture 1600 path then
+                    printfn $"{Path.GetFileName path}: made smaller, without photo data"
+            0
         | Some "help" ->
             displayStandaloneHelp ()
             0

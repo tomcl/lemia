@@ -53,7 +53,8 @@ let advanceSlideImageState (state: BuildState) (slideMetadata: Map<int, Resolved
             |> Option.defaultValue state.TreeIndex
 
         match md.SlideMeta |> Option.bind _.Tree with
-        | None ->
+        | None
+        | Some { Picture = Some _ } ->
             { state with TreeIndex = treeIndex }
         | Some _ ->
             { state with TreeIndex = treeIndex + 1 })
@@ -79,13 +80,25 @@ let addSlideImagesInPlace
     let treePaths: SlideImageRendering.TreeImagePaths =
         { CacheDir = paths.TreeCacheDir }
 
-    let addImage (index: int) (slideNumber: int) (leftTreePanelPct: int) (unzipDir: string) =
+    let pictureFor (tree: TreeSpec) (slideNumber: int) (runningIndex: int) =
+        match tree.Picture with
+        | None ->
+            pictureFiles.[(tree.Index |> Option.defaultValue runningIndex) % pictureFiles.Length]
+        | Some name ->
+            pictureFiles
+            |> Array.tryFind (fun path -> equalsIgnoreCase (Path.GetFileNameWithoutExtension path) name)
+            |> Option.defaultWith (fun () ->
+                let message = $"Slide {slideNumber}: there is no portrait picture called '{name}' in {Path.GetDirectoryName pictureFiles[0]}. Correct `treepic={name}`, or remove it."
+                raisePresentationBuildError (MetadataError (message, message)))
+
+    let addImage (tree: TreeSpec) (runningIndex: int) (slideNumber: int) (unzipDir: string) =
         if pictureFiles.Length = 0 then
             let message = $"No JPG files found in directory: {paths.PictureDir}. Please add some JPG images to this directory to make backgrounds and try again."
             raisePresentationBuildError (AssetGenerationFailed (Some message, paths.PictureDir, message))
 
-        let imagePath = pictureFiles.[index % pictureFiles.Length]
-        let treeImage = SlideImageRendering.getCachedLeftPanelSlideImage treePaths imagePath leftTreePanelPct
+        let imagePath = pictureFor tree slideNumber runningIndex
+        let cropPct = tree.CropPct |> Option.defaultValue state.SourceData.Deck.DeckMeta.GlobalTreeCrop
+        let treeImage = SlideImageRendering.getCachedLeftPanelSlideImage treePaths imagePath (getWidthPct tree) cropPct
         addImageToSlideInPlace pptxPath treeImage slideNumber (Some unzipDir)
         |> Option.defaultValue unzipDir
 
@@ -98,9 +111,8 @@ let addSlideImagesInPlace
             | None ->
                 { passState with TreeIndex = treeIndex }
             | Some tree ->
-                let imageIndex = tree.Index |> Option.defaultValue treeIndex
-                { UnzipDir = addImage imageIndex slideNumber (getWidthPct tree) passState.UnzipDir
-                  TreeIndex = treeIndex + 1 }
+                { UnzipDir = addImage tree treeIndex slideNumber passState.UnzipDir
+                  TreeIndex = if tree.Picture.IsSome then treeIndex else treeIndex + 1 }
 
         if slideMeta.TableWidthAdjust.IsEmpty && slideMeta.TableColAdjust.IsEmpty then
             afterTree

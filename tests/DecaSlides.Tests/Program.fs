@@ -17,6 +17,7 @@ let main argv =
         DecaSlides.Tests.SyntaxClassifierTests.lexerFragmentTests
         DecaSlides.Tests.SyntaxClassifierTests.elaborateContextTests
         DecaSlides.Tests.SyntaxClassifierTests.classifierTests
+        TreePictureTests.treePictureTests
         DeckCompareTests.identityTests
         DeckCompareTests.compareTests
     ]

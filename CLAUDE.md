@@ -78,7 +78,7 @@ Cross-module types live in `src/Core/AppTypes.fs`: `SlideMeta`, `TreeSpec`, `Tab
 
 ### Tree Images (Left Panel)
 
-Portrait JPEGs in `treeDir/` are loaded, cached in `assetCache/tree-images/`, and assigned to slides by index. When shrinking slide objects for tree panels, shrink everything *except* the tree background and objects wholly within the bottom footer strip.
+Portrait JPEGs in `treeDir/` are loaded, cached in `assetCache/tree-images/`, and assigned to slides by `treepic` (file name), `treeindex` or a running index. `Preprocess/TreePictures.fs` (command `lemia pictures`) chooses a picture for slides without one and writes `treepic` into the markdown; a build never edits markdown. When shrinking slide objects for tree panels, shrink everything *except* the tree background and objects wholly within the bottom footer strip.
 
 ### Incremental Builds
 
@@ -123,6 +123,7 @@ Tests use **Expecto**. Test files link selected source files directly (no separa
 | `HandleCodeBlocksTests.fs` | `PptxCodeBlocks.applyCodeBlocksInAllSlides` (filename predates the module rename) |
 | `TextPlaceholderMeasurementTests.fs` | Text-placeholder height/line-count measurement |
 | `SyntaxClassifierTests.fs` | F# lexer round-trip and `Classifier.classify` / `elaborateContext` |
+| `TreePictureTests.fs` | `TreePictures`, `treepic` / `treecrop` parsing and `cropToFit` |
 | `DeckCompareTests.fs` | `PptxIdentity`, `DeckContent` and `DeckCompare` |
 | `Program.fs` | Expecto test runner entry point |
 | `TestHelpers.fs` | `withTempDir`, fixture builders, `createSlideXml` |
@@ -134,7 +135,9 @@ Tests use **Expecto**. Test files link selected source files directly (no separa
 ---
 title: Lecture Title
 footer: Footer text
+slidenumberprefix: L2.
 treedir: treeDir
+treecrop: 50
 textfontsize: 22
 textsublistfontsize: 18
 tablefontsize: 16
