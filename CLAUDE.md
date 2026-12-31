@@ -65,7 +65,10 @@ lectures/*.md  →  Preprocess.fs  →  asset generation  →  Pandoc  →  PPTX
    - `PptxAlign.fs` — image alignment (runs *after* table-overlap correction)
    - `PptxMath.fs` — LaTeX math
    - `PptxCodeBlocks.fs` — replaces code-block placeholders with highlighted runs
+   - `PptxIdentity.fs` — last pass: slide tags (`LEMIA_KEY`, `LEMIA_NOPUBLISH`), unique shape ids, no local file paths in picture descriptions
 5. **Quality pipeline** — `DeckQualityDetect.fs` detects issues (overrun, missing assets, placeholder problems); `DeckQualityCorrect.fs` auto-corrects slide contents - e.g. by autosizing.
+6. **Deck comparison** (`src/Compare/`, command `lemia compare a.pptx b.pptx`) — separate from the build. `DeckContent.fs` reads a `.pptx` and drops everything PowerPoint changes by itself; `DeckCompare.fs` matches slides and shapes by id and reports the differences.
+
 ### Key Shared Types
 
 Cross-module types live in `src/Core/AppTypes.fs`: `SlideMeta`, `TreeSpec`, `TableCol`, `ContentRegion`, path records (`PresentationPaths`, `MermaidPaths`, `PptFigurePaths`), `ToolPaths`, plus the type-companion modules `module DeckMetaData`, `module SlideMeta`, etc. with their constructors and methods. Always `open AppTypes` — never fully qualify its types. Free helpers that span types (`getMetadataForSlide`, `deckSlidePositionsMap`, `deckResolvedOutputSlideDataMap`, `getWidthPct`) live in `AppHelpers.fs` — `open AppHelpers` only where you use them. Lens declarations live in `AppOptics.fs` and are currently unused at call sites; record `with` syntax is preferred.
@@ -119,6 +122,7 @@ Tests use **Expecto**. Test files link selected source files directly (no separa
 | `HandleCodeBlocksTests.fs` | `PptxCodeBlocks.applyCodeBlocksInAllSlides` (filename predates the module rename) |
 | `TextPlaceholderMeasurementTests.fs` | Text-placeholder height/line-count measurement |
 | `SyntaxClassifierTests.fs` | F# lexer round-trip and `Classifier.classify` / `elaborateContext` |
+| `DeckCompareTests.fs` | `PptxIdentity`, `DeckContent` and `DeckCompare` |
 | `Program.fs` | Expecto test runner entry point |
 | `TestHelpers.fs` | `withTempDir`, fixture builders, `createSlideXml` |
 

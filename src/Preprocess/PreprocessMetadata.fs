@@ -42,6 +42,7 @@ Supported metadata:
 - `lhsbig` (two-column slides only) expands the left main placeholder upward to align with the title's top, and shrinks the title to span only the right main placeholder.
 - `rhsbig` (two-column slides only) expands the right main placeholder upward to align with the title's top, and shrinks the title to span only the left main placeholder.
 - `lhsbig` and `rhsbig` are mutually exclusive.
+- `nopublish` tags the slide so that it can be left out of a published version of the deck, for example because it has answers.
 - Before the first slide header, metadata is allowed only for the optional untitled first slide, and only `tree`, `treewidth=<n>`, and `startindex=<n>` are supported there.
 
 Examples:
@@ -61,7 +62,8 @@ Examples:
 - `<!-- table1col1=20 table1col2=50 table1col3=30 -->`
 - `<!-- table2col1=25 table2col2=75 -->`
 - `<!-- lhsbig -->`
-- `<!-- rhsbig -->`"""
+- `<!-- rhsbig -->`
+- `<!-- nopublish -->`"""
 
 let private failMetadata userMessage systemMessage =
     raisePresentationBuildError (MetadataError (userMessage + Environment.NewLine + metaDataSyntax, systemMessage))
@@ -283,7 +285,7 @@ let parseMetaLine (line: string) : SlideMeta =
             .ToLower()
             .Split([|' '; '\t'|], StringSplitOptions.RemoveEmptyEntries)
             |> Array.toList
-            |> failIfAnyRepeats ["tree";"treeindex"; "treewidth"; "colwidth"; "startindex"; "lineheight"; "paragraphspace"; "bulletspace"; "fontadjust"; "fontadjustlhs"; "fontadjustrhs"; "textfontsize"; "codefontsize"; "tablefontsize"; "captionfontsize"; "mermaidfontsize"; "mermaidminfontsize"; "mermaidmaxfontsize"; "mermaidwrapmult"; "mermaidfontmult"; "mermaidsizeup"; "mermaidlinear"; "lhsbig"; "rhsbig"]
+            |> failIfAnyRepeats ["tree";"treeindex"; "treewidth"; "colwidth"; "startindex"; "lineheight"; "paragraphspace"; "bulletspace"; "fontadjust"; "fontadjustlhs"; "fontadjustrhs"; "textfontsize"; "codefontsize"; "tablefontsize"; "captionfontsize"; "mermaidfontsize"; "mermaidminfontsize"; "mermaidmaxfontsize"; "mermaidwrapmult"; "mermaidfontmult"; "mermaidsizeup"; "mermaidlinear"; "lhsbig"; "rhsbig"; "nopublish"]
 
     let rec parse (acc: SlideMeta) (words: string list) =
         match words with
@@ -346,6 +348,8 @@ let parseMetaLine (line: string) : SlideMeta =
             parse { acc with LhsBig = true } rest
         | MatchBoolKey "rhsbig" rest ->
             parse { acc with RhsBig = true } rest
+        | MatchBoolKey "nopublish" rest ->
+            parse { acc with NoPublish = true } rest
         | _ ->
             let message = $"Unknown or malformed metadata `{words}` in line: `{line}`"
             failMetadata message message

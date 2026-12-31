@@ -50,6 +50,13 @@ let parseMetaLineTests =
             Expect.isTrue rhs.RhsBig "rhsbig should set RhsBig"
             Expect.isFalse rhs.LhsBig "rhsbig alone should not set LhsBig"
 
+        testCase "parses nopublish with other metadata, and rejects a misspelling" <| fun _ ->
+            let md = parseMetaLine "nopublish colwidth=45"
+            Expect.isTrue md.NoPublish "nopublish should set NoPublish"
+            Expect.equal md.ColAdjustWidthPct (Some 45) "other metadata should still be parsed"
+            Expect.isFalse (parseMetaLine "colwidth=45").NoPublish "slides are published by default"
+            Expect.throws (fun () -> parseMetaLine "nopublsh" |> ignore) "a misspelt tag must not be ignored"
+
         testCase "rejects lhsbig and rhsbig together" <| fun _ ->
             Expect.throws
                 (fun () -> parseMetaLine "lhsbig rhsbig" |> ignore)

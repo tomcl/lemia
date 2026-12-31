@@ -53,6 +53,9 @@
     <Compile Include="src\Pptx\PptxFonts.fs" />
     <Compile Include="src\Quality\DeckQualityDetect.fs" />
     <Compile Include="src\Quality\DeckQualityCorrect.fs" />
+    <Compile Include="src\Pptx\PptxIdentity.fs" />
+    <Compile Include="src\Compare\DeckContent.fs" />
+    <Compile Include="src\Compare\DeckCompare.fs" />
     <Compile Include="src\Transform\TransformSlides.fs" />
     <Compile Include="src\build.fs" />
     <Compile Include="src\Program.fs" />

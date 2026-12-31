@@ -180,6 +180,9 @@ type SlideMeta = {
     /// Two-column slide only: expand the right main placeholder upward to align with
     /// the title's top, and shrink the title to align with the left main placeholder.
     RhsBig: bool
+    /// Tag the output slide so that tools can leave it out of a published version, for
+    /// example a slide with answers. The slide itself is not changed.
+    NoPublish: bool
     }
 
 module SlideMeta =
@@ -207,7 +210,8 @@ module SlideMeta =
           TableWidthAdjust = []
           TableColAdjust = []
           LhsBig = false
-          RhsBig = false }
+          RhsBig = false
+          NoPublish = false }
 
     let isEmpty (md: SlideMeta) = md = empty
 
@@ -296,6 +300,7 @@ module SlideMeta =
 
                 if md.LhsBig then yield "lhs big: enabled"
                 if md.RhsBig then yield "rhs big: enabled"
+                if md.NoPublish then yield "publish: no"
             ]
 
         String.concat Environment.NewLine lines

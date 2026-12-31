@@ -4,7 +4,7 @@ module TransformSlides
 // per-deck rebuild decisions, asset generation (Mermaid/PowerPoint figures/named images),
 // Pandoc invocation, and the full PPTX post-processing chain (footer → math → tables →
 // align → quality detect → user-spacing markers → image insertion → code blocks → font
-// sizing → assert → zip → validate). Driven by `Build`.
+// sizing → assert → slide tags and shape ids → zip → validate). Driven by `Build`.
 
 open System
 open System.IO
@@ -424,6 +424,7 @@ let rebuildOnePresentation
                     updatedCache <- newCache
                     s')
                 |> DeckQualityCorrect.assertNoUnreplacedUserSpacingMarkers
+                |> PptxIdentity.identifySlidesAndShapes
                 |> (fun state ->
                     preservedViewProps |> Option.iter (fun xml -> writePreservedViewPropsXml xml state.UnzipDir)
                     PptxEditing.zipPptx outPptx state.UnzipDir

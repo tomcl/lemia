@@ -260,6 +260,7 @@ Common keys:
 - `table<i>width=<n>` — scale table `i` width by `n/100`
 - `table<i>col<j>=<n>` — column width percentage for table `i`, column `j`
 - `colwidth=<pct>` — left column width percentage on two-column slides
+- `nopublish` — tag the slide so that tools can leave it out of a published version, for example because it has answers. The slide itself is unchanged. The tag is stored in the `.pptx` as the PowerPoint slide tag `LEMIA_NOPUBLISH`
 - `lhsbig` / `rhsbig` — on two-column slides, expand the chosen main placeholder upward to align with the title's top edge; the title shrinks horizontally to span only the other (non-big) placeholder. Mutually exclusive.
 
 Advanced Keys:
@@ -354,6 +355,18 @@ Standalone `@@` markers add extra vertical space at paragraph boundaries:
 - `@@0.5` — add 0.5 line units at this boundary
 
 Rules: marker must be on its own line; ignored around tables and inside fenced blocks; a marker inside a list splits the list into two blocks.
+
+## Comparing two versions of a deck
+
+```
+lemia compare before.pptx after.pptx
+```
+
+This lists what changed, slide by slide: slides added, deleted or moved; shapes, text boxes and ink added, deleted, moved or reformatted; and changed text, notes, animations and slide master. The exit code is 0 for no changes, 2 for changes and 1 for an error.
+
+It ignores what PowerPoint changes by itself when a deck is presented and saved: the current slide, rehearsed timings, spelling marks, table heights and text fitting. PowerPoint also rewrites a deck the first time it saves it, so for `before.pptx` use a copy that PowerPoint has saved once, not the file that lemia wrote.
+
+lemia also stores a key made from the title in each slide, as the tag `LEMIA_KEY`. It stays with the slide when the slide is moved or edited in PowerPoint.
 
 ## Repository structure
 

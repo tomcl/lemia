@@ -17,5 +17,7 @@ let main argv =
         DecaSlides.Tests.SyntaxClassifierTests.lexerFragmentTests
         DecaSlides.Tests.SyntaxClassifierTests.elaborateContextTests
         DecaSlides.Tests.SyntaxClassifierTests.classifierTests
+        DeckCompareTests.identityTests
+        DeckCompareTests.compareTests
     ]
     |> runTestsWithCLIArgs [] argv

@@ -116,6 +116,7 @@ Add a comment line immediately after the `##` heading:
 | `startindex=<n>` | Reset running tree image index from this slide |
 | `colwidth=<n>` | Left column width % on a two-column slide |
 | `lhsbig` / `rhsbig` | On two-column slides, expand the chosen main placeholder upward to the title's top; title shrinks to span only the other side. Mutually exclusive. |
+| `nopublish` | Tag the slide so that tools can leave it out of a published version, e.g. a slide with answers |
 | `textfontsize=<n>` | Override body text size for this slide only |
 | `tablefontsize=<n>` | Override table font size for this slide only |
 | `table1col1=<n> table1col2=<n> …` | Set column widths (%) for the first table |

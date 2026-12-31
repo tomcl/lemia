@@ -20,7 +20,7 @@ open Utilities
 
 let pNs = XNamespace.Get "http://schemas.openxmlformats.org/presentationml/2006/main"
 let aNs = XNamespace.Get "http://schemas.openxmlformats.org/drawingml/2006/main"
-let private rNs = XNamespace.Get "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+let rNs = XNamespace.Get "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 let private relNs = XNamespace.Get "http://schemas.openxmlformats.org/package/2006/relationships"
 
 let xname (ns: XNamespace) local = XName.Get(local, ns.NamespaceName)
@@ -503,6 +503,20 @@ let ensureContentTypeDefault (rootDir: string) (ext: string) =
         )
         doc.Save ctPath
 
+/// Declares the content type of one part, for example `/ppt/tags/tag1.xml`.
+let ensureContentTypeOverride (rootDir: string) (partName: string) (contentType: string) =
+    let ctPath = getContentTypesPath rootDir
+    let doc = XDocument.Load ctPath
+    let name = doc.Root.Name.Namespace + "Override"
+
+    let exists =
+        doc.Root.Elements name
+        |> Seq.exists (fun e -> e.Attribute(XName.Get "PartName").Value = partName)
+
+    if not exists then
+        doc.Root.Add(XElement(name, XAttribute(XName.Get "PartName", partName), XAttribute(XName.Get "ContentType", contentType)))
+        doc.Save ctPath
+
 let private ensureSlideRelsExists (relsPath: string) =
     if not (File.Exists relsPath) then
         Directory.CreateDirectory(Path.GetDirectoryName relsPath) |> ignore
@@ -526,7 +540,7 @@ let copyImageIntoMedia (rootDir: string) (imagePath: string) =
     File.Copy(imagePath, destPath, false)
     newName, destPath, ext
 
-let addImageRelationship (relsPath: string) (mediaFileName: string) =
+let private addRelationship (relsPath: string) (relationshipType: string) (target: string) =
     ensureSlideRelsExists relsPath
     let relsDoc = XDocument.Load relsPath
     let rId = nextRelationshipId relsDoc
@@ -535,13 +549,21 @@ let addImageRelationship (relsPath: string) (mediaFileName: string) =
         XElement(
             xname relNs "Relationship",
             XAttribute(XName.Get "Id", rId),
-            XAttribute(XName.Get "Type", getImageRelationshipType),
-            XAttribute(XName.Get "Target", $"../media/{mediaFileName}")
+            XAttribute(XName.Get "Type", relationshipType),
+            XAttribute(XName.Get "Target", target)
         )
 
     relsDoc.Root.Add rel
     relsDoc.Save relsPath
     rId
+
+let addImageRelationship (relsPath: string) (mediaFileName: string) =
+    addRelationship relsPath getImageRelationshipType $"../media/{mediaFileName}"
+
+/// Links a slide to another part. `relationshipName` is the last word of the relationship type,
+/// for example `tags`. `target` is relative to the slides folder. Returns the relationship id.
+let addSlideRelationship (rootDir: string) (slideNumber: int) (relationshipName: string) (target: string) =
+    addRelationship (getSlideRelsPath rootDir slideNumber) $"{rNs.NamespaceName}/{relationshipName}" target
 
 let private makePicElement (shapeId: uint32) (name: string) (relationshipId: string) (x: int64) (y: int64) (cx: int64) (cy: int64) =
     XElement(

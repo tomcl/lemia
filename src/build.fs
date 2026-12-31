@@ -454,6 +454,8 @@ let private displayStandaloneHelp() =
     printfn "  build                  Build assets and presentations for the workspace (default)"
     printfn "  clean                  Clean generated out/ and temp/ directories in the workspace"
     printfn "  extractarchive         Extract a .pptx/.zip archive for inspection"
+    printfn "  compare <a> <b>        Report what changed between two versions of a .pptx, ignoring anything PowerPoint"
+    printfn "                         changes by itself. Exit code: 0 no changes, 2 changes, 1 error"
     printfn "  help                   Display this standalone help message"
     printfn ""
     printfn "Standalone options:"
@@ -486,7 +488,7 @@ let private tryGetStandaloneCommand (args: string[]) =
                 if index + 1 < args.Length then loop (index + 2) else Some "help"
             elif arg.StartsWith("-", StringComparison.Ordinal) then
                 loop (index + 1)
-            elif equalsIgnoreCase arg "build" || equalsIgnoreCase arg "clean" || equalsIgnoreCase arg "extractarchive" || equalsIgnoreCase arg "help" then
+            elif equalsIgnoreCase arg "build" || equalsIgnoreCase arg "clean" || equalsIgnoreCase arg "extractarchive" || equalsIgnoreCase arg "compare" || equalsIgnoreCase arg "help" then
                 Some(arg.ToLowerInvariant())
             else
                 None
@@ -1102,6 +1104,18 @@ let standaloneMain args =
 
             runStandaloneExtractArchive workspaceRoot archivePath archiveDestination
             0
+        | Some "compare" ->
+            Console.OutputEncoding <- System.Text.Encoding.UTF8
+            match args |> Array.skipWhile (fun arg -> not (equalsIgnoreCase arg "compare")) with
+            | [| _; before; after |] ->
+                match DeckCompare.compareDecks (DeckContent.readDeck before) (DeckContent.readDeck after) with
+                | changes when changes.IsEmpty ->
+                    printfn "No changes."
+                    0
+                | changes ->
+                    DeckCompare.report changes |> List.iter (printfn "%s")
+                    2
+            | _ -> failwith "Give two files: compare <before.pptx> <after.pptx>"
         | Some "help" ->
             displayStandaloneHelp ()
             0
