@@ -44,6 +44,15 @@ let textPlaceholderMeasurementTests =
 
             Expect.equal paragraph.EffectiveFontKind Body "ordinary text should normalize to body font kind regardless of Arial template artifacts"
 
+        testCase "layout treats numbered list items as text, and other indented paragraphs as block quotes" <| fun _ ->
+            let paragraphKind bullet =
+                createTxBody $"""<a:p><a:pPr marL="342900" lvl="0" indent="-342900">{bullet}</a:pPr><a:r><a:t>item</a:t></a:r></a:p>"""
+                |> createTextBodyLayout resolveParagraphFontPts 0.35 0.0 200.0 []
+                |> fun layout -> (List.head layout.Paragraphs).Kind
+
+            Expect.equal (paragraphKind """<a:buAutoNum type="arabicPeriod" />""") Ordinary "a numbered item should have the size of other text"
+            Expect.equal (paragraphKind "<a:buNone />") BlockQuote "an indented paragraph with no number is a block quote"
+
         testCase "layout preserves monospace code font kind" <| fun _ ->
             let txBody =
                 createTxBody

@@ -401,7 +401,11 @@ let private paragraphHasNonCodeBlockQuoteIndentation (paragraph: XElement) =
             | Some value when value <> "0" -> true
             | _ -> false
 
+        // items of a numbered list are indented too
+        let isNumbered = not (isNull (pPr.Element(xname aNs "buAutoNum")))
+
         (attrDiffersFromZero "marL" || attrDiffersFromZero "indent")
+        && not isNumbered
         && paragraphFontKind paragraph <> Monospace
 
 let private tryResolveSpacingContainer (propName: string) (txBody: XElement) (inheritedSources: XDocument list) (paragraph: XElement) =
